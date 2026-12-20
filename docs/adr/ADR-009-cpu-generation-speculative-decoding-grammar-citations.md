@@ -1,6 +1,6 @@
 # ADR-009 — Sinh câu trả lời trên CPU: giải mã suy đoán chép từ ngữ cảnh và trích dẫn ép bằng grammar
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt)
+- **Trạng thái:** Proposed (chờ số đo ở `M3`; từ `2026-12-20` đây là đường sinh tại chỗ của chế độ `PRIVACY_MODE=strict` theo ADR-004, còn mặc định gọi qua API Gateway nội bộ; trích dẫn ép bằng grammar vẫn áp dụng khi backend của gateway hỗ trợ)
 - **Ngày:** `2026-12-20`
 - **Nguồn:** [R04 — C2, C4, C5, C6](../research/04-IMPROVEMENT-IDEAS-RANKED.md), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md)
 
