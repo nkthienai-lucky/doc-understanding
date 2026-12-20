@@ -107,7 +107,9 @@ def test_bm25_refreshes_store_snapshot_when_document_set_changes() -> None:
             grouped = {}
             for chunk in self.chunks:
                 grouped[chunk.doc_id] = grouped.get(chunk.doc_id, 0) + 1
-            return [DocumentInfo(doc, f"{doc}.pdf", count) for doc, count in grouped.items()]
+            return [
+                DocumentInfo(doc, f"{doc}.pdf", count) for doc, count in grouped.items()
+            ]
 
     store = Store()
     index = BM25Index.from_store(store)
@@ -226,7 +228,11 @@ def test_refresh_cannot_publish_during_search():
 
         index.bm25.get_scores = blocked_scores
         with ThreadPoolExecutor(2) as pool:
-            search = pool.submit(index.search_filtered, "oldword", 5, ["doc"]) if filtered else pool.submit(index.search, "oldword", 5)
+            search = (
+                pool.submit(index.search_filtered, "oldword", 5, ["doc"])
+                if filtered
+                else pool.submit(index.search, "oldword", 5)
+            )
             try:
                 assert entered.wait(5)
                 lock.attempted.clear()

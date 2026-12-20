@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import itertools
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import wraps
 from threading import RLock
+from typing import Any
 
 from rank_bm25 import BM25Okapi
 
@@ -52,24 +54,27 @@ class _EmptyBM25:
         return []
 
 
-def _serialized(operation):
+def _serialized[F: Callable[..., Any]](operation: F) -> F:
     @wraps(operation)
-    def locked(self, *args, **kwargs):
+    def locked(self: Any, *args: Any, **kwargs: Any) -> Any:
         with self._lock:
             return operation(self, *args, **kwargs)
-    return locked
+
+    return locked  # type: ignore[return-value]
 
 
-def _document_signature(store, doc_ids):
+def _document_signature(store: Any, doc_ids: list[str] | None) -> tuple[Any, ...]:
     selected = set(doc_ids) if doc_ids is not None else None
-    return tuple(sorted(
-        (document.doc_id, document.chunk_count)
-        for document in store.list_documents()
-        if selected is None or document.doc_id in selected
-    ))
+    return tuple(
+        sorted(
+            (document.doc_id, document.chunk_count)
+            for document in store.list_documents()
+            if selected is None or document.doc_id in selected
+        )
+    )
 
 
-def _corpus_fingerprint(store, doc_ids=None):
+def _corpus_fingerprint(store: Any, doc_ids: list[str] | None = None) -> Any:
     """The store's cheap corpus change marker (scoped to ``doc_ids``), or None."""
     fingerprint = getattr(store, "corpus_fingerprint", None)
     if not callable(fingerprint):
@@ -108,9 +113,7 @@ class BM25Index:
         )
 
     @classmethod
-    def from_store(
-        cls, store, doc_ids: list[str] | None = None
-    ) -> BM25Index:
+    def from_store(cls, store: Any, doc_ids: list[str] | None = None) -> BM25Index:
         """Build an index snapshot from a store and remember its doc signature."""
         # Read the fingerprint BEFORE the snapshot: a write committed between
         # the two leaves a stale (older) fingerprint, which only causes one
@@ -129,7 +132,7 @@ class BM25Index:
 
     @_serialized
     def refresh_from_store(
-        self, store, doc_ids: list[str] | None = None
+        self, store: Any, doc_ids: list[str] | None = None
     ) -> BM25Index:
         """Rebuild and replace this index if the selected document set changed.
 
@@ -195,9 +198,7 @@ class BM25Index:
         ranked = sorted(
             (
                 (chunk_id, score)
-                for chunk, chunk_id, score in zip(
-                    self.chunks, self.chunk_ids, scores
-                )
+                for chunk, chunk_id, score in zip(self.chunks, self.chunk_ids, scores)
                 if chunk.doc_id in wanted
             ),
             key=lambda pair: pair[1],

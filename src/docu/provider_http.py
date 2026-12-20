@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from typing import Any, NoReturn
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -15,7 +16,9 @@ class ProviderHTTPError(ValueError):
 
 
 class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(  # type: ignore[no-untyped-def]
+        self, req, fp, code, msg, headers, newurl
+    ):
         return None
 
 
@@ -49,15 +52,17 @@ def provider_endpoint(host: str, endpoint: str) -> str:
     return result
 
 
-def open_provider_request(request: Request, timeout: float):
+def open_provider_request(request: Request, timeout: float) -> Any:
     return build_opener(NoRedirect()).open(request, timeout=timeout)
 
 
-def _reject_constant(value):
+def _reject_constant(value: str) -> NoReturn:
     raise ValueError("nonfinite JSON")
 
 
-def post_json(url: str, token: str, payload: dict, timeout: float) -> dict:
+def post_json(
+    url: str, token: str, payload: dict[str, Any], timeout: float
+) -> dict[str, Any]:
     result = None
     try:
         # Validate even direct transport callers, before constructing headers or opening a socket.

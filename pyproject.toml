@@ -13,6 +13,7 @@ dependencies = [
 # on first use; it is only needed to parse PDFs.
 parse = ["docling>=2.0,<3"]
 test = ["pytest>=8,<10"]
+dev = ["pytest>=8,<10", "ruff>=0.15", "mypy>=2,<3"]
 
 [build-system]
 requires = ["hatchling"]
@@ -24,3 +25,25 @@ packages = ["src/docu"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["rank_bm25", "docsqa.*", "docling.*", "torch"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+# Tests use small untyped fakes; production code (src, bench) stays fully strict.
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_untyped_calls = false
+disallow_incomplete_defs = false
+check_untyped_defs = true
+disable_error_code = ["var-annotated", "method-assign", "arg-type", "attr-defined", "type-arg", "exit-return", "truthy-function"]

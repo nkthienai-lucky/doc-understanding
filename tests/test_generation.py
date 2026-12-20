@@ -274,7 +274,13 @@ def test_api_generation_transport_error_has_no_chain(monkeypatch):
 
 @pytest.mark.parametrize(
     "raw",
-    [b"<html>oops", b"\xff\xfe", b"[]", b'{"message": {}}', b'{"message": {"content": 5}}'],
+    [
+        b"<html>oops",
+        b"\xff\xfe",
+        b"[]",
+        b'{"message": {}}',
+        b'{"message": {"content": 5}}',
+    ],
 )
 def test_malformed_ollama_body_raises_generator_error(
     monkeypatch: pytest.MonkeyPatch, raw: bytes

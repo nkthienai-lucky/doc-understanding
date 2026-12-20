@@ -39,7 +39,7 @@ import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 CONFIGS: tuple[str, ...] = ("v1", "v2a", "v2b", "v2b_norerank")
 DOCS_QA_CHUNK_SIZE = 512
@@ -50,14 +50,6 @@ DOCS_QA_RRF_K = 60
 
 
 # --------------------------------------------------------------------------- store
-
-
-class _ChunkLike(Protocol):
-    chunk_id: str
-    doc_id: str
-    text: str
-    page_start: int
-    page_end: int
 
 
 @dataclass(frozen=True)
@@ -80,10 +72,15 @@ class InMemoryStore:
         self._chunks: list[Any] = []
         self._vectors: list[list[float]] = []
         self._docs: dict[str, _Doc] = {}
-        self._matrix = None
+        self._matrix: Any = None
 
-    def add_document(self, doc_id: str, source: str, chunks: Sequence[Any],
-                     vectors: Sequence[Sequence[float]]) -> None:
+    def add_document(
+        self,
+        doc_id: str,
+        source: str,
+        chunks: Sequence[Any],
+        vectors: Sequence[Sequence[float]],
+    ) -> None:
         if len(chunks) != len(vectors):
             raise ValueError("one vector per chunk is required")
         if doc_id in self._docs:
@@ -93,8 +90,9 @@ class InMemoryStore:
         self._docs[doc_id] = _Doc(doc_id, source, len(chunks))
         self._matrix = None
 
-    def search_vector(self, query_vector: Sequence[float], k: int,
-                      doc_ids: list[str] | None = None) -> list[Any]:
+    def search_vector(
+        self, query_vector: Sequence[float], k: int, doc_ids: list[str] | None = None
+    ) -> list[Any]:
         import numpy as np
 
         if self._matrix is None:
@@ -160,12 +158,12 @@ class TimedEmbedder:
     def embed_query(self, q: str) -> list[float]:
         start = time.perf_counter()
         try:
-            return self.inner.embed_query(q)
+            return list(self.inner.embed_query(q))
         finally:
             self.timer.add("embed_query", time.perf_counter() - start)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return self.inner.embed_documents(texts)
+        return list(self.inner.embed_documents(texts))
 
 
 class TimedBM25:
@@ -178,7 +176,9 @@ class TimedBM25:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
 
-    def search_filtered(self, query: str, k: int, doc_ids: list[str] | None = None) -> Any:
+    def search_filtered(
+        self, query: str, k: int, doc_ids: list[str] | None = None
+    ) -> Any:
         start = time.perf_counter()
         try:
             return self._inner.search_filtered(query, k, doc_ids)
@@ -194,7 +194,7 @@ class TimedReranker:
     def rerank(self, query: str, hits: list[Any], top_k: int) -> list[Any]:
         start = time.perf_counter()
         try:
-            return self.inner.rerank(query, hits, top_k)
+            return list(self.inner.rerank(query, hits, top_k))
         finally:
             self.timer.add("rerank", time.perf_counter() - start)
 
@@ -261,19 +261,23 @@ def run_questions(
                     best_ms = elapsed
                     best_stages = {k: v * 1000 for k, v in timer.current.items()}
             chunks = [hit.chunk for hit in hits]
-            scores = metrics_fn(chunks, question.gold_pages, question.gold_spans, DOCS_QA_FINAL_K)
+            scores = metrics_fn(
+                chunks, question.gold_pages, question.gold_spans, DOCS_QA_FINAL_K
+            )
             best_stages["other"] = max(0.0, best_ms - sum(best_stages.values()))
-            rows.append(QuestionRow(
-                question_id=question.id,
-                config=config,
-                split=question.split,
-                category=question.category,
-                recall_at_5=scores.recall_at_k,
-                reciprocal_rank=scores.reciprocal_rank,
-                hit_at_5=scores.reciprocal_rank > 0,
-                total_ms=round(best_ms, 3),
-                stages_ms={k: round(v, 3) for k, v in best_stages.items()},
-            ))
+            rows.append(
+                QuestionRow(
+                    question_id=question.id,
+                    config=config,
+                    split=question.split,
+                    category=question.category,
+                    recall_at_5=scores.recall_at_k,
+                    reciprocal_rank=scores.reciprocal_rank,
+                    hit_at_5=scores.reciprocal_rank > 0,
+                    total_ms=round(best_ms, 3),
+                    stages_ms={k: round(v, 3) for k, v in best_stages.items()},
+                )
+            )
     return rows
 
 
@@ -298,7 +302,8 @@ def summarize(rows: Sequence[QuestionRow], split: str | None = "dev") -> dict[st
                 "max": max(latencies) if latencies else float("nan"),
             },
             "stage_p50_ms": {
-                s: percentile([r.stages_ms.get(s, 0.0) for r in config_rows], 50) for s in stages
+                s: percentile([r.stages_ms.get(s, 0.0) for r in config_rows], 50)
+                for s in stages
             },
         }
     return out
@@ -346,12 +351,18 @@ def render_markdown(summary: dict[str, Any], meta: dict[str, Any]) -> str:
     lines = [
         "# docs-qa baseline (retrieval only, CPU)",
         "",
-        f"- Machine: {meta['machine']['cpu']} ({meta['machine']['logical_cpus']} logical CPUs, "
-        f"torch threads {meta['machine']['torch_threads']})",
-        f"- Corpus: {meta['corpus']['documents']} PDF, {meta['corpus']['pages']} pages, "
-        f"{meta['corpus']['chunks']} chunks",
-        f"- docs-qa commit: {meta['docs_qa_commit']}; store: in-memory exact cosine "
-        "(lower bound for the dense step vs pgvector HNSW)",
+        (
+            f"- Machine: {meta['machine']['cpu']} ({meta['machine']['logical_cpus']} logical CPUs, "
+            f"torch threads {meta['machine']['torch_threads']})"
+        ),
+        (
+            f"- Corpus: {meta['corpus']['documents']} PDF, {meta['corpus']['pages']} pages, "
+            f"{meta['corpus']['chunks']} chunks"
+        ),
+        (
+            f"- docs-qa commit: {meta['docs_qa_commit']}; store: in-memory exact cosine "
+            "(lower bound for the dense step vs pgvector HNSW)"
+        ),
         "",
         "| Config | Hit@5 | Recall@5 | MRR@5 | p50 ms | p95 ms | stage p50 ms |",
         "|---|---|---|---|---|---|---|",
@@ -385,7 +396,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
 
     repo_root = Path(__file__).resolve().parents[1]
     if args.out.resolve().is_relative_to(repo_root):
-        parser.error("--out must be outside the repository (corpus-derived rows stay local)")
+        parser.error(
+            "--out must be outside the repository (corpus-derived rows stay local)"
+        )
 
     if args.threads:
         os.environ.setdefault("OMP_NUM_THREADS", str(args.threads))
@@ -416,7 +429,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     try:
         docs_qa_commit = subprocess.run(
             ["git", "-C", str(docs_qa_dir), "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         docs_qa_commit = "unknown"
@@ -441,9 +456,13 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         t0 = time.perf_counter()
         blocks = parse_pdf(pdf, max_pages=1000, timeout_s=3600)
         t1 = time.perf_counter()
-        chunks = chunk_blocks(blocks, doc_id=doc_id, size=DOCS_QA_CHUNK_SIZE,
-                              overlap=DOCS_QA_CHUNK_OVERLAP,
-                              count_tokens=lambda text: len(text.split()))
+        chunks = chunk_blocks(
+            blocks,
+            doc_id=doc_id,
+            size=DOCS_QA_CHUNK_SIZE,
+            overlap=DOCS_QA_CHUNK_OVERLAP,
+            count_tokens=lambda text: len(text.split()),
+        )
         t2 = time.perf_counter()
         vectors = embedder.embed_documents([canonical_text(c.text) for c in chunks])
         t3 = time.perf_counter()
@@ -451,52 +470,90 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         pages = max((b.page for b in blocks), default=0)
         pages_total += pages
         report = check_diacritics("\n".join(b.text for b in blocks))
-        ingest_rows.append({
-            "file": pdf.name, "sha256_16": doc_id, "pages": pages, "chunks": len(chunks),
-            "parse_s": round(t1 - t0, 2), "chunk_s": round(t2 - t1, 3),
-            "embed_s": round(t3 - t2, 2),
-            "diacritics_valid_ratio": round(report.valid_syllable_ratio, 4),
-            "diacritics_passed": report.passed,
-        })
+        ingest_rows.append(
+            {
+                "file": pdf.name,
+                "sha256_16": doc_id,
+                "pages": pages,
+                "chunks": len(chunks),
+                "parse_s": round(t1 - t0, 2),
+                "chunk_s": round(t2 - t1, 3),
+                "embed_s": round(t3 - t2, 2),
+                "diacritics_valid_ratio": round(report.valid_syllable_ratio, 4),
+                "diacritics_passed": report.passed,
+            }
+        )
 
     vector50 = VectorRetriever(store, embedder, top_k=DOCS_QA_CANDIDATES)
     bm25 = TimedBM25(BM25Index.from_store(store), timer)
     retrievers = {
         "v1": VectorRetriever(store, embedder, top_k=DOCS_QA_FINAL_K),
-        "v2a": RerankRetriever(vector50, reranker, candidates=DOCS_QA_CANDIDATES,
-                               top_k=DOCS_QA_FINAL_K),
-        "v2b": HybridRetriever(vector50, bm25, store, reranker=reranker,
-                               candidates=DOCS_QA_CANDIDATES, top_k=DOCS_QA_FINAL_K,
-                               rrf_k=DOCS_QA_RRF_K),
-        "v2b_norerank": HybridRetriever(vector50, bm25, store, reranker=None,
-                                        candidates=DOCS_QA_CANDIDATES,
-                                        top_k=DOCS_QA_FINAL_K, rrf_k=DOCS_QA_RRF_K),
+        "v2a": RerankRetriever(
+            vector50, reranker, candidates=DOCS_QA_CANDIDATES, top_k=DOCS_QA_FINAL_K
+        ),
+        "v2b": HybridRetriever(
+            vector50,
+            bm25,
+            store,
+            reranker=reranker,
+            candidates=DOCS_QA_CANDIDATES,
+            top_k=DOCS_QA_FINAL_K,
+            rrf_k=DOCS_QA_RRF_K,
+        ),
+        "v2b_norerank": HybridRetriever(
+            vector50,
+            bm25,
+            store,
+            reranker=None,
+            candidates=DOCS_QA_CANDIDATES,
+            top_k=DOCS_QA_FINAL_K,
+            rrf_k=DOCS_QA_RRF_K,
+        ),
     }
 
     # held_out runs exactly once, at the end of M5 (docs/03 §4): never from here.
     questions = [q for q in load_questions(args.questions) if q.split == "dev"]
     configs = [c for c in args.configs.split(",") if c]
-    rows = run_questions(questions, retrievers, timer, retrieval_metrics, configs,
-                         repeats=args.repeats, warmup=args.warmup)
+    rows = run_questions(
+        questions,
+        retrievers,
+        timer,
+        retrieval_metrics,
+        configs,
+        repeats=args.repeats,
+        warmup=args.warmup,
+    )
     summary = summarize(rows, split=None)
     meta = {
         "docs_qa_commit": docs_qa_commit,
         "machine": machine_info(args.threads),
-        "corpus": {"documents": len(ingest_rows), "pages": pages_total,
-                   "chunks": len(store.all_chunks())},
+        "corpus": {
+            "documents": len(ingest_rows),
+            "pages": pages_total,
+            "chunks": len(store.all_chunks()),
+        },
         "ingest": ingest_rows,
-        "settings": {"chunk_size": DOCS_QA_CHUNK_SIZE, "overlap": DOCS_QA_CHUNK_OVERLAP,
-                     "final_k": DOCS_QA_FINAL_K, "candidates": DOCS_QA_CANDIDATES,
-                     "rrf_k": DOCS_QA_RRF_K, "embed_model": args.embed_model,
-                     "reranker_model": args.reranker_model, "reranker_device": "cpu",
-                     "repeats": args.repeats, "warmup": args.warmup,
-                     "split": "dev"},
+        "settings": {
+            "chunk_size": DOCS_QA_CHUNK_SIZE,
+            "overlap": DOCS_QA_CHUNK_OVERLAP,
+            "final_k": DOCS_QA_FINAL_K,
+            "candidates": DOCS_QA_CANDIDATES,
+            "rrf_k": DOCS_QA_RRF_K,
+            "embed_model": args.embed_model,
+            "reranker_model": args.reranker_model,
+            "reranker_device": "cpu",
+            "repeats": args.repeats,
+            "warmup": args.warmup,
+            "split": "dev",
+        },
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "summary.json").write_text(
-        json.dumps({"meta": meta, "summary": summary}, ensure_ascii=False, indent=2))
+        json.dumps({"meta": meta, "summary": summary}, ensure_ascii=False, indent=2)
+    )
     (args.out / "rows.jsonl").write_text(
-        "".join(json.dumps(asdict(r), ensure_ascii=False) + "\n" for r in rows))
+        "".join(json.dumps(asdict(r), ensure_ascii=False) + "\n" for r in rows)
+    )
     (args.out / "summary.md").write_text(render_markdown(summary, meta))
     print(render_markdown(summary, meta))
     return 0

@@ -11,6 +11,7 @@ Checks:
 Usage: python3 ops/check_docs.py [--root DIR] | --self-test
 Exit code 0 = clean, 1 = findings, 2 = usage error.
 """
+
 from __future__ import annotations
 
 import re
@@ -23,16 +24,29 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__"}
 
 SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("AWS access key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b")),
-    ("Anthropic/OpenAI-style API key", re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_\-]{20,}")),
+    (
+        "GitHub token",
+        re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b"),
+    ),
+    (
+        "Anthropic/OpenAI-style API key",
+        re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_\-]{20,}"),
+    ),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")),
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
     ("Private key block", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
-    ("JWT", re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")),
+    (
+        "JWT",
+        re.compile(
+            r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"
+        ),
+    ),
     (
         "Credentials embedded in URL",
         # scheme://user:pass@host, ignoring scrubbed/placeholder values (***, <...>, ${...}, xxx)
-        re.compile(r"\b[a-z][a-z0-9+.\-]*://(?![*<$%{]|x{3}|user:|USER:)[^\s:/@*<>{}]+:(?![*<$%{]|x{3}|pass|PASS|password)[^\s/@*<>{}]{3,}@[^\s/]+"),
+        re.compile(
+            r"\b[a-z][a-z0-9+.\-]*://(?![*<$%{]|x{3}|user:|USER:)[^\s:/@*<>{}]+:(?![*<$%{]|x{3}|pass|PASS|password)[^\s/@*<>{}]{3,}@[^\s/]+"
+        ),
     ),
     (
         "Hard-coded secret assignment",
@@ -44,7 +58,9 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 CONFLICT_RE = re.compile(r"^(?:<{7}(?: |$)|>{7}(?: |$)|\|{7}(?: |$))")
 FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
-INLINE_LINK_RE = re.compile(r"!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+INLINE_LINK_RE = re.compile(
+    r"!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)"
+)
 REF_DEF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)")
 HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 HTML_ID_RE = re.compile(r"""<[a-zA-Z][^>]*\b(?:id|name)\s*=\s*["']([^"']+)["']""")
@@ -77,7 +93,14 @@ def strip_code(lines: list[str], blank_spans: bool = True) -> list[tuple[int, st
                 fence = None
             continue
         if fence is None:
-            out.append((i, CODE_SPAN_RE.sub(lambda mm: " " * len(mm.group(0)), line) if blank_spans else line))
+            out.append(
+                (
+                    i,
+                    CODE_SPAN_RE.sub(lambda mm: " " * len(mm.group(0)), line)
+                    if blank_spans
+                    else line,
+                )
+            )
     return out
 
 
@@ -130,7 +153,11 @@ def check_links(root: Path, md: Path, lines: list[str]) -> list[str]:
             if path_part == "":
                 target = md
             else:
-                target = (root / path_part.lstrip("/")) if path_part.startswith("/") else (md.parent / path_part)
+                target = (
+                    (root / path_part.lstrip("/"))
+                    if path_part.startswith("/")
+                    else (md.parent / path_part)
+                )
                 try:
                     target = target.resolve()
                     target.relative_to(root.resolve())
@@ -177,7 +204,10 @@ def self_test() -> int:
         "ok": ({"a.md": good, "b.md": "## Sub `code` & More\n"}, 0),
         "missing file": ({"a.md": "[x](./nope.md)\n"}, 1),
         "bad anchor": ({"a.md": "# T\n[x](#nope)\n"}, 1),
-        "code fence ignored": ({"a.md": "```\n[x](./nope.md)\n```\n`[y](./nope.md)`\n"}, 0),
+        "code fence ignored": (
+            {"a.md": "```\n[x](./nope.md)\n```\n`[y](./nope.md)`\n"},
+            0,
+        ),
         "conflict": ({"a.md": "# T\n<<<<<<< HEAD\nx\n>>>>>>> br\n"}, 2),
         "setext ======= is fine": ({"a.md": "T\n=======\n"}, 0),
         "secret": ({"a.md": "key = ghp_" + "A" * 36 + "\n"}, 1),
