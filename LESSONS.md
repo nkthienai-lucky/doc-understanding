@@ -36,7 +36,7 @@
 
 ### `[docs-qa]` — Không gửi trích đoạn kho tài liệu sang bên thứ ba khi chưa xác nhận điều khoản
 - **Phát hiện:** `docs-qa` đặt quy tắc không gửi corpus excerpts sang gateway bên ngoài cho tới khi giấy phép kho và điều khoản lưu trữ của nhà cung cấp được xác nhận.
-- **Thiết kế phòng ngừa:** mọi lời gọi API ngoài (LLM, Gemini Decision…) phải qua cờ `PRIVACY_MODE=strict` mặc định bật; xem [ADR-004](./docs/adr/ADR-004-local-retrieval-optional-api-llm.md) và [CONVENTIONS.md §4](./CONVENTIONS.md#4-kỷ-luật-git-bản-quyền--trung-thực-số-liệu).
+- **Thiết kế phòng ngừa:** mọi lời gọi ra ngoài (LLM, Gemini Decision…) phải qua cờ `PRIVACY_MODE` (`strict` mặc định khi chưa cấu hình gateway, `gateway` khi gửi qua API Gateway nội bộ); xem [ADR-004](./docs/adr/ADR-004-local-retrieval-optional-api-llm.md) và [CONVENTIONS.md §4](./CONVENTIONS.md#4-kỷ-luật-git-bản-quyền--trung-thực-số-liệu).
 
 ### `[AUDIT 2026-12-20]` — Ngân sách thiết kế từng lạc quan một chiều
 - **Phát hiện:** audit bốn hướng (kiểm nguồn, nhất quán, red-team, ý tưởng) thấy các con số của bản M0 cùng lệch về phía lạc quan: tổng mốc A ghi `300–350 ms` nhưng các dòng cộng lại `252–352 ms` và chưa tính fan-out/hàng đợi; LLM `1,7B` tốn khoảng `27` giây-nhân mỗi câu theo chính số tự đo chứ không phải `10–25`; BM25 âm tiết tăng chi phí theo cỡ kho; lọc quyền đặt sau top-k và bộ đệm không theo quyền là lỗi đúng/sai và bảo mật, không chỉ là lỗi tốc độ.

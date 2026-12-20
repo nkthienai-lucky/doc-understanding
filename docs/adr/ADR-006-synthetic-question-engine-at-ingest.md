@@ -1,6 +1,6 @@
 # ADR-006 — Sinh câu hỏi tại lúc nạp tài liệu, dùng cho năm việc
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt; phụ thuộc Q5 về việc có được dùng GPU hoặc model ngoài lúc nạp)
+- **Trạng thái:** Proposed (chờ số đo ở M1–M2; Q5 đã chốt `2026-12-20`: được gọi model qua API Gateway nội bộ lúc nạp, theo ADR-004)
 - **Ngày:** `2026-12-20`
 - **Nguồn:** [R04 — A1, A2, A3, B4](../research/04-IMPROVEMENT-IDEAS-RANKED.md), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md)
 
