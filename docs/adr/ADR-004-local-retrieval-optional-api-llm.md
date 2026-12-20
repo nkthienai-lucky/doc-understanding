@@ -11,7 +11,7 @@ Ràng buộc "chỉ CPU" có thể đến từ chi phí hoặc từ quy định 
 1. **Tìm kiếm, xếp hạng lại và định tuyến luôn chạy tại chỗ**, để mốc A không phụ thuộc mạng ngoài và phần lớn dữ liệu không rời máy.
 2. **LLM viết câu trả lời chạy tại chỗ mặc định** (llama.cpp / OpenVINO GenAI / vLLM CPU, model 1,7–4B lượng tử hóa).
 3. **Adapter API LLM là tùy chọn**, tắt khi `PRIVACY_MODE=strict` (mặc định); chỉ bật khi chủ repo xác nhận tài liệu được phép gửi ra ngoài và điều khoản lưu trữ của nhà cung cấp.
-4. So giá số nhân CPU cho LLM với GPU hoặc API **trước `M1`** (Q9). Red-team ước sinh câu trả lời trên CPU đắt hơn một GPU nhỏ khoảng 5–15 lần theo giá on-demand AWS; nếu "chỉ CPU" không phải quy định, nên cân nhắc GPU cho riêng phần LLM.
+4. So giá số nhân CPU cho LLM với GPU hoặc API **trước `M1`** (Q9). Red-team ước ở mức vừa và lớn, sinh câu trả lời trên CPU đắt hơn khoảng 5–15 lần so với dùng vài GPU nhỏ (L4), theo giá on-demand AWS; nếu "chỉ CPU" không phải quy định, nên cân nhắc GPU cho riêng phần LLM.
 
 ## Phương án đã cân nhắc
 - **LLM qua API cho mọi câu:** rẻ ở tải thấp, nhưng dữ liệu rời máy và TTFT phụ thuộc nhà cung cấp.

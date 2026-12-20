@@ -8,8 +8,8 @@
 LLM chiếm phần lớn số nhân CPU (ước 3–7 lần toàn bộ phần tìm kiếm theo bảng của R03; sửa sau audit 2026-12-20). "Model quyết định" có hai nghĩa: (a) decision model kiểu mới 2026 (LLM đọc một lượt, trả xác suất cho lựa chọn định sẵn; Gemini Decision thuộc loại này nhưng chỉ có qua API), (b) cây quyết định / boosting (LightGBM, XGBoost, LambdaMART) trên đặc trưng số.
 
 ## Quyết định
-1. **Quyết định "có cần gọi LLM không"** dùng LightGBM trên đặc trưng số (điểm reranker, độ chênh đoạn 1–2, loại câu hỏi) làm mặc định; decision model LLM 0,6–1,7B chỉ thử khi đặc trưng số không đủ.
-2. **Lọc 200 ứng viên còn 20 trước reranker** bằng LambdaMART khi đã có dữ liệu nhãn.
+1. **Quyết định "có cần gọi LLM không"** mặc định là luật đơn giản; LightGBM trên đặc trưng số (điểm reranker, độ chênh đoạn 1–2, loại câu hỏi, đầu ra của ADR-008) chỉ bật khi hơn luật (điểm 5); decision model LLM 0,6–1,7B chỉ thử khi đặc trưng số không đủ.
+2. **Lọc 200 ứng viên còn 10–15 trước reranker** (ADR-008) bằng LambdaMART khi đã có dữ liệu nhãn.
 3. **Kiểm "ngữ cảnh đã đủ chưa"** ưu tiên dùng đầu "có đáp án" của reranker-reader (ADR-008); decision model nhỏ chỉ dùng nếu đầu đó kém hơn, và chỉ trên đường có gọi LLM.
 4. **Chấm từng đoạn** để reranker làm, không dùng decision model LLM (20 đoạn × 200 token mất khoảng 9–17 giây trên 4 vCPU theo tốc độ đọc prompt tự đo).
 5. Mọi bộ định tuyến phải được so với một **luật đơn giản** trên cùng bộ câu hỏi; không bật nếu không hơn.

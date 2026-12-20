@@ -5,7 +5,7 @@
 - **Nguồn:** [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md) (red-team C1, C2; nhất quán Critical #2; ý tưởng E1), [vCache](https://arxiv.org/abs/2502.03771v4), [ACORN](https://arxiv.org/abs/2403.04871v1)
 
 ## Bối cảnh
-Bản M0 đặt "lọc quyền 5 ms" sau khi gộp top-k, và bộ đệm câu trả lời / cặp hỏi đáp soạn sẵn không có quyền hay phiên bản kho trong khóa. Hệ quả: người chỉ được đọc một phần nhỏ kho nhận kết quả rỗng hoặc sai; câu trả lời của người A có thể được trả cho người B và trích tài liệu B không được đọc; tài liệu mới có thể làm câu trả lời trong bộ đệm lỗi thời. Embedding coi "2023" và "2024", "điều 5" và "điều 6" gần như giống nhau. Thử nghiệm của AWS ở ngưỡng 0,95 có khoảng 7% câu trúng bộ đệm bị trả sai.
+Bản M0 đặt "lọc quyền 5 ms" sau khi gộp top-k, và bộ đệm câu trả lời / cặp hỏi đáp soạn sẵn không có quyền hay phiên bản kho trong khóa. Hệ quả: người chỉ được đọc một phần nhỏ kho nhận kết quả rỗng hoặc sai; câu trả lời của người A có thể được trả cho người B và trích tài liệu B không được đọc; tài liệu mới có thể làm câu trả lời trong bộ đệm lỗi thời. Embedding coi "2023" và "2024", "điều 5" và "điều 15" gần như giống nhau. Thử nghiệm của AWS ở ngưỡng 0,95 có khoảng 7% câu trúng bộ đệm bị trả sai.
 
 ## Quyết định
 1. Mọi bản ghi chỉ mục mang `tenant`, `acl_scope`, `doc_version`. Lọc quyền **bên trong** BM25 và vector search; khi tập được đọc quá nhỏ thì chuyển sang quét trực tiếp tập đó. Chia chỉ mục theo tenant/bộ sưu tập khi Q8 cho thấy có nhiều tenant.

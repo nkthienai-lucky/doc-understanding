@@ -19,7 +19,7 @@ Bản M0 sinh cặp hỏi đáp lúc nạp nhưng chỉ dùng làm bộ đệm. 
 
 ## Hệ quả
 - **Tích cực:** nâng trần chất lượng, cấp nhãn cho bộ định tuyến, mở đường cho reranker chưng cất (ADR-008).
-- **Đánh đổi:** tốn chi phí nạp (red-team ước sinh bằng model 1,7B trên CPU cho mức lớn khoảng 95 năm-nhân, nên cần GPU thuê theo đợt hoặc chỉ sinh cho mẫu); rủi ro câu hỏi sinh lệch với câu hỏi thật.
+- **Đánh đổi:** tốn chi phí nạp: red-team ước khoảng 95 năm-nhân (model 1,7B trên CPU) chỉ cho ~10 cặp mỗi tài liệu ở mức lớn; sinh cho mọi đoạn như ở đây khoảng 0,7 năm-nhân ở mức nhỏ và hàng trăm năm-nhân ở mức lớn (ước lượng trong R04), nên cần GPU thuê theo đợt hoặc chỉ sinh cho mẫu; rủi ro câu hỏi sinh lệch với câu hỏi thật.
 
 ## Cổng thử trên `dev`
 Bản pilot 200 tài liệu; embedder/reranker tinh chỉnh tăng ít nhất +3 nDCG@10 trên câu hỏi thật của `dev`.

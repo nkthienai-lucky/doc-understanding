@@ -1,4 +1,4 @@
-> **Báo cáo gốc của subagent (tiếng Anh), audit ngày `2026-12-20`.** Giữ nguyên làm bằng chứng; số dòng (file:line) trỏ vào phiên bản tài liệu **trước** khi sửa (commit `1783622`). Bản tổng hợp tiếng Việt: [../2026-12-20-AUDIT-REPORT.md](../2026-12-20-AUDIT-REPORT.md).
+> **Báo cáo gốc của subagent (tiếng Anh), audit ngày `2026-12-20`.** Giữ nguyên làm bằng chứng; số dòng (file:line) trỏ vào phiên bản tài liệu **trước** khi sửa (commit `1783622`). Bản tổng hợp tiếng Việt: [../2026-12-20-AUDIT-REPORT.md](../2026-12-20-AUDIT-REPORT.md). Số ADR trong báo cáo này khác repo: ADR-005 → ADR-006, ADR-006 → ADR-008, ADR-007 → ADR-007, ADR-008 → ADR-005, ADR-009 → ADR-009.
 
 # 04 — Higher-ceiling ideas for `doc-understanding` (bold-ideas audit)
 

@@ -73,9 +73,9 @@ Các chỗ sửa trong R02/R03 có đánh dấu `[sửa sau audit]` ngay tại d
 | `eval/GUIDELINE.md`, `registered-configs.json` | Thuộc `M1` |
 | Đặc tả quan sát hệ thống, che dữ liệu cá nhân tiếng Việt trong log | Phụ thuộc Q11 |
 | Ngân sách "tài liệu mới tìm thấy sau bao lâu" | Chờ chủ repo |
-| 29 vấn đề Minor về câu chữ (văn nói "mình/bạn" trong research notes, mẫu `.gitignore` chưa neo, giá trị `PRIVACY_MODE` chưa định nghĩa…) | Không đổi nghĩa; xem [02-consistency](./2026-12-20/02-consistency.md) |
+| Phần lớn 29 vấn đề Minor (văn nói "mình/bạn" trong research notes, mẫu `.gitignore` chưa neo…); một số đã sửa kèm (ví dụ #53, "chữ" → "token") | Xem [02-consistency](./2026-12-20/02-consistency.md); #47 (giá trị `PRIVACY_MODE` chưa định nghĩa) cần chủ repo quyết định |
 | Các dòng UNVERIFIABLE (ReasonRank ở ACL 2026, "~6 điểm" RAG so GraphRAG, 331 nghìn token mỗi câu của GraphRAG, ngày UniDoc-Bench, độ trễ YDF) | Không tìm được nguồn gốc; giữ nguyên, coi là chưa kiểm |
-| Giấy phép model ứng viên (jina-reranker-v2, Vi-Qwen2-RAG, ViRanker, MinerU, ColEmbed) | Cần đọc model card và chờ Q10 |
+| Giấy phép model ứng viên (jina-reranker-v2, Vi-Qwen2-RAG, ViRanker, jina-colbert-v2, MinerU, ColEmbed) | Cần đọc model card và chờ Q10 |
 
 ## 6. Ý tưởng mới: ba ý đáng làm trước
 
@@ -92,4 +92,5 @@ Thêm hai ADR: **ADR-005** (quyền và độ đúng bộ đệm) và **ADR-009*
 - Thí nghiệm red-team chạy trên máy ảo 4 vCPU (Xeon có AVX-512 VNNI và AMX), model **trọng số ngẫu nhiên** vì không tải được model thật, kho văn bản giả lập: chỉ cho số về tốc độ, không cho số về chất lượng. Tỉ lệ token/âm tiết tiếng Việt là ước lượng.
 - Phần lớn bằng chứng của các ý tưởng là tiếng Anh hoặc MS MARCO; với tiếng Việt cần đo lại trên `dev`.
 - Số dòng `file:line` trong các báo cáo gốc trỏ vào commit `1783622`, trước khi sửa.
+- PR sửa lỗi đã qua một lượt review đối kháng độc lập: 0 lỗi chặn, 15 nên sửa, 4 tùy chọn; tất cả đã được xử lý trước khi merge.
 - Không số nào trong audit được ghi vào Benchmark Ledger.

@@ -72,7 +72,8 @@ So sánh giữa hai cấu hình báo kèm khoảng tin cậy (paired bootstrap).
 | `M2` chọn reranker | Mức giảm nDCG@10 tối đa so với reranker lớn nhất | `TBD` | `TBD` |
 | `M2` chọn reranker | p95 xếp hạng lại | `≤ 250 ms` | `2026-12-20` |
 | `M3` LLM | Faithfulness trên `dev` | `TBD` | `TBD` |
-| `M3` LLM | Tỉ lệ trích dẫn hợp lệ | `100%` (ép bằng grammar, ADR-009) | `2026-12-20` |
+| `M3` LLM | Tỉ lệ trích dẫn hợp lệ về cú pháp | `100%` (ép bằng grammar, ADR-009) | `2026-12-20` |
+| `M3` LLM | Tỉ lệ câu có trích dẫn đúng (đoạn được trích chứa ý của câu) | `TBD` | `TBD` |
 | `M4` bộ đệm | Tỉ lệ trả sai tối đa | `TBD` (gợi ý ≤ 1%) | `TBD` |
 | `M4` bộ định tuyến | Tỉ lệ dừng sai tối đa theo loại câu | `TBD` | `TBD` |
 

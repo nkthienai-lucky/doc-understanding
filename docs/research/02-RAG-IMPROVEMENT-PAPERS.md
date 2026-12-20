@@ -140,8 +140,8 @@ Thứ tự dưới đây đi từ việc rẻ, chắc chắn có lợi đến vi
 
 Hầu hết kết quả trong tài liệu là do nhóm tác giả tự công bố, trên benchmark tiếng Anh hoặc tiếng Trung. Những chỗ đã có kiểm chứng độc lập:
 
-- **Kiểm chứng ủng hộ:** ViDoRe V3, UniDoc-Bench và LIMIT cùng ủng hộ thiết kế lai chữ + ảnh, giữ BM25 và có bước xếp hạng lại. GraphRAG-Bench xác nhận đồ thị chỉ có lợi ở câu hỏi nhiều bước. Bản tái lập ReasonEmbed cho kết quả khớp.
-- **Kiểm chứng cho kết quả thấp hơn:** ReasonRank đo lại được 38,0 so với 38,03 ở bảng chính (40,6 chỉ ở cấu hình đặc biệt). Con số 98,7% của PageIndex chưa có ai tái lập [sửa sau audit]. Agent tìm kiếm RL bị thổi điểm do rò rỉ đáp án. Nén ngữ cảnh làm đổi kết quả đánh giá.
-- **Chưa kiểm được:** nơi đăng của một số bài (MoLoRAG, FinRAGBench-V, EHRAG, FlowRAG; SCOUT ghi ICML 2026 theo đầu bài báo), giấy phép của Nemotron ColEmbed V2 và MinerU, mức hỗ trợ tiếng Việt của PaddleOCR-VL, Qwen3 và XProvence. Riêng bảng xếp hạng MMLongBench-Doc là số tự công bố của các hãng.
+- **Kiểm chứng ủng hộ:** ViDoRe V3, UniDoc-Bench và LIMIT cùng ủng hộ thiết kế lai chữ + ảnh, giữ BM25 và có bước xếp hạng lại. GraphRAG-Bench xác nhận đồ thị chỉ có lợi ở câu hỏi nhiều bước. Bản tái lập ReasonEmbed cho kết quả khớp. ReasonRank tái lập được 38,0, khớp 38,03 ở bảng chính của bài (40,6 chỉ ở cấu hình đặc biệt) [sửa sau audit].
+- **Kiểm chứng cho kết quả thấp hơn:** Con số 98,7% của PageIndex chưa có ai tái lập [sửa sau audit]. Agent tìm kiếm RL bị thổi điểm do rò rỉ đáp án. Nén ngữ cảnh làm đổi kết quả đánh giá.
+- **Chưa kiểm được:** nơi đăng của một số bài (MoLoRAG, FinRAGBench-V, EHRAG, FlowRAG; SCOUT ghi ICML 2026 theo đầu bài báo), giấy phép của Nemotron ColEmbed V2 và MinerU, mức hỗ trợ tiếng Việt của Qwen3 và XProvence. Riêng bảng xếp hạng MMLongBench-Doc là số tự công bố của các hãng.
 
 Các trang nguồn được dẫn link ngay tại tên từng bài ở trên. Số liệu đối chiếu đến ngày 20/12/2026; trang arXiv và kho mã có thể đã cập nhật sau ngày này.

@@ -47,7 +47,7 @@ Ngưỡng dưới đây là **mục tiêu thiết kế**, không phải số đ�
 | KPI | Mục tiêu | Ghi chú |
 |---|---|---|
 | p95 mốc A (máy chủ nhận câu → trả đoạn trích) | `< 500 ms` (mục tiêu `M1`: `< 400 ms` trên một máy) | Chưa gồm đường mạng |
-| p95 mốc B (token đầu tiên của LLM) | `< 1 s` ở mức quy mô nhỏ | Không tính bước kiểm "đủ bằng chứng" bằng LLM (0,5–2 s); mức vừa/lớn có thể cần GPU (xem ADR-004, Q5) |
+| p95 mốc B (token đầu tiên của LLM) | `< 1 s` ở mức quy mô nhỏ | Thiết kế không đặt bước kiểm "đủ bằng chứng" bằng LLM (0,5–2 s) trên đường tới mốc B (ADR-008); mức vừa/lớn có thể cần GPU (xem ADR-004, Q5) |
 | Recall@20 trước xếp hạng lại | `TBD` sau baseline `M1` | Ngưỡng ghi ở [docs/03 §7](./03-EVALUATION-AND-BENCHMARKS.md#7-ngưỡng-chấp-nhận-điền-ở-cuối-m1-trước-vòng-tinh-chỉnh-đầu-tiên) trước khi tinh chỉnh |
 | Faithfulness câu trả lời | tham chiếu `> 0,8` (mốc của lộ trình LLM) | Không phải cam kết |
 | Tỉ lệ từ chối đúng trên câu không có đáp án | `TBD` | Đo bằng Trust-Score hoặc tương đương |
@@ -57,7 +57,7 @@ Ngưỡng dưới đây là **mục tiêu thiết kế**, không phải số đ�
 | Milestone | Mục tiêu |
 |---|---|
 | **M0** | Tài liệu nền, ADR Proposed, docs gate CI. Chốt câu hỏi mở Q1–Q7. |
-| **M1** | Bộ đánh giá 100–200 câu thật (`dev`/`held-out`) + phân tích PDF tiếng Việt + baseline mốc A trên một máy. |
+| **M1** | Bộ đánh giá: `dev` 100–200 câu thật + `held-out` riêng + `train` (docs/03 §2) + phân tích PDF tiếng Việt + baseline mốc A trên một máy. |
 | **M2** | Chọn reranker trên máy mục tiêu, LambdaMART lọc ứng viên. |
 | **M3** | LLM stream sau mốc A, kiểm "ngữ cảnh đã đủ", trích dẫn bắt buộc. |
 | **M4** | Bộ đệm, cặp hỏi đáp soạn sẵn, bộ định tuyến "có cần LLM". |

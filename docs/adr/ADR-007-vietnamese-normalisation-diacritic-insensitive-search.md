@@ -10,14 +10,14 @@ Bản M0 không xử lý câu gõ không dấu, gõ sai, mã cũ (TCVN3/VNI) hay
 ## Quyết định
 1. Chuẩn hóa lúc nạp và lúc hỏi: NFC, thống nhất vị trí dấu thanh, chuyển mã TCVN3/VNI, sửa lỗi gõ Telex/VNI phổ biến.
 2. BM25 hai trường: âm tiết + cặp âm tiết **có dấu** và **bỏ dấu**; phát hiện câu hỏi gõ không dấu và đổi trọng số trường.
-3. Bỏ unigram quá phổ biến khỏi chỉ mục (giữ trong bigram); ngưỡng chọn trên `dev`.
+3. Bỏ unigram quá phổ biến **lúc hỏi** (vẫn giữ trong chỉ mục và trong bigram, để câu một âm tiết không hỏng); ngưỡng chọn trên `dev`.
 4. Thử thêm khôi phục dấu trước khi mã hóa vector cho câu gõ không dấu.
 5. Chọn giữa RRF và kết hợp tuyến tính có trọng số trên `dev`.
 6. Trường tách từ (RDRsegmenter/VnCoreNLP) chỉ thêm nếu thí nghiệm so sánh cho thấy hơn.
 
 ## Hệ quả
 - **Tích cực:** rẻ, làm được ngay ở `M1`; giảm chi phí BM25 ở kho lớn.
-- **Đánh đổi:** chỉ mục lớn hơn (hai trường); bỏ unigram phổ biến có thể làm hỏng câu một âm tiết.
+- **Đánh đổi:** chỉ mục lớn hơn (hai trường); cần xử lý riêng câu hỏi chỉ gồm âm tiết phổ biến.
 
 ## Cổng thử trên `dev`
 Trên `dev-unaccented`, Recall@20 của tìm lai đạt ít nhất 90% so với câu có dấu; không giảm trên `dev` có dấu; p50 BM25 mỗi 1 triệu đoạn được ghi vào Ledger.

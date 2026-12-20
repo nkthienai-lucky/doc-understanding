@@ -14,7 +14,7 @@
 
 | Mốc | Người dùng thấy gì | Mục tiêu | Đánh giá khả thi trên CPU (chưa đo) |
 |---|---|---|---|
-| **A** | Đoạn trích đúng nhất, tô đậm câu trả lời, tên tài liệu và số trang; hoặc thông báo "không tìm thấy" khi không đoạn nào đủ điểm | `< 0,5 s` | Ước lượng là đạt ở mức nhỏ và vừa nếu đủ nhân (red-team ước cần khoảng gấp đôi số nhân so với bản đầu); **chưa có thiết kế đạt ở mức lớn** (BM25 âm tiết và xếp hạng lại tăng chi phí theo cỡ kho, xem §4, §6) |
+| **A** | Đoạn trích đúng nhất, tô đậm câu trả lời, tên tài liệu và số trang; hoặc thông báo "không tìm thấy" khi không đoạn nào đủ điểm | `< 0,5 s` | Ước lượng là đạt ở mức nhỏ và vừa nếu đủ nhân (red-team ước cần khoảng gấp đôi số nhân so với bản đầu); **chưa có thiết kế đạt ở mức lớn** (BM25 âm tiết tăng chi phí theo cỡ kho và fan-out nhiều mảnh kéo dài đuôi độ trễ, xem §4, §6) |
 | **B** | Token đầu tiên của câu trả lời LLM | `< 1 s` | Chỉ ở mức nhỏ, máy nhiều nhân, prompt ngắn và **không** có bước kiểm "ngữ cảnh đã đủ" bằng LLM trên đường đi (bước đó tốn 0,5–2 s, xem ADR-008) |
 | **C** | Câu trả lời LLM hoàn chỉnh ~100 token | thường `1,5–4 s` | Không hứa dưới 1 giây, trừ khi trúng bộ đệm hoặc ngân hàng câu hỏi soạn sẵn |
 
@@ -36,7 +36,7 @@ Một "đoạn" khoảng 200–300 từ, trung bình 50 đoạn mỗi tài liệ
 4. **Chia đoạn tối đa ~180 token của tokenizer reranker** (đo bằng tokenizer thật), gắn tiêu đề mục và tên tài liệu vào từng đoạn. Lý do: cắt 192 token sau khi chia 200–300 từ làm mất khoảng 30–45% đoạn (red-team, ước lượng tỉ lệ token/âm tiết).
 5. **Gộp đoạn trùng gần nhau** (MinHash) trước khi lập chỉ mục.
 6. **Cây mục lục** cho mỗi tài liệu.
-7. **Chỉ mục:** BM25 hai trường (có dấu và bỏ dấu, âm tiết + cặp âm tiết, bỏ unigram quá phổ biến); embedding tài liệu theo lô; **mọi bản ghi mang `tenant`, `acl_scope`, `doc_version`**.
+7. **Chỉ mục:** BM25 hai trường (có dấu và bỏ dấu, âm tiết + cặp âm tiết; unigram quá phổ biến vẫn giữ trong chỉ mục, chỉ bỏ lúc hỏi); embedding tài liệu theo lô; **mọi bản ghi mang `tenant`, `acl_scope`, `doc_version`**.
 8. **Sinh câu hỏi tại lúc nạp** theo [ADR-006](./adr/ADR-006-synthetic-question-engine-at-ingest.md): câu hỏi + câu trả lời ngắn + câu nguồn, lọc bằng reranker, dùng cho năm việc (mở rộng BM25, ngân hàng câu hỏi, tinh chỉnh embedder/reranker, nhãn cho bộ định tuyến). Câu trả lời trong ngân hàng phải qua kiểm tra bám nguồn trước khi được phục vụ.
 9. **Cập nhật / xóa:** hàng đợi riêng, ghi mảnh mới rồi gộp; xóa tài liệu phải xóa cả trong chỉ mục, bộ đệm và ngân hàng câu hỏi theo `doc_version`. Ngân sách độ trễ cho "tài liệu mới có thể tìm thấy sau bao lâu" chờ chủ repo chốt.
 
@@ -48,14 +48,14 @@ Một "đoạn" khoảng 200–300 từ, trung bình 50 đoạn mỗi tài liệ
 | Bộ đệm kết quả tìm kiếm (khớp chính xác) | `5 ms` | Khóa = `tenant` + `acl_scope` + câu đã chuẩn hóa + `index_version` (ADR-005) | Ước lượng |
 | Mã hóa câu hỏi | `30 ms` | Embedding cỡ `bge-m3` / `multilingual-e5-large-instruct`, ONNX int8 | Tự đo ngoài repo: ~24 ms p50, 4 vCPU |
 | Bộ đệm câu trả lời gần nghĩa | `5 ms` | Sau khi có vector câu hỏi; ngưỡng riêng từng mục, khớp chính xác số, ngày, số điều, phủ định (ADR-005) | Ước lượng |
-| BM25 | `10–35 ms` **mỗi 1 triệu đoạn được quét** | Hai trường, bỏ unigram phổ biến, giới hạn theo bộ sưu tập mặc định | Red-team đo Tantivy trên kho giả lập (chi phí tăng theo cỡ kho) |
+| BM25 | `10–35` ms-nhân (p50, một luồng) **mỗi 1 triệu đoạn được quét**; p95 đo được 17–51 ms | Hai trường, bỏ unigram phổ biến lúc hỏi (giữ trong bigram), giới hạn theo bộ sưu tập mặc định | Red-team đo Tantivy trên kho giả lập (chi phí tăng theo cỡ kho) |
 | Vector | `20 ms` | HNSW int8, hoặc nhị phân **đã trừ trung bình** + chấm lại int8 **trong RAM** | Tự đo ngoài repo 1,0 ms / 300 nghìn; red-team: nhị phân thô recall@10 0,857, trừ trung bình 0,996 (vector giả lập) |
 | Lọc quyền | trong engine | Lọc theo `acl_scope` **bên trong** BM25 và vector search, không lọc sau top-k (ADR-005) | Thiết kế |
 | Gộp kết quả | `5 ms` | Fusion có trọng số hoặc RRF, chỉnh trên `dev` | Ước lượng |
 | Fan-out nhiều mảnh, hàng đợi gom lô, đọc nội dung đoạn | `TBD` | Hạn chót từng mảnh, gửi trùng (hedged request) khi mảnh chậm, ít mảnh lớn hơn | Red-team: 32 mảnh với 0,2–1% mảnh bị chậm đẩy p95 từ 21 lên 64–142 ms (mô phỏng) |
-| Xếp hạng lại | `150–250 ms` | **10–15 đoạn**, đoạn ≤ 180 token, model nhỏ chưng cất (ADR-008); cần đo trên máy thật | Red-team: 20 × 256 token mất 904 ms trên 4 vCPU int8 đã tối ưu; ~200 ms p95 cần khoảng 48 / 240 / 2.400 nhân ở ba mức |
+| Xếp hạng lại | `150–250 ms` | **10–15 đoạn**, đoạn ≤ 180 token, model nhỏ chưng cất (ADR-008); cần đo trên máy thật | Red-team: 20 × 256 token mất 904 ms trên 4 vCPU int8 đã tối ưu; ~200 ms p95 cần khoảng 48 / 240 / 2.400 nhân ở ba mức (cho 30 đoạn × 224 token, bf16 AMX; ×1,5 nếu không có AMX) |
 | Chọn câu trả lời trong đoạn, xác suất "có đáp án" | `20 ms` | Đầu ra phụ của reranker-reader (ADR-008) | Thiết kế |
-| **Cộng đến mốc A** | **`~250–350 ms` + fan-out và hàng đợi (TBD)** | | Tổng các dòng có số: 252–352 ms ở mức nhỏ |
+| **Cộng đến mốc A** | **`~250–350 ms` + fan-out và hàng đợi (TBD)** | | Tổng các dòng có số ở mức nhỏ (BM25 ~5–18 ms cho 500 nghìn đoạn): khoảng 242–355 ms nếu chạy nối tiếp |
 | LLM đọc prompt | `300–600 ms` mục tiêu | Prompt gồm câu bằng chứng (ước 150–300 token) thay vì 3–5 đoạn đầy đủ (ước 1,1–2,4 nghìn token tiếng Việt) | Red-team ước lượng token/âm tiết, cần đo |
 | LLM viết 100 token | `1,5–3,5 s` | Stream; giải mã suy đoán chép từ ngữ cảnh (ADR-009) | Tự đo ngoài repo: 28 token/s, model 1,7B, 4 vCPU |
 
@@ -87,7 +87,7 @@ Nhãn huấn luyện cho bộ định tuyến và LambdaMART lấy từ tập `t
 | Vừa, 50 QPS | 230 → khoảng 310–500 vCPU | 700–1.750 → khoảng 1.400–2.800 vCPU |
 | Lớn, 500 QPS | 2.300 → khoảng 7.800–21.000 vCPU | chưa tính lại |
 
-Red-team so giá on-demand AWS (c7i khoảng 0,0446 USD/vCPU-giờ, một GPU L4 khoảng 0,805 USD/giờ) và ước sinh câu trả lời trên CPU đắt hơn một GPU nhỏ khoảng 5–15 lần. Vì vậy "chỉ CPU" cho phần LLM chỉ nên giữ nếu đó là quy định (Q5).
+Red-team so giá on-demand AWS (c7i khoảng 0,0446 USD/vCPU-giờ, một GPU L4 khoảng 0,805 USD/giờ) và ước ở mức vừa và lớn, sinh câu trả lời trên CPU đắt hơn khoảng 5–15 lần so với dùng vài GPU nhỏ (L4). Vì vậy "chỉ CPU" cho phần LLM chỉ nên giữ nếu đó là quy định (Q5).
 
 ## 7. LLM tại chỗ hay qua API
 

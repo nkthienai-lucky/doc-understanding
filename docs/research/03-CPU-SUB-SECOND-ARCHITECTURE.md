@@ -43,7 +43,7 @@ Bạn chưa nêu kích thước kho và số người dùng, nên tài liệu t�
 | Tìm BM25 | 20 ms | Lucene, Tantivy hoặc Vespa, chia mảnh | Tự đo: 4,3 ms p50 trên 300 nghìn đoạn với bm25s |
 | Tìm vector | 20 ms | HNSW int8, hoặc vector nhị phân + chấm lại bằng int8 | Tự đo: 1,0 ms trên 300 nghìn; Qdrant báo p95 0,5–2,1 ms trên 523 nghìn (nhà làm); ScyllaDB báo p99 5,5–14,6 ms (k=10) và 7,8–15,2 ms (k=100) trên 10 triệu vector 768 chiều f32, máy Graviton (nhà làm) [sửa sau audit] |
 | Gộp kết quả (RRF) và lọc quyền truy cập | 5 ms | Tính trong bộ nhớ | Không cần đo |
-| Xếp hạng lại | 150–250 ms | 20–30 đoạn, cắt còn khoảng 192 token, model cỡ base int8, máy 16 nhân trở lên | Tự đo: 650 ms cho 20 đoạn trên 4 vCPU (đồ thị chưa tối ưu); Qdrant báo 131–191 ms cho 30 đoạn với jina-reranker-v2 trên 14 nhân (nhà làm) |
+| Xếp hạng lại | 150–250 ms | 20–30 đoạn, cắt còn khoảng 192 token, model cỡ base int8, máy 16 nhân trở lên [sửa sau audit: red-team mô phỏng 16 nhân cho p95 ≈ 1,3 s ở 5 QPS; cần khoảng 48 nhân] | Tự đo: 650 ms cho 20 đoạn trên 4 vCPU (đồ thị chưa tối ưu); Qdrant báo 131–191 ms cho 30 đoạn với jina-reranker-v2 trên 14 nhân (nhà làm) |
 | Chọn và tô đậm câu trả lời trong đoạn | 20 ms | Lấy câu có điểm cao nhất trong đoạn đầu | Ước lượng |
 | **Cộng đến mốc A** | **khoảng 250–350 ms** (tổng các dòng trên là 252–352 ms; chưa gồm hàng đợi gom lô, fan-out mảnh, đọc nội dung đoạn) [sửa sau audit] |  |  |
 | LLM: đọc prompt (prefill), 800 token | 300–600 ms | Model 1,5–3B, prompt chỉ 3–5 đoạn, một socket nhiều nhân | SGLang: Llama-3.2-3B, 1.024 token, chữ đầu tiên sau 268 ms trên 1 socket Xeon 6980P 128 nhân (Intel/LMSYS, nhà làm); tự đo: 4 giây với model 1,7B trên 4 vCPU |
@@ -281,7 +281,7 @@ Mình đo trên một máy ảo 4 vCPU Intel Xeon thế hệ Sapphire Rapids (c�
 
 Giới hạn cần biết:
 
-- **Encoder được dựng tay trên ONNX, chưa gộp phép tính attention:** nên số xếp hạng lại ở đây là mức bi quan. Model thật chạy qua Optimum, OpenVINO hoặc ONNX Runtime đã tối ưu sẽ nhanh hơn.
+- **Encoder được dựng tay trên ONNX, chưa gộp phép tính attention:** nên số xếp hạng lại ở đây là mức bi quan. Model thật chạy qua Optimum, OpenVINO hoặc ONNX Runtime đã tối ưu sẽ nhanh hơn. [Sửa sau audit: sai với int8 VNNI; bản đã gộp phép tính đo 904 ms cùng cỡ; chỉ AMX bf16 nhanh hơn khoảng 1,5 lần.]
 - **Máy 4 vCPU là máy nhỏ:** máy chủ 32–128 nhân đọc prompt nhanh hơn nhiều, nhưng tốc độ viết của một người dùng gần như không tăng sau khoảng 16 luồng.
 - **Dữ liệu tìm kiếm là giả lập:** số đo chỉ nói về độ trễ, không nói về độ chính xác.
 

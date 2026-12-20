@@ -36,6 +36,7 @@ Theo chính số của R03, một câu trả lời LLM tốn khoảng 10–27 gi
 | 16 | Tinh chỉnh model sinh 0,6–1,7B kiểu RAFT (bám nguồn, trích dẫn, từ chối) | 4 | 0,5 | 4 | B / D | Giây-nhân LLM, từ chối đúng | ADR-009 |
 | 17 | Gom cụm nhật ký câu hỏi, làm ấm bộ đệm giờ thấp điểm | 2 | 0,5 | 2 | D | Tỉ lệ trúng | — |
 | 18 | Bảng → SQL, "thẻ trả lời" cho thực thể/điều khoản | 4 | 0,4 | 4 | B / D | Câu về bảng và số liệu | — (chờ Q4) |
+| 21 | BGE-M3 late interaction làm tầng lọc trước cross-encoder (hoãn, không loại): recall tiếng Việt gần như không đổi (MKQA 76,7 so với 76,6) nhưng có thể giảm chi phí xếp hạng lại | 2,5 | 0,4 | 3 | B / D | Chi phí xếp hạng lại | ADR-008 |
 
 ## Đã xem xét và loại hoặc hoãn
 
@@ -48,7 +49,6 @@ Theo chính số của R03, một câu trả lời LLM tốn khoảng 10–27 gi
 | Chấm query-likelihood lúc hỏi | Quá chậm trên CPU |
 | SPLADE / ColBERT tiếng Anh zero-shot | Thua BM25 trên mọi bộ dữ liệu tiếng Việt đã thử |
 | Model thưa đa ngôn ngữ của OpenSearch | Không có tiếng Việt |
-| BGE-M3 multi-vector | Không tăng recall trên tiếng Việt (MKQA Recall@100 76,7 so với 76,6) |
 | jina-colbert-v2 | Giấy phép phi thương mại |
 | Embedding tĩnh (model2vec), bộ mã hóa câu hỏi 2 lớp | Mã hóa câu hỏi chỉ khoảng 0,1 giây-nhân, lợi rất nhỏ |
 

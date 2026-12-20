@@ -18,4 +18,4 @@ LLM là khoản CPU lớn nhất: model 1,7B tốn khoảng 27 giây-nhân mỗi
 - **Đánh đổi:** lợi ích trên CPU và khi nhiều người dùng cùng lúc chưa được đo (mức D trên CPU); grammar có thể làm câu văn cứng.
 
 ## Cổng thử trên `dev`
-Token/giây và thời gian ra token đầu trên máy mục tiêu ở 1 / 8 / 32 người dùng; đầu ra giống hệt khi bật/tắt suy đoán ở temperature 0; trích dẫn hợp lệ 100%; faithfulness không thấp hơn bản gốc.
+Token/giây và thời gian ra token đầu trên máy mục tiêu ở 1 / 8 / 32 người dùng; đầu ra giống hệt khi bật/tắt suy đoán ở temperature 0; trích dẫn hợp lệ về cú pháp 100% và tỉ lệ trích dẫn đúng đạt ngưỡng ở docs/03 §7; faithfulness không thấp hơn bản gốc.

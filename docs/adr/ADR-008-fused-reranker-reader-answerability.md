@@ -5,7 +5,7 @@
 - **Nguồn:** [R04 — C1, C3, B4](../research/04-IMPROVEMENT-IDEAS-RANKED.md), Provence (ICLR 2025), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md) (red-team M1, M6, M7)
 
 ## Bối cảnh
-Xếp hạng lại là khâu đắt nhất của mốc A: red-team đo bản int8 đã tối ưu 904 ms cho 20 đoạn × 256 token trên 4 vCPU, và ước cần khoảng 48 / 240 / 2.400 nhân để giữ ~200 ms p95 ở ba mức. Bước kiểm "ngữ cảnh đã đủ" bằng decision model LLM tốn 0,5–2 s, làm mốc B không đạt dưới 1 giây. Mốc A hiện không có chỉ số "đúng" và không biết từ chối. Prompt LLM 3–5 đoạn đầy đủ ước 1,1–2,4 nghìn token tiếng Việt.
+Xếp hạng lại là khâu đắt nhất của mốc A: red-team đo bản int8 đã tối ưu 904 ms cho 20 đoạn × 256 token trên 4 vCPU, và ước cần khoảng 48 / 240 / 2.400 nhân để giữ ~200 ms p95 ở ba mức (cho 30 đoạn × 224 token, bf16 AMX; ×1,5 nếu không có AMX). Bước kiểm "ngữ cảnh đã đủ" bằng decision model LLM tốn 0,5–2 s, làm mốc B không đạt dưới 1 giây. Mốc A hiện không có chỉ số "đúng" và không biết từ chối. Prompt LLM 3–5 đoạn đầy đủ ước 1,1–2,4 nghìn token tiếng Việt.
 
 ## Quyết định
 1. Reranker (hoặc bản chưng cất nhỏ của nó) có thêm ba đầu ra: vị trí đoạn trả lời, câu bằng chứng, xác suất "có đáp án" (kiểu Provence, có tự chưng cất để giữ chất lượng xếp hạng).
@@ -16,7 +16,7 @@ Xếp hạng lại là khâu đắt nhất của mốc A: red-team đo bản int
 
 ## Phương án đã cân nhắc
 - **Giữ reranker thuần + decision model LLM:** chậm hơn 0,5–2 s trên đường tới mốc B.
-- **Late interaction (BGE-M3 multi-vector):** không tăng recall trên tiếng Việt (MKQA Recall@100 76,7 so với 76,6 của vector dày).
+- **Late interaction (BGE-M3 multi-vector) làm tầng lọc trước cross-encoder:** hoãn, chưa loại. Recall tiếng Việt gần như không đổi (MKQA Recall@100 76,7 so với 76,6 của vector dày), nhưng mục tiêu ở đây là giảm chi phí xếp hạng lại; thử ở `M2` theo R04.
 
 ## Hệ quả
 - **Tích cực:** mốc A trở thành câu trả lời có thể dùng ngay cho câu tra cứu; giảm số câu gọi LLM; prompt ngắn hơn.
