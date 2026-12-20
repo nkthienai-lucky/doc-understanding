@@ -73,7 +73,7 @@ Các chỗ sửa trong R02/R03 có đánh dấu `[sửa sau audit]` ngay tại d
 | `eval/GUIDELINE.md`, `registered-configs.json` | Thuộc `M1` |
 | Đặc tả quan sát hệ thống, che dữ liệu cá nhân tiếng Việt trong log | Phụ thuộc Q11 |
 | Ngân sách "tài liệu mới tìm thấy sau bao lâu" | Chờ chủ repo |
-| Phần lớn 29 vấn đề Minor (văn nói "mình/bạn" trong research notes, mẫu `.gitignore` chưa neo…); một số đã sửa kèm (ví dụ #53, "chữ" → "token") | Xem [02-consistency](./2026-12-20/02-consistency.md); #47 (giá trị `PRIVACY_MODE` chưa định nghĩa) cần chủ repo quyết định |
+| Phần lớn 29 vấn đề Minor (văn nói "mình/bạn" trong research notes, mẫu `.gitignore` chưa neo…); một số đã sửa kèm (ví dụ #53, "chữ" → "token") | Xem [02-consistency](./2026-12-20/02-consistency.md); #47 (giá trị `PRIVACY_MODE` chưa định nghĩa) đã đóng `2026-12-20` ở [ADR-004](../adr/ADR-004-local-retrieval-optional-api-llm.md): `gateway` hoặc `strict` |
 | Các dòng UNVERIFIABLE (ReasonRank ở ACL 2026, "~6 điểm" RAG so GraphRAG, 331 nghìn token mỗi câu của GraphRAG, ngày UniDoc-Bench, độ trễ YDF) | Không tìm được nguồn gốc; giữ nguyên, coi là chưa kiểm |
 | Giấy phép model ứng viên (jina-reranker-v2, Vi-Qwen2-RAG, ViRanker, jina-colbert-v2, MinerU, ColEmbed) | Cần đọc model card và chờ Q10 |
 

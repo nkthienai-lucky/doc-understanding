@@ -45,7 +45,7 @@ Bộ khung gọn có ngay từ `M0` (tránh viết spec cồng kềnh trước k
 - **Trung thực số liệu:** không ước lượng hay điền sẵn số chất lượng (`Recall`, `nDCG`, `faithfulness`) hay độ trễ (`p50`/`p95`, `TTFT`) vào `STATUS.md` khi chưa chạy script đánh giá/benchmark trên phần cứng thật. Mỗi dòng Ledger có Git SHA, Hardware Profile và artifact. Số nghiên cứu ghi rõ "tự công bố" / "đo độc lập" / "tự đo ngoài repo".
 - **Postmortem bắt buộc:** mọi lỗi `P0`/`P1`, câu trả lời bịa có trích dẫn sai, hoặc bẫy môi trường (runtime, lượng tử hóa làm giảm chất lượng, NUMA) ghi vào `LESSONS.md` §2 kèm test hồi quy.
 - **Bản quyền model và dữ liệu:** ghi giấy phép của từng model/dataset trước khi đưa vào mặc định; model giấy phép "research only" (ví dụ Qwen Research) chỉ được dùng ở nhánh thử nghiệm.
-- **Bảo mật dữ liệu:** mọi lời gọi API ngoài biên (LLM, reranker, decision model) đi qua cờ `PRIVACY_MODE=strict` bật mặc định; không gửi trích đoạn kho tài liệu ra ngoài khi chưa xác nhận giấy phép kho và điều khoản lưu trữ của nhà cung cấp.
+- **Bảo mật dữ liệu:** mọi lời gọi ra ngoài biên (LLM, reranker, decision model) đi qua cờ `PRIVACY_MODE`. `gateway` cho phép gửi trích đoạn **đã lọc quyền** tới API Gateway nội bộ đã cấu hình (chủ repo đồng ý `2026-12-20`, ADR-004); `strict` (mặc định khi chưa đặt `LLM_GATEWAY_URL`) không gửi gì ra ngoài. Không gọi thẳng API nhà cung cấp, bỏ qua gateway.
 
 ## 5. Quy trình Pull Request, CI/CD, Code Review & Merge
 

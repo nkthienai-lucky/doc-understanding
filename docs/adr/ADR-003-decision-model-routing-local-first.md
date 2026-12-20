@@ -13,7 +13,7 @@ LLM chiếm phần lớn số nhân CPU (ước 3–7 lần toàn bộ phần t�
 3. **Kiểm "ngữ cảnh đã đủ chưa"** ưu tiên dùng đầu "có đáp án" của reranker-reader (ADR-008); decision model nhỏ chỉ dùng nếu đầu đó kém hơn, và chỉ trên đường có gọi LLM.
 4. **Chấm từng đoạn** để reranker làm, không dùng decision model LLM (20 đoạn × 200 token mất khoảng 9–17 giây trên 4 vCPU theo tốc độ đọc prompt tự đo).
 5. Mọi bộ định tuyến phải được so với một **luật đơn giản** trên cùng bộ câu hỏi; không bật nếu không hơn.
-6. **Không** dùng Gemini Decision trên đường hỏi mặc định (thêm `120–170 ms` cộng đường mạng, dữ liệu rời máy); chỉ cân nhắc khi Q5 cho phép gửi dữ liệu ra ngoài và luật cần hiểu nghĩa câu hỏi.
+6. **Không** dùng Gemini Decision trên đường hỏi mặc định (thêm `120–170 ms` cộng đường mạng, dữ liệu rời máy); Q5 đã cho phép gửi qua API Gateway nội bộ (ADR-004), nhưng chỉ cân nhắc khi luật cần hiểu nghĩa câu hỏi và số đo `M2` cho thấy đáng thêm độ trễ đó.
 
 ## Phương án đã cân nhắc
 - **Decision model LLM cho mọi quyết định:** prompt 64 token đã tốn `~84–235 ms` trên 4 vCPU (tự đo ngoài repo).

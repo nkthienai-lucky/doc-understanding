@@ -35,7 +35,7 @@ Một "đoạn" khoảng 200–300 từ, trung bình 50 đoạn mỗi tài liệ
 | Hạ tầng tìm kiếm | Một máy: Qdrant (vector dày + thưa) hoặc Postgres/pgvector + Tantivy/Lucene cho BM25; toàn bộ chỉ mục trong RAM | Cụm OpenSearch / Vespa / Qdrant chia theo tenant hoặc bộ sưu tập trước, rồi mới chia mảnh; vector int8 trong RAM hoặc NVMe gắn máy |
 | Tìm kiếm (mốc A) | BM25 hai trường có dấu / bỏ dấu (ADR-007) + vector int8 HNSW + lọc quyền trong engine (ADR-005) + kết hợp có trọng số | Như khởi đầu, thêm vector nhị phân đã trừ trung bình + chấm lại int8, hạn chót từng mảnh |
 | Xếp hạng lại + đọc đoạn | Reranker kiêm bộ đọc, 10–15 đoạn ≤ 180 token, trả đoạn trả lời + trang hoặc "không tìm thấy" (ADR-008) | Bản chưng cất nhỏ từ câu hỏi sinh tại lúc nạp (ADR-006) |
-| LLM (nhịp 2, chỉ khi cần) | Model 1,7–4B lượng tử hóa trên CPU, giải mã suy đoán + trích dẫn ép bằng grammar (ADR-009) | GPU nhỏ (L4) cho riêng phần LLM nếu "chỉ CPU" không phải quy định (Q5); red-team ước rẻ hơn CPU 5–15 lần ở mức này |
+| LLM (nhịp 2, chỉ khi cần) | Model 1,7–4B lượng tử hóa trên CPU, giải mã suy đoán + trích dẫn ép bằng grammar (ADR-009) | Gọi qua API Gateway nội bộ (ADR-004); gateway có thể đặt GPU nhỏ (L4) phía sau, red-team ước rẻ hơn CPU 5–15 lần ở mức này |
 | Độ chính xác | Bộ đánh giá `dev`/`held-out` tiếng Việt (docs/03), đầu "có đáp án", trích dẫn bắt buộc | Thêm tinh chỉnh embedder/reranker từ câu hỏi sinh (ADR-006) |
 
 ## 3. Luồng nạp tài liệu (offline)
@@ -97,11 +97,11 @@ Nhãn huấn luyện cho bộ định tuyến và LambdaMART lấy từ tập `t
 | Vừa, 50 QPS | 230 → khoảng 310–500 vCPU | 700–1.750 → khoảng 1.400–2.800 vCPU |
 | Lớn, 500 QPS | 2.300 → khoảng 7.800–21.000 vCPU | chưa tính lại |
 
-Red-team so giá on-demand AWS (c7i khoảng 0,0446 USD/vCPU-giờ, một GPU L4 khoảng 0,805 USD/giờ) và ước ở mức vừa và lớn, sinh câu trả lời trên CPU đắt hơn khoảng 5–15 lần so với dùng vài GPU nhỏ (L4). Vì vậy "chỉ CPU" cho phần LLM chỉ nên giữ nếu đó là quy định (Q5).
+Red-team so giá on-demand AWS (c7i khoảng 0,0446 USD/vCPU-giờ, một GPU L4 khoảng 0,805 USD/giờ) và ước ở mức vừa và lớn, sinh câu trả lời trên CPU đắt hơn khoảng 5–15 lần so với dùng vài GPU nhỏ (L4). Chủ repo đã trả lời Q5 (`2026-12-20`): phần tìm kiếm tối ưu cho CPU, còn LLM gọi qua API Gateway nội bộ, nên chọn CPU hay GPU cho LLM là việc cấu hình phía gateway.
 
 ## 7. LLM tại chỗ hay qua API
 
-Xem [ADR-004](./adr/ADR-004-local-retrieval-optional-api-llm.md). Tìm kiếm, xếp hạng lại và định tuyến chạy tại chỗ; phần viết câu trả lời chạy tại chỗ mặc định, chỉ gọi API khi chủ repo xác nhận tài liệu được phép gửi ra ngoài (Q5).
+Xem [ADR-004](./adr/ADR-004-local-retrieval-optional-api-llm.md). Tìm kiếm, xếp hạng lại, lọc quyền và định tuyến chạy tại chỗ, tối ưu cho CPU; phần viết câu trả lời gọi qua API Gateway nội bộ chuẩn OpenAI (ứng viên: edge-llm-gateway), luôn gửi `Cache-Control: no-store` và chỉ gửi đoạn đã lọc quyền. `PRIVACY_MODE=strict` giữ mọi trích đoạn tại chỗ.
 
 ## 8. Bảo mật và an toàn
 
@@ -111,4 +111,4 @@ Xem [ADR-004](./adr/ADR-004-local-retrieval-optional-api-llm.md). Tìm kiếm, x
 
 ## 9. Câu hỏi còn mở ảnh hưởng kiến trúc
 
-Q1 (kích thước kho), Q2 (QPS), Q3 (mốc nào là "dưới 1 giây"), Q4 (loại tài liệu), Q5 (vì sao chỉ CPU, có được gửi API/GPU không), Q8 (quyền truy cập, tenant), Q9 (máy mục tiêu, ngân sách). Xem [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1).
+Q1 (kích thước kho), Q2 (QPS), Q3 (mốc nào là "dưới 1 giây"), Q4 (loại tài liệu), Q8 (quyền truy cập, tenant), Q9 (máy mục tiêu, ngân sách). Xem [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1).
