@@ -1,0 +1,23 @@
+# ADR-007 — Chuẩn hóa tiếng Việt, tìm kiếm không phân biệt dấu và cắt bớt âm tiết phổ biến
+
+- **Trạng thái:** Proposed (chờ chủ repo duyệt)
+- **Ngày:** `2026-12-20`
+- **Nguồn:** [R04 — B1, B2, B3](../research/04-IMPROVEMENT-IDEAS-RANKED.md), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md) (red-team C3, M9; nhất quán: thiếu đặc tả chuẩn hóa)
+
+## Bối cảnh
+Bản M0 không xử lý câu gõ không dấu, gõ sai, mã cũ (TCVN3/VNI) hay vị trí dấu thanh khác nhau. Một nghiên cứu tìm kiếm tiếng Việt (EACL 2026 Findings) nêu thiếu dấu và gõ sai là nguồn lỗi chính (mức C, chưa biết tỉ lệ người dùng gõ không dấu). Red-team đo BM25 âm tiết trên kho Zipf giả lập: 36,4 ms p50 cho 1 triệu đoạn, một luồng, chi phí tăng theo cỡ kho vì âm tiết phổ biến có mặt ở gần như mọi đoạn; bỏ unigram phổ biến (giữ trong bigram) nhanh gấp khoảng 3 lần. Trên mười bộ dữ liệu tiếng Việt, kết hợp BM25 và vector có trọng số tốt hơn từng cái, trọng số vector tốt nhất khoảng 0,6–0,8 (mức B).
+
+## Quyết định
+1. Chuẩn hóa lúc nạp và lúc hỏi: NFC, thống nhất vị trí dấu thanh, chuyển mã TCVN3/VNI, sửa lỗi gõ Telex/VNI phổ biến.
+2. BM25 hai trường: âm tiết + cặp âm tiết **có dấu** và **bỏ dấu**; phát hiện câu hỏi gõ không dấu và đổi trọng số trường.
+3. Bỏ unigram quá phổ biến khỏi chỉ mục (giữ trong bigram); ngưỡng chọn trên `dev`.
+4. Thử thêm khôi phục dấu trước khi mã hóa vector cho câu gõ không dấu.
+5. Chọn giữa RRF và kết hợp tuyến tính có trọng số trên `dev`.
+6. Trường tách từ (RDRsegmenter/VnCoreNLP) chỉ thêm nếu thí nghiệm so sánh cho thấy hơn.
+
+## Hệ quả
+- **Tích cực:** rẻ, làm được ngay ở `M1`; giảm chi phí BM25 ở kho lớn.
+- **Đánh đổi:** chỉ mục lớn hơn (hai trường); bỏ unigram phổ biến có thể làm hỏng câu một âm tiết.
+
+## Cổng thử trên `dev`
+Trên `dev-unaccented`, Recall@20 của tìm lai đạt ít nhất 90% so với câu có dấu; không giảm trên `dev` có dấu; p50 BM25 mỗi 1 triệu đoạn được ghi vào Ledger.

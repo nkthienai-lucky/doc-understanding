@@ -19,6 +19,7 @@ Bộ khung gọn có ngay từ `M0` (tránh viết spec cồng kềnh trước k
 | `docs/03-EVALUATION-AND-BENCHMARKS.md` | Giao thức đánh giá đóng băng, chỉ số, quy tắc ghi Ledger | `M0`, chốt bộ câu hỏi ở `M1` |
 | `docs/adr/ADR-*.md` | Architecture Decision Records: lý do chọn/bỏ từng phương án | `M0` (thêm khi chốt kiến trúc) |
 | `docs/research/R*.md` | Ghi chú nghiên cứu trước khi code, tách bạch khỏi số đo của repo | Khi có nghiên cứu mới |
+| `docs/audits/YYYY-MM-DD-AUDIT-REPORT.md` | Báo cáo audit độc lập (kiểm nguồn, nhất quán, red-team, ý tưởng), kèm báo cáo gốc trong `docs/audits/YYYY-MM-DD/` | Trước khi chuyển ADR lớn sang `Accepted` |
 | `docs/` runbook (`0X-ERROR-CONVENTIONS-LOGGING-AND-RUNBOOKS.md`) | Mã lỗi chi tiết, runbook sự cố | Phác thảo `M2`, chốt `M4` |
 | `.github/workflows/ci.yml` & `.github/PULL_REQUEST_TEMPLATE.md` | Hard gate CI khớp `./ops/verify.sh` và mẫu PR chuẩn | `M0` (docs gate), mở rộng ở `M1` |
 

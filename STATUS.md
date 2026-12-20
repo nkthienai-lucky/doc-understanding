@@ -2,7 +2,7 @@
 
 > **Quy tắc bất biến:** Mọi ô trong **Benchmark Ledger** dưới đây **tuyệt đối không được điền số ước lượng**. Toàn bộ chỉ số khởi tạo là `TBD` và chỉ được cập nhật sau khi chạy script kiểm chứng thực tế kèm **Git SHA**, **Hardware Profile** và đường dẫn artifact JSON/Log tái lập. Số liệu trong [docs/research/](./docs/research/) là nghiên cứu trước khi code, **không** chép sang đây.
 
-Last updated: `2026-12-20` (khởi tạo repo)
+Last updated: `2026-12-20` (khởi tạo repo; sửa theo [audit 2026-12-20](./docs/audits/2026-12-20-AUDIT-REPORT.md))
 
 ---
 
@@ -10,12 +10,12 @@ Last updated: `2026-12-20` (khởi tạo repo)
 
 | Milestone | Phạm vi chính | Trạng thái | Điều kiện hoàn thành (Exit Gate) |
 |---|---|---|---|
-| **M0** | Khởi tạo repo: `README`, `STATUS` (toàn `TBD`), `LESSONS`, `CONVENTIONS`, `AGENTS`, `docs/01..03`, `docs/adr/ADR-001..004` (Proposed), `docs/research/R01..R03`, `ops/verify.sh` docs gate, CI, mẫu PR | **In progress** | `./ops/verify.sh` PASS, CI xanh trên `main`; chủ repo trả lời các câu hỏi mở ở §3 và duyệt (hoặc sửa) ADR-001..004 |
-| **M1** | Bộ đánh giá + baseline mốc A trên một máy: 100–200 câu hỏi thật (chia `dev`/`held-out`), phân tích PDF tiếng Việt, BM25 âm tiết + cặp âm tiết, embedding int8, RRF, xếp hạng lại 20 đoạn; cổng `verify.sh` mở rộng (`ruff`, `mypy --strict`, `pytest`) | Not started | Recall@20 và nDCG@10 trên `dev` ghi vào Ledger; p95 mốc A trên máy mục tiêu ghi vào Ledger (mục tiêu `< 400 ms`, chưa phải cam kết) |
-| **M2** | Chọn reranker trên đúng máy sẽ thuê (10/20/30 đoạn, int8 và bf16/AMX) + LambdaMART lọc ứng viên | Not started | Reranker được chọn vừa ngân sách `≤ 250 ms` p95 và không giảm nDCG@10 quá ngưỡng đặt trước ở [docs/03](./docs/03-EVALUATION-AND-BENCHMARKS.md) |
-| **M3** | LLM stream sau mốc A (Qwen3-1.7B / 4B / Vi-Qwen2-3B-RAG, Q4_0, llama.cpp) + kiểm "ngữ cảnh đã đủ chưa" + trích dẫn bắt buộc | Not started | TTFT p95 đo ở 1 / 8 / 32 người dùng; faithfulness và tỉ lệ từ chối đúng trên `dev` |
-| **M4** | Bộ đệm câu trả lời + cặp hỏi đáp soạn sẵn + bộ định tuyến "có cần LLM không" | Not started | Tỉ lệ trúng bộ đệm và tỉ lệ giữ ở mốc A đo trên lượng câu hỏi thật; so với một luật định tuyến đơn giản |
-| **M5** | Kiểm tra tải và mở rộng ngang theo mức quy mô đã chốt ở §3 | Not started | p95 mốc A dưới ngưỡng ở QPS cao điểm đã chốt; held-out chạy **một lần** ở cuối |
+| **M0** | Khởi tạo repo: `README`, `STATUS` (toàn `TBD`), `LESSONS`, `CONVENTIONS`, `AGENTS`, `docs/01..03`, `docs/adr/ADR-001..009` (Proposed), `docs/research/R01..R03`, `ops/verify.sh` docs gate, CI, mẫu PR | **In progress** | `./ops/verify.sh` PASS, CI xanh trên `main`; chủ repo trả lời các câu hỏi mở ở §3 và duyệt (hoặc sửa) ADR-001..009 |
+| **M1** | Bộ đánh giá + baseline mốc A trên một máy: 100–200 câu hỏi thật theo quy trình ở [docs/03 §3](./docs/03-EVALUATION-AND-BENCHMARKS.md#3-quy-trình-tạo-bộ-câu-hỏi) (chia `train`/`dev`/`held-out`), chuẩn hóa tiếng Việt (ADR-007), phân tích PDF tiếng Việt, BM25 âm tiết + cặp âm tiết, embedding int8, RRF, xếp hạng lại 20 đoạn; cổng `verify.sh` mở rộng (`ruff`, `mypy --strict`, `pytest`) | Not started | Recall@20, nDCG@10, Hit@1 mốc A trên `dev` và p95 mốc A trên máy mục tiêu ghi vào Ledger; ngưỡng ở [docs/03 §7](./docs/03-EVALUATION-AND-BENCHMARKS.md#7-ngưỡng-chấp-nhận-điền-ở-cuối-m1-trước-vòng-tinh-chỉnh-đầu-tiên) được điền trước vòng tinh chỉnh đầu tiên |
+| **M2** | Chọn reranker trên đúng máy sẽ thuê (10/15/20 đoạn, int8 và bf16/AMX), sinh câu hỏi tại lúc nạp (ADR-006), thử reranker-reader (ADR-008) + LambdaMART lọc ứng viên | Not started | Reranker được chọn vừa ngân sách `≤ 250 ms` p95 và không giảm nDCG@10 quá ngưỡng ở [docs/03 §7](./docs/03-EVALUATION-AND-BENCHMARKS.md#7-ngưỡng-chấp-nhận-điền-ở-cuối-m1-trước-vòng-tinh-chỉnh-đầu-tiên) |
+| **M3** | LLM stream sau mốc A (Qwen3-1.7B / 4B / Vi-Qwen2-3B-RAG, Q4_0, llama.cpp) + trích dẫn ép bằng grammar, giải mã suy đoán chép từ ngữ cảnh (ADR-009) | Not started | TTFT p95 đo ở 1 / 8 / 32 người dùng; faithfulness và tỉ lệ từ chối đúng trên `dev` |
+| **M4** | Bộ đệm theo khóa quyền (ADR-005) + ngân hàng câu hỏi soạn sẵn + bộ định tuyến "có cần LLM không" | Not started | Tỉ lệ trúng **và** tỉ lệ trả sai của bộ đệm, tỉ lệ dừng ở mốc A **và** tỉ lệ dừng sai, so với một luật đơn giản; cần lượng câu hỏi thật từ một đợt dùng thử (chưa có kế hoạch, xem Q12) |
+| **M5** | Kiểm tra tải và mở rộng ngang theo mức quy mô đã chốt ở §3 | Not started | p95 mốc A dưới ngưỡng ở QPS cao điểm đã chốt (kiểm thử vòng mở); `held-out` chạy **một lần duy nhất cho cả dự án**, tại đây |
 
 ## 2. Benchmark Ledger (Verified Real Measurements)
 
@@ -37,15 +37,17 @@ Last updated: `2026-12-20` (khởi tạo repo)
 | Mã hóa câu hỏi | `TBD` | `TBD` | `TBD` | `TBD` |
 | BM25 + vector + RRF | `TBD` | `TBD` | `TBD` | `TBD` |
 | Xếp hạng lại | `TBD` | `TBD` | `TBD` | `TBD` |
-| Mốc B (chữ đầu tiên của LLM) | `TBD` | `TBD` | `TBD` | `TBD` |
-| Mốc C (câu trả lời ~100 chữ) | `TBD` | `TBD` | `TBD` | `TBD` |
+| Mốc B (token đầu tiên của LLM) | `TBD` | `TBD` | `TBD` | `TBD` |
+| Mốc C (câu trả lời ~100 token) | `TBD` | `TBD` | `TBD` | `TBD` |
 
 ### 2.3. Tải, bộ đệm và định tuyến
 
 | Chỉ số | Kịch bản | Kết quả thực đo | Git SHA / Artifact |
 |---|---|---|---|
 | Tỉ lệ trúng bộ đệm | `TBD` | `TBD` | `TBD` |
+| Tỉ lệ bộ đệm trả sai | `TBD` | `TBD` | `TBD` |
 | Tỉ lệ câu dừng ở mốc A (không gọi LLM) | `TBD` | `TBD` | `TBD` |
+| Tỉ lệ dừng sai ở mốc A | `TBD` | `TBD` | `TBD` |
 | p95 mốc A ở QPS cao điểm | `TBD` | `TBD` | `TBD` |
 
 ## 3. Câu hỏi mở (chặn M1)
@@ -61,3 +63,14 @@ Các câu dưới đây chưa có câu trả lời; thiết kế hiện tính ch
 | Q5 | Điều kiện **"chỉ CPU"** là do chi phí hay do quy định hạ tầng; tài liệu có được gửi ra API ngoài không | Quyết định ADR-004 (LLM tại chỗ hay qua API) | **Chưa biết** |
 | Q6 | Ngôn ngữ chính (chỉ tiếng Việt, hay Việt + Anh) | Chọn embedding, reranker và cách tách từ | **Giả định** tiếng Việt là chính, chưa xác nhận |
 | Q7 | Giấy phép mã nguồn của repo (các repo CV dùng `MIT`) | Repo đang **private** và chưa có `LICENSE` | **Chưa chốt** |
+| Q8 | **Quyền truy cập và tenant:** người dùng có thấy toàn kho không, hay mỗi người/nhóm chỉ thấy một phần | Lọc quyền sau top-k làm mất kết quả; bộ đệm không theo quyền có thể lộ tài liệu (ADR-005) | **Chưa biết** |
+| Q9 | **Máy mục tiêu và ngân sách:** loại máy (có AMX/AVX-512 không), giá vCPU, trần chi phí tháng, cloud hay on-prem | M1–M2 phải đo trên đúng máy này; các ước lượng số nhân phụ thuộc vào nó | **Chưa biết** |
+| Q10 | **Có dùng thương mại không** | Một số model ứng viên có giấy phép phi thương mại hoặc chỉ cho nghiên cứu (cần kiểm trên model card: jina-reranker-v2, Vi-Qwen2-RAG, jina-colbert-v2, MinerU, ColEmbed) | **Chưa biết** |
+| Q11 | Tài liệu có **dữ liệu cá nhân** không; ai làm giao diện | Quy tắc log, lưu trữ, xóa; thiết kế hai nhịp cần giao diện hỗ trợ stream | **Chưa biết** |
+| Q12 | Có **đợt dùng thử** để lấy câu hỏi thật không, và giữ nhật ký câu hỏi bao lâu | Cổng `M4` cần lượng câu hỏi thật; tỉ lệ trúng bộ đệm 30% trong R03 chưa có cơ sở (red-team đề nghị lập kế hoạch với 0–10%) | **Chưa biết** |
+
+## 4. Audit
+
+| Ngày | Phạm vi | Kết quả | Báo cáo |
+|---|---|---|---|
+| `2026-12-20` | Toàn bộ tài liệu M0: kiểm nguồn (94 dòng), nhất quán (54 vấn đề), phản biện thiết kế CPU, ý tưởng cải tiến (30 ý) | Sửa số sai trong R02/R03, viết lại kiến trúc và giao thức đánh giá, thêm Q8–Q12, ADR-005..009 (Proposed), R04 | [docs/audits/2026-12-20-AUDIT-REPORT.md](./docs/audits/2026-12-20-AUDIT-REPORT.md) |

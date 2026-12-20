@@ -33,7 +33,7 @@ Bạn chưa nêu kích thước kho và số người dùng, nên tài liệu t�
 
 ## Ngân sách thời gian từng khâu
 
-Đến mốc A (đoạn trích có dẫn nguồn) cần khoảng 300–400 ms p95, dư so với 1 giây; khâu xếp hạng lại chiếm phần lớn. Phần còn lại của 1 giây chỉ đủ cho LLM nếu prompt ngắn và máy có nhiều nhân.
+Đến mốc A (đoạn trích có dẫn nguồn) cần khoảng 250–350 ms p95 theo tổng các dòng ngân sách bên dưới (chưa gồm hàng đợi gom lô, fan-out nhiều mảnh và đọc nội dung đoạn) [sửa sau audit], dư so với 1 giây; khâu xếp hạng lại chiếm phần lớn. Phần còn lại của 1 giây chỉ đủ cho LLM nếu prompt ngắn và máy có nhiều nhân.
 
 | Khâu | Ngân sách p95 | Cách đạt trên CPU | Bằng chứng |
 | --- | --- | --- | --- |
@@ -41,11 +41,11 @@ Bạn chưa nêu kích thước kho và số người dùng, nên tài liệu t�
 | Chuẩn hóa và tách từ tiếng Việt | 2 ms | Chuẩn hóa dấu, tách âm tiết và cặp âm tiết | RDRsegmenter khoảng 62 nghìn từ/giây một luồng (tự công bố) |
 | Mã hóa câu hỏi thành vector | 30 ms | Model cỡ bge-m3, ONNX int8 | Tự đo: 24 ms p50 trên 4 vCPU; Intel báo dưới 20 ms cho model cỡ large (tự công bố) |
 | Tìm BM25 | 20 ms | Lucene, Tantivy hoặc Vespa, chia mảnh | Tự đo: 4,3 ms p50 trên 300 nghìn đoạn với bm25s |
-| Tìm vector | 20 ms | HNSW int8, hoặc vector nhị phân + chấm lại bằng int8 | Tự đo: 1,0 ms trên 300 nghìn; Qdrant báo p95 0,5–2,1 ms trên 523 nghìn (nhà làm); ScyllaDB báo p99 6–18 ms trên 10 triệu (nhà làm) |
+| Tìm vector | 20 ms | HNSW int8, hoặc vector nhị phân + chấm lại bằng int8 | Tự đo: 1,0 ms trên 300 nghìn; Qdrant báo p95 0,5–2,1 ms trên 523 nghìn (nhà làm); ScyllaDB báo p99 5,5–14,6 ms (k=10) và 7,8–15,2 ms (k=100) trên 10 triệu vector 768 chiều f32, máy Graviton (nhà làm) [sửa sau audit] |
 | Gộp kết quả (RRF) và lọc quyền truy cập | 5 ms | Tính trong bộ nhớ | Không cần đo |
 | Xếp hạng lại | 150–250 ms | 20–30 đoạn, cắt còn khoảng 192 token, model cỡ base int8, máy 16 nhân trở lên | Tự đo: 650 ms cho 20 đoạn trên 4 vCPU (đồ thị chưa tối ưu); Qdrant báo 131–191 ms cho 30 đoạn với jina-reranker-v2 trên 14 nhân (nhà làm) |
 | Chọn và tô đậm câu trả lời trong đoạn | 20 ms | Lấy câu có điểm cao nhất trong đoạn đầu | Ước lượng |
-| **Cộng đến mốc A** | **khoảng 300–350 ms** |  |  |
+| **Cộng đến mốc A** | **khoảng 250–350 ms** (tổng các dòng trên là 252–352 ms; chưa gồm hàng đợi gom lô, fan-out mảnh, đọc nội dung đoạn) [sửa sau audit] |  |  |
 | LLM: đọc prompt (prefill), 800 token | 300–600 ms | Model 1,5–3B, prompt chỉ 3–5 đoạn, một socket nhiều nhân | SGLang: Llama-3.2-3B, 1.024 token, chữ đầu tiên sau 268 ms trên 1 socket Xeon 6980P 128 nhân (Intel/LMSYS, nhà làm); tự đo: 4 giây với model 1,7B trên 4 vCPU |
 | LLM: viết 100 token | 1,5–3,5 giây | Stream từng chữ cho người dùng | SGLang: 17 ms/token với model 3B (nhà làm); tự đo: 28 token/giây với 1,7B trên 4 vCPU |
 
@@ -53,12 +53,12 @@ Bạn chưa nêu kích thước kho và số người dùng, nên tài liệu t�
 
 ## Sinh câu trả lời bằng LLM trên CPU
 
-LLM là khâu duy nhất không vừa 1 giây trên CPU. Vấn đề chính là bước đọc prompt: một prompt RAG 1.000 token với model 1,7B mất 4 giây trên máy 4 vCPU mình đo, và cần cả một socket Xeon 128 nhân mới xuống khoảng 0,3 giây với model 3B. Thêm nhân giúp bước đọc prompt nhưng gần như không giúp tốc độ viết: tốc độ viết dừng tăng sau khoảng 16 luồng (Qwen3-0.6B trên EPYC 7642, đo độc lập).
+LLM là khâu duy nhất không vừa 1 giây trên CPU. Vấn đề chính là bước đọc prompt: một prompt RAG 1.000 token với model 1,7B mất 4 giây trên máy 4 vCPU mình đo, và cần cả một socket Xeon 128 nhân mới xuống khoảng 0,3 giây với model 3B. Thêm nhân giúp bước đọc prompt nhưng gần như không giúp tốc độ viết: tốc độ viết dừng tăng sau khoảng 16 luồng (Qwen3-0.6B trên EPYC 7642; số do tác giả llm.asm tự công bố, chưa có tái lập độc lập) [sửa sau audit].
 
 Các cách giảm thời gian, xếp theo mức chắc chắn:
 
 1. **Trả đoạn trích trước, câu trả lời viết sau:** người dùng thấy bằng chứng ở mốc A, còn câu trả lời của LLM được stream ra sau. Không cần LLM nhanh hơn, chỉ cần giao diện hai nhịp.
-2. **Bộ nhớ đệm câu trả lời:** lưu câu trả lời theo câu hỏi đã chuẩn hóa, và theo câu hỏi gần nghĩa với ngưỡng cao. Một thử nghiệm phát lại của AWS trên 63.796 câu hỏi Chatbot Arena có 56% câu trúng bộ đệm ở ngưỡng 0,95, trả lời trong 0,11 giây thay vì 6,5 giây (nhà làm, không phải số đo thật trong sản phẩm). Câu hỏi về tài liệu đa dạng hơn, nên coi 56% là mức trần.
+2. **Bộ nhớ đệm câu trả lời:** lưu câu trả lời theo câu hỏi đã chuẩn hóa, và theo câu hỏi gần nghĩa với ngưỡng cao. Một thử nghiệm phát lại của AWS trên 63.796 câu hỏi Chatbot Arena có 56% câu trúng bộ đệm ở ngưỡng 0,95, thời gian trung bình 1,84 giây so với 4,35 giây khi không có bộ đệm, độ chính xác 92,6% nên khoảng 7% câu trúng bộ đệm nhận câu trả lời sai (nhà làm, phát lại, không phải số đo thật trong sản phẩm) [sửa sau audit; con số 0,11 so với 6,5 giây trước đây chỉ là một câu ví dụ]. Câu hỏi về tài liệu đa dạng hơn, nên coi 56% là mức trần và phải đo cả tỉ lệ trả sai.
 3. **Soạn sẵn cặp hỏi đáp lúc nạp tài liệu:** cho LLM đọc từng mục và sinh các câu hỏi thường gặp kèm câu trả lời có trích dẫn. Câu hỏi khớp một cặp soạn sẵn thì trả lời ngay, không gọi LLM.
 4. **Prompt ngắn:** chỉ đưa 3–5 đoạn tốt nhất sau xếp hạng lại, khoảng 600–800 token, và có thể cắt câu thừa bằng XProvence (bỏ 50–80% ngữ cảnh, tự công bố). Thời gian đọc prompt giảm gần tỉ lệ thuận với số token.
 5. **Model nhỏ lượng tử hóa:** Qwen3-1.7B hoặc Qwen3-4B ở Q4\_0 với llama.cpp, hoặc int4/int8 với OpenVINO. Bản Vi-Qwen2-1.5B-RAG và 3B-RAG của AITeamVN được tinh chỉnh cho RAG tiếng Việt (biết từ chối khi tài liệu không có đáp án), nhưng chưa có điểm đánh giá công khai cho hai cỡ này. Theo báo cáo của Qwen, điểm tiếng Việt của 0,6B thấp hơn hẳn 1,7B và 4B, nên không nên dùng 0,6B để viết câu trả lời.
@@ -80,7 +80,7 @@ Mã hóa câu hỏi rẻ, nên dùng được model embedding chất lượng ca
 | AITeamVN Vietnamese\_Embedding | 568M | Embedding | Zalo Legal MRR@10 0,818 so với 0,682 của bge-m3 (tự công bố); nhưng VN-MTEB chỉ 63,34, truy xuất 34,18 (độc lập) | Mạnh ở văn bản pháp luật, yếu hơn ở dữ liệu chung: phải thử trên kho của bạn |
 | multilingual-e5-small | 118M | Embedding | VN-MTEB 60,66, truy xuất 34,12 (độc lập) | Khoảng 9 ms int8 (tự đo); dùng khi CPU rất hạn chế |
 | Qwen3-Embedding-0.6B | 600M | Embedding | Chưa có trong VN-MTEB | Cắt chiều được (MRL) để giảm bộ nhớ chỉ mục; cắt chiều không làm mã hóa nhanh hơn |
-| jina-reranker-v2-base-multilingual | 278M | Xếp hạng lại | Chưa có điểm tiếng Việt công khai | 30 đoạn: p50 131–191 ms trên 14 nhân (Qdrant đo) |
+| jina-reranker-v2-base-multilingual | 278M | Xếp hạng lại | Chưa có điểm tiếng Việt công khai | 30 đoạn: p50 131–191 ms trên MacBook M4 Max 14 nhân (Qdrant đo; p50 trên laptop ARM, không phải p95 trên máy chủ x86) [sửa sau audit] |
 | bge-reranker-v2-m3 và AITeamVN Vietnamese\_Reranker | 568M | Xếp hạng lại | Bản AITeamVN: Zalo Legal MRR@10 0,867 (tự công bố) | Tự đo: 1,67 giây cho 20 đoạn × 256 token int8 trên 4 vCPU; chỉ hợp khi có máy rất nhiều nhân hoặc ít đoạn |
 | mxbai-rerank xsmall / base | 70M / 200M | Xếp hạng lại | Chưa rõ tiếng Việt | 2,4 / 5,4 ms mỗi đoạn khi lượng tử hóa (Vespa đo, phần cứng không ghi) |
 
@@ -88,7 +88,7 @@ Ba điểm thực hành:
 
 - **Lượng tử hóa int8 là bắt buộc:** tự đo nhanh hơn 3–5 lần so với fp32; một nghiên cứu 8/2026 trên XLM-RoBERTa (cùng họ với bge-m3) đo nhanh 2,2–5,4 lần, mất dưới 1% độ chính xác. CPU Intel có AMX chạy bf16 và int8 nhanh hơn nữa.
 - **Giới hạn xếp hạng lại ở 20–30 đoạn, cắt mỗi đoạn còn khoảng 192 token:** Vespa cũng khuyên 25–50 đoạn trên CPU. Đây là nút thắt lớn nhất của phần tìm kiếm.
-- **Nếu reranker vẫn quá chậm:** tinh chỉnh một reranker nhỏ (cỡ e5-small) từ reranker lớn bằng dữ liệu câu hỏi của bạn, hoặc dùng late interaction kiểu ColBERT; bài LIRK-Bench (10/2026) đo phần chấm điểm MaxSim chỉ chiếm 0,4% thời gian.
+- **Nếu reranker vẫn quá chậm:** tinh chỉnh một reranker nhỏ (cỡ e5-small) từ reranker lớn bằng dữ liệu câu hỏi của bạn, hoặc dùng late interaction kiểu ColBERT; bài LIRK-Bench (12/2026) đo phần chấm điểm MaxSim chỉ chiếm 0,4% thời gian của một lần gọi tìm kiếm trong agent; tác giả nói số này không chứng minh được tăng tốc đầu cuối [sửa sau audit].
 
 ## Chỉ mục mở rộng trên CPU
 
@@ -107,7 +107,7 @@ Về BM25 cho tiếng Việt:
 
 - **Đánh chỉ mục cả âm tiết và cặp âm tiết liền nhau:** cách này không cần tách từ, chịu được lỗi tách từ, và cặp âm tiết bắt được phần lớn từ ghép. Mình chưa tìm thấy nghiên cứu so cách này với tách từ bằng VnCoreNLP hay PyVi, nên cần thử trên bộ đánh giá.
 - **Tách từ, nếu dùng, chạy lúc nạp:** RDRsegmenter tách khoảng 62 nghìn từ mỗi giây một luồng (tự công bố), nên với câu hỏi 20 từ chỉ tốn dưới 1 ms.
-- **Engine:** Lucene (Elasticsearch, OpenSearch), Tantivy và Vespa đều chạy BM25 trên hàng trăm triệu đoạn với độ trễ hàng chục mili giây khi chia mảnh. Theo bài so sánh của một kỹ sư Lucene (4/2025), Lucene 10.3 và Tantivy nay ngang nhau ở hầu hết loại truy vấn.
+- **Engine:** Lucene (Elasticsearch, OpenSearch), Tantivy và Vespa đều chạy BM25 trên hàng trăm triệu đoạn với độ trễ hàng chục mili giây khi chia mảnh. [Sửa sau audit: với chỉ mục âm tiết tiếng Việt, âm tiết phổ biến có mặt ở gần như mọi đoạn nên chi phí tăng theo cỡ kho; red-team đo Tantivy trên kho Zipf giả lập 36,4 ms p50 / 50,8 ms p95 cho 1 triệu đoạn, một luồng, và nhanh gấp 3 khi bỏ unigram phổ biến (giữ trong bigram). Xem ADR-007.] Theo bài so sánh của một kỹ sư Lucene (bài 4/2025, phần về Lucene 10.3 được bổ sung 11/2025 [sửa sau audit]), Lucene 10.3 và Tantivy nay ngang nhau ở hầu hết loại truy vấn.
 
 Chọn hệ thống theo mức:
 
@@ -161,9 +161,9 @@ Câu hỏi trúng bộ đệm hoặc trúng một cặp hỏi đáp soạn sẵn
 
 ## Mở rộng theo quy mô và chi phí
 
-Phần tìm kiếm và xếp hạng lại mở rộng tuyến tính và vừa phải trên CPU. Phần LLM tốn khoảng 5–10 lần số nhân CPU so với toàn bộ phần tìm kiếm, nên ở mức vừa và lớn đây là khoản quyết định chi phí.
+Phần tìm kiếm và xếp hạng lại mở rộng tuyến tính và vừa phải trên CPU. Phần LLM tốn khoảng 3–7 lần số nhân CPU so với toàn bộ phần tìm kiếm theo chính bảng dưới (70–175 so với 24) [sửa sau audit; bản trước ghi 5–10 lần], nên ở mức vừa và lớn đây là khoản quyết định chi phí.
 
-Cách tính: mỗi câu hỏi tốn khoảng 2–2,5 giây-nhân cho tìm kiếm cộng xếp hạng lại 20 đoạn, và 10–25 giây-nhân cho LLM 1,7B đọc 800 token rồi viết 100 token, suy từ số tự đo trên 4 vCPU. Giả định 30% câu hỏi được trả từ bộ đệm, và máy chạy ở 50% công suất để giữ p95. Đây là ước lượng thô để so thứ tự độ lớn, phải đo lại trên máy thật.
+Cách tính: mỗi câu hỏi tốn khoảng 2–2,5 giây-nhân cho tìm kiếm cộng xếp hạng lại 20 đoạn, và 10–25 giây-nhân cho LLM 1,7B đọc 800 token rồi viết 100 token, suy từ số tự đo trên 4 vCPU. [Sửa sau audit: chính số tự đo cho (800/256 + 100/28,1) × 4 vCPU ≈ 27 giây-nhân với model 1,7B; chỉ model 0,6B mới ở khoảng 12. Cột tìm kiếm bên dưới cũng chưa trừ 30% bộ đệm như cột LLM, và reranker cỡ bge-reranker-v2-m3 tốn khoảng 6,7 giây-nhân mỗi câu theo số tự đo. Xem docs/audits/2026-12-20-AUDIT-REPORT.md.] Giả định 30% câu hỏi được trả từ bộ đệm, và máy chạy ở 50% công suất để giữ p95. Đây là ước lượng thô để so thứ tự độ lớn, phải đo lại trên máy thật.
 
 | Mức | RAM cho chỉ mục vector | vCPU cho tìm kiếm và xếp hạng lại | vCPU cho LLM | Cách triển khai |
 | --- | --- | --- | --- | --- |
@@ -174,7 +174,7 @@ Cách tính: mỗi câu hỏi tốn khoảng 2–2,5 giây-nhân cho tìm kiếm
 Các nguyên tắc mở rộng ngang:
 
 - **Tách thành các nhóm máy độc lập:** API không lưu trạng thái, nhóm mã hóa câu hỏi, cụm tìm kiếm chia mảnh, nhóm xếp hạng lại, nhóm LLM. Mỗi nhóm tăng số máy theo độ dài hàng đợi của riêng nó.
-- **Gom lô động:** gom câu hỏi đến cùng lúc trong 5–10 ms rồi chạy một lượt cho mã hóa và xếp hạng lại. Intel báo AMX nhanh 2,8 lần ở lô 1 và 7,9 lần ở lô 512 với bge-large (tự công bố).
+- **Gom lô động:** gom câu hỏi đến cùng lúc trong 5–10 ms rồi chạy một lượt cho mã hóa và xếp hạng lại. Intel báo nhanh 2,8 lần ở lô 1 và 7,9 lần ở lô 512 với bge-large, nhưng là IPEX + BF16 + AMX trên Xeon thế hệ 4 so với Xeon thế hệ 2, theo bài watsonx của Intel (đo 9/2024), không phải riêng AMX và dựa trên IPEX đã ngừng hỗ trợ (tự công bố) [sửa sau audit].
 - **Mỗi NUMA node một tiến trình LLM:** trên máy hai socket, chạy một phiên bản llama.cpp mỗi socket thay vì một phiên bản cho cả máy; hai socket có thể chậm hơn một.
 - **Kiểm soát tải:** khi hàng đợi LLM dài quá ngưỡng, vẫn trả mốc A và báo câu trả lời tổng hợp đang được viết. Người dùng luôn có kết quả dưới 1 giây.
 - **Cập nhật kho không ảnh hưởng tìm kiếm:** nạp tài liệu mới ở hàng đợi riêng, ghi vào mảnh mới rồi gộp, và xóa bộ đệm câu trả lời liên quan đến tài liệu vừa đổi.
@@ -185,10 +185,10 @@ Về chi phí: giá mỗi vCPU khác nhau theo nhà cung cấp nên bảng chỉ
 
 Có thể kết hợp, và chỗ lợi nhất là dùng model quyết định để bỏ bớt việc đắt: quyết định câu hỏi nào không cần gọi LLM, và cắt số đoạn phải xếp hạng lại. “Model quyết định” có hai nghĩa, cả hai đều dùng được, nhưng ở hai chỗ khác nhau.
 
-- **Decision model kiểu mới (2026):** một LLM đọc đầu vào đúng một lượt rồi trả xác suất cho từng lựa chọn định sẵn (có/không, chọn một, chấm thang điểm), không viết chữ. Ví dụ: bài [Large Decision Models](https://arxiv.org/pdf/2610.15501) đo độ trễ trung vị giảm từ 7,38 giây xuống 40,6 ms, tức 182 lần, trên 2 GPU H100 (tự công bố); [vLLM Semantic Router](https://arxiv.org/html/2603.04444) và Jev của TypeSafe ([Red Hat giới thiệu](https://developers.redhat.com/articles/2026/09/28/run-decision-model-vllm-and-red-hat-ai)). Gemini Decision của Google thuộc loại này (xem phần ngay dưới). Các model được giới thiệu đều cỡ 4–35B và chỉ có số đo trên GPU.
+- **Decision model kiểu mới (2026):** một LLM đọc đầu vào đúng một lượt rồi trả xác suất cho từng lựa chọn định sẵn (có/không, chọn một, chấm thang điểm), không viết chữ. Ví dụ: bài [Large Decision Models](https://arxiv.org/pdf/2610.15501) đo độ trễ trung vị giảm từ 7,38 giây xuống 40,6 ms, tức 182 lần, trên 2 GPU H100 (tự công bố); Jev của TypeSafe ([Red Hat giới thiệu](https://developers.redhat.com/articles/2026/09/28/run-decision-model-vllm-and-red-hat-ai)). Gemini Decision của Google thuộc loại này (xem phần ngay dưới). ([vLLM Semantic Router](https://arxiv.org/html/2603.04444) trước đây được xếp vào nhóm này là sai: đó là hệ định tuyến dựng từ tín hiệu heuristic và bộ phân loại encoder, từ dưới 1 ms đến 10–120 ms mỗi tín hiệu [sửa sau audit].) Các model được giới thiệu đều cỡ 4–35B và chỉ có số đo trên GPU.
 - **Cây quyết định và boosting (LightGBM, XGBoost, CatBoost):** chạy trên đặc trưng số như điểm BM25, điểm vector, độ dài câu hỏi. Rất rẻ trên CPU, và LambdaMART là cách xếp hạng học được đã dùng lâu năm trong Lucene, OpenSearch và Vespa.
 
-Với decision model kiểu mới, chi phí chỉ là bước đọc prompt, không có bước viết. Mình đo trên máy ảo 4 vCPU: prompt 64 token mất khoảng 84 ms với model cỡ Qwen3-0.6B và 235 ms với cỡ 1.7B; prompt 128 token mất khoảng 162 ms và 430 ms. Vì vậy dùng loại này cho một quyết định mỗi câu hỏi thì được, còn chấm từng đoạn một thì không: 20 đoạn × 200 token là 4.000 token, mất vài giây. Việc chấm từng đoạn nên để cho reranker, vốn là một model quyết định nhỏ chuyên cho việc đó.
+Với decision model kiểu mới, chi phí chỉ là bước đọc prompt, không có bước viết. Mình đo trên máy ảo 4 vCPU: prompt 64 token mất khoảng 84 ms với model cỡ Qwen3-0.6B và 235 ms với cỡ 1.7B; prompt 128 token mất khoảng 162 ms và 430 ms. Vì vậy dùng loại này cho một quyết định mỗi câu hỏi thì được, còn chấm từng đoạn một thì không: 20 đoạn × 200 token là 4.000 token, mất khoảng 9 giây (0,6B) đến 17 giây (1,7B) theo chính tốc độ đọc prompt đo được [sửa sau audit]. Việc chấm từng đoạn nên để cho reranker, vốn là một model quyết định nhỏ chuyên cho việc đó.
 
 | Điểm quyết định | Model nên dùng | Chi phí trên CPU | Lợi ích | Rủi ro |
 | --- | --- | --- | --- | --- |
@@ -201,7 +201,7 @@ Bằng chứng cho từng ý:
 
 - **Định tuyến theo độ khó có ích nhưng không thần kỳ:** [Adaptive-RAG](https://arxiv.org/html/2403.14403v2) dùng bộ phân loại T5-Large 770M, chỉ đúng 54,5%, mà vẫn giảm thời gian từ 8,81 xuống 3,60 lần so với luôn tìm nhiều bước, đổi lại F1 giảm khoảng 2 điểm (tự công bố). Ngược lại, [một nghiên cứu của Fastino Labs](https://arxiv.org/pdf/2610.02762) (2026) thấy sáu bộ định tuyến thương mại không hơn việc chia ngẫu nhiên giữa hai model chọn kỹ. Bài học: huấn luyện trên câu hỏi thật của bạn và luôn so với một luật đơn giản.
 - **LambdaMART trước reranker là cách đã được chứng minh:** [Nardini và cộng sự](https://arxiv.org/pdf/2510.16393) ghép LambdaMART với đặc trưng từ vector, nDCG@10 tăng tới 11% trên MS-MARCO mà độ trễ chỉ tăng 4,3%; họ báo bộ xếp hạng trên CPU nhanh hơn cross-encoder trên GPU 7–23 lần (tự công bố).
-- **Đổi độ sâu xếp hạng lại theo từng câu chưa chắc có lợi:** [Margin-Gated Cascade Reranking](https://arxiv.org/pdf/2611.38368) giảm khoảng 4,5–5 lần thời gian xếp hạng lại nhờ cấu trúc hai tầng, nhưng chọn độ sâu theo từng câu không hơn việc luôn xếp hạng lại 3 đoạn đầu. Nên bắt đầu với độ sâu cố định.
+- **Đổi độ sâu xếp hạng lại theo từng câu chưa chắc có lợi:** [Margin-Gated Cascade Reranking](https://arxiv.org/pdf/2611.38368) giảm khoảng 4,5–5 lần thời gian xếp hạng lại nhờ cấu trúc hai tầng (độ trễ mô phỏng theo mô hình, không phải đo thật) [sửa sau audit], nhưng chọn độ sâu theo từng câu không hơn việc luôn xếp hạng lại 3 đoạn đầu. Nên bắt đầu với độ sâu cố định.
 - **Decision Transformer và agent tìm kiếm học bằng RL:** không hợp với mục tiêu dưới 1 giây trên CPU, nên không đưa vào thiết kế.
 
 Ước lượng tác động ở mức vừa (50 câu mỗi giây): nếu bộ định tuyến giữ 40% câu hỏi ở đoạn trích và bộ đệm trả thêm 30%, LLM chỉ còn chạy cho 30% câu thay vì 70%. Số vCPU cho LLM giảm từ khoảng 700–1.750 xuống khoảng 300–750. Đây là ước lượng; tỉ lệ thật phải đo trên lượng câu hỏi thật.
@@ -213,7 +213,7 @@ Thứ tự dựa trên phần thời gian hoặc số nhân CPU mà mỗi cách 
 1. **Không gọi LLM khi đoạn trích là đủ:** bộ định tuyến ở trên. LLM chiếm phần lớn số nhân CPU, nên mỗi điểm phần trăm câu hỏi được giữ lại ở mốc A là lợi lớn nhất.
 2. **Tăng tỉ lệ trúng bộ đệm:** chuẩn hóa câu hỏi tiếng Việt (bỏ dấu câu, thống nhất cách gõ dấu), soạn sẵn cặp hỏi đáp cho từng mục, và đưa câu trả lời của LLM trở lại bộ đệm.
 3. **Thu nhỏ khâu xếp hạng lại:** LambdaMART lọc còn 20 ứng viên, cắt mỗi đoạn còn khoảng 128–192 token, rồi tinh chỉnh một reranker nhỏ từ reranker lớn trên dữ liệu của bạn.
-4. **Dùng runtime đã tối ưu thay cho đồ thị tự dựng:** ONNX Runtime với attention đã gộp, hoặc OpenVINO, chạy bf16 hoặc int8 với AMX. Intel báo AMX nhanh 2,8–7,9 lần với bge-large (tự công bố); số tự đo của mình ở trên là mức bi quan.
+4. **Dùng runtime đã tối ưu thay cho đồ thị tự dựng:** ONNX Runtime với attention đã gộp, hoặc OpenVINO, chạy bf16 hoặc int8 với AMX. Intel báo nhanh 2,8–7,9 lần với bge-large nhưng so IPEX + BF16 + AMX thế hệ 4 với Xeon thế hệ 2 (tự công bố). [Sửa sau audit: một bản đồ thị int8 đã gộp phép tính đo lại 904 ms cho cùng cấu hình 20 × 256 trên 4 vCPU, nên số 650 ms ở trên không phải "mức bi quan".]
 5. **Tăng tốc LLM:** giải mã suy đoán hoặc prompt lookup (2–4 lần, đo chủ yếu trên GPU và với một người dùng), và cắt câu thừa trong prompt bằng XProvence. Cần thử lại độ chính xác, vì một nghiên cứu 6/2026 thấy 35,7% câu trả lời đúng thành sai sau khi nén ngữ cảnh.
 6. **Chọn đúng phần cứng và cách chạy:** CPU có AMX (Xeon Sapphire Rapids trở lên) hoặc AVX-512 (EPYC Zen 4, Zen 5); mỗi socket một tiến trình; ghim luồng; giữ model luôn nạp sẵn; gom lô 5–10 ms cho mã hóa và xếp hạng lại.
 7. **Dùng chung một model nhỏ cho quyết định và cho trả lời:** cùng một model 1,7B vừa đọc một lượt để định tuyến, vừa viết câu trả lời khi cần, để phần đầu prompt được giữ trong KV cache và đỡ phải nạp hai model.
@@ -241,7 +241,7 @@ Về LLM viết câu trả lời: mọi số đo và ước lượng ở các ph
 
 |  | Tại chỗ: Qwen3-1.7B Q4\_0 trên CPU | API: Gemini 3.5 Flash-Lite | API: Gemini 3.5 Flash |
 | --- | --- | --- | --- |
-| Chữ đầu tiên | 0,3–4 giây tùy máy và số người dùng | 4,47 giây theo Artificial Analysis, cộng đường mạng | Chưa kiểm |
+| Chữ đầu tiên | 0,3–4 giây tùy máy và số người dùng | 4,47 giây theo Artificial Analysis (có tính thời gian suy luận; Vercel đo p50 khoảng 0,5 giây) [sửa sau audit], cộng đường mạng | Chưa kiểm |
 | Tốc độ viết | 28 token/giây trên 4 vCPU (tự đo) | 323 token/giây | Chưa kiểm |
 | Giá (đầu vào / đầu ra, mỗi 1 triệu token) | Không trả theo token | 0,30 / 2,50 USD | 1,50 / 9,00 USD |
 | Chi phí cho 1.000 câu (1.000 token vào, 150 token ra) | 2,8–7 vCPU-giờ | khoảng 0,68 USD | khoảng 2,85 USD |
@@ -310,7 +310,7 @@ Phần lớn số đo độ trễ trên CPU do chính nhà làm (Intel, Qdrant, 
 - [Int8 trên XLM-RoBERTa, Ice Lake và Granite Rapids](https://arxiv.org/pdf/2608.18182) (8/2026): học thuật
 - [Qdrant: reranker trên CPU](https://qdrant.tech/blog/oxidizing-cross-encoders) (9/2026) và [hướng dẫn lượng tử hóa vector](https://qdrant.tech/articles/vector-quantization-guide) (11/2026): nhà làm
 - [Vespa: xếp hạng lại bằng cross-encoder](https://vespa-engine.github.io/pyvespa/examples/cross-encoders-for-global-reranking.html) và [mở rộng xếp hạng](https://learn.vespa.ai/reranking-ltr/performance-scaling): nhà làm
-- [LIRK-Bench](https://arxiv.org/pdf/2612.13986) (10/2026): học thuật
+- [LIRK-Bench](https://arxiv.org/pdf/2612.13986) (12/2026) [sửa sau audit]: học thuật
 - [bm25s](https://arxiv.org/pdf/2407.03618) (7/2024): tự công bố
 - [Tantivy so với Lucene](https://jpountz.github.io/2025/04/12/why-is-Tantivy-faster-than-Lucene.html) (4/2025): kỹ sư Lucene
 - [RDRsegmenter](https://ar5iv.arxiv.org/html/1709.06307): tự công bố

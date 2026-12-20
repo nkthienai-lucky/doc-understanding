@@ -1,6 +1,6 @@
 # 01 — Product Requirements & Scope (`doc-understanding`)
 
-- **Ngày lập:** `2026-12-20`
+- **Ngày lập:** `2026-12-20` · **Sửa lần 1:** `2026-12-20` theo [báo cáo audit](./audits/2026-12-20-AUDIT-REPORT.md)
 - **Trạng thái:** `M0 Draft` (chờ chủ repo trả lời câu hỏi mở ở [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1))
 - **Repository:** `doc-understanding` (private; giấy phép chưa chốt)
 - **Nguồn:** [R01](./research/01-RAG-VS-ALTERNATIVES.md) · [R02](./research/02-RAG-IMPROVEMENT-PAPERS.md) · [R03](./research/03-CPU-SUB-SECOND-ARCHITECTURE.md)
@@ -26,15 +26,16 @@ Repo tiền nhiệm [docs-qa](https://github.com/nkthienai-lucky/docs-qa) đã l
 ## 3. Goals & Non-Goals
 
 ### Goals
-1. **Mốc A dưới 0,5 giây p95 trên CPU:** đoạn trích đúng nhất, tô đậm câu trả lời, kèm nguồn (tài liệu + trang), ở mọi mức quy mô đã chốt.
+1. **Mốc A dưới 0,5 giây p95 trên CPU:** đoạn trích đúng nhất, tô đậm câu trả lời, kèm nguồn (tài liệu + trang), hoặc "không tìm thấy" khi không đủ bằng chứng; mục tiêu cho mức quy mô đã chốt ở Q1–Q2 (mức lớn chưa có thiết kế đạt, xem docs/02 §1).
 2. **Trích dẫn hoặc từ chối:** mọi câu trả lời LLM phải dẫn trang/đoạn; khi bằng chứng không đủ thì nói rõ là không tìm thấy, không đoán.
 3. **Tiết kiệm CPU cho LLM:** bộ đệm, cặp hỏi đáp soạn sẵn và bộ định tuyến giảm số câu phải gọi LLM.
-4. **Đo được, tái lập được:** mọi lựa chọn model và cấu hình được quyết định trên bộ đánh giá riêng tiếng Việt theo giao thức [docs/03](./03-EVALUATION-AND-BENCHMARKS.md).
+4. **Tôn trọng quyền truy cập:** lọc quyền ngay trong tìm kiếm (không lọc sau top-k); bộ đệm và ngân hàng câu hỏi theo khóa quyền và phiên bản kho, để không người dùng nào nhận câu trả lời trích tài liệu họ không được đọc (ADR-005, chờ Q8).
+5. **Đo được, tái lập được:** mọi lựa chọn model và cấu hình được quyết định trên bộ đánh giá riêng tiếng Việt theo giao thức [docs/03](./03-EVALUATION-AND-BENCHMARKS.md).
 
 ### Non-Goals (ở giai đoạn đầu)
 - **Không hứa câu trả lời LLM hoàn chỉnh (mốc C) dưới 1 giây** trên CPU, trừ khi lấy từ bộ đệm hoặc cặp soạn sẵn.
 - **Không dựng GraphRAG / đồ thị tri thức** trước khi đánh giá cho thấy câu nhiều bước còn yếu.
-- **Không fine-tune LLM** để nạp kiến thức tài liệu (kém hơn RAG cho dữ kiện mới, không trích dẫn được).
+- **Không fine-tune LLM để nạp kiến thức tài liệu** (kém hơn RAG cho dữ kiện mới, không trích dẫn được). Tinh chỉnh để dạy model bám nguồn, trích dẫn và từ chối (kiểu RAFT) được phép nếu qua cổng ở ADR-009.
 - **Không tìm theo ảnh trang** (ColPali/ColQwen/ColEmbed) trước khi bộ đánh giá cho thấy câu về biểu đồ sai nhiều.
 - **Không có agent đọc nhiều vòng trên đường hỏi đồng bộ**; agent chỉ chạy lúc nạp tài liệu hoặc ở nhịp hai.
 - **Không triển khai công khai** khi chưa có xác thực, giới hạn tần suất và quy tắc dữ liệu được chủ repo duyệt.
@@ -46,8 +47,8 @@ Ngưỡng dưới đây là **mục tiêu thiết kế**, không phải số đ�
 | KPI | Mục tiêu | Ghi chú |
 |---|---|---|
 | p95 mốc A (máy chủ nhận câu → trả đoạn trích) | `< 500 ms` (mục tiêu `M1`: `< 400 ms` trên một máy) | Chưa gồm đường mạng |
-| p95 mốc B (chữ đầu tiên của LLM) | `< 1 s` ở mức quy mô nhỏ | Mức vừa/lớn có thể cần GPU hoặc API, xem ADR-004 |
-| Recall@20 trước xếp hạng lại | `TBD` sau baseline `M1` | Ngưỡng đặt sau khi có baseline, trước khi tinh chỉnh |
+| p95 mốc B (token đầu tiên của LLM) | `< 1 s` ở mức quy mô nhỏ | Không tính bước kiểm "đủ bằng chứng" bằng LLM (0,5–2 s); mức vừa/lớn có thể cần GPU (xem ADR-004, Q5) |
+| Recall@20 trước xếp hạng lại | `TBD` sau baseline `M1` | Ngưỡng ghi ở [docs/03 §7](./03-EVALUATION-AND-BENCHMARKS.md#7-ngưỡng-chấp-nhận-điền-ở-cuối-m1-trước-vòng-tinh-chỉnh-đầu-tiên) trước khi tinh chỉnh |
 | Faithfulness câu trả lời | tham chiếu `> 0,8` (mốc của lộ trình LLM) | Không phải cam kết |
 | Tỉ lệ từ chối đúng trên câu không có đáp án | `TBD` | Đo bằng Trust-Score hoặc tương đương |
 
@@ -60,6 +61,6 @@ Ngưỡng dưới đây là **mục tiêu thiết kế**, không phải số đ�
 | **M2** | Chọn reranker trên máy mục tiêu, LambdaMART lọc ứng viên. |
 | **M3** | LLM stream sau mốc A, kiểm "ngữ cảnh đã đủ", trích dẫn bắt buộc. |
 | **M4** | Bộ đệm, cặp hỏi đáp soạn sẵn, bộ định tuyến "có cần LLM". |
-| **M5** | Kiểm tra tải và mở rộng ngang theo quy mô đã chốt; chạy `held-out` một lần. |
+| **M5** | Kiểm tra tải vòng mở và mở rộng ngang theo quy mô đã chốt; chạy `held-out` một lần duy nhất cho cả dự án. |
 
 Chi tiết exit gate từng milestone: [STATUS.md §1](../STATUS.md#1-trạng-thái-milestone-m0m5).

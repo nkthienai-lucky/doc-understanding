@@ -1,49 +1,81 @@
 # 03 — Giao thức Đánh giá & Benchmark (`doc-understanding`)
 
-- **Ngày lập:** `2026-12-20`
-- **Trạng thái:** `M0 Draft` — bộ câu hỏi chốt ở `M1`
-- **Kế thừa:** giao thức đóng băng của [docs-qa](https://github.com/nkthienai-lucky/docs-qa) (dev/held-out, tối đa ba vòng tinh chỉnh) và gợi ý chia loại câu hỏi của LaRA, ViDoRe V3 trong [R02](./research/02-RAG-IMPROVEMENT-PAPERS.md)
+- **Ngày lập:** `2026-12-20` · **Sửa lần 1:** `2026-12-20` theo [báo cáo audit](./audits/2026-12-20-AUDIT-REPORT.md)
+- **Trạng thái:** `M0 Draft` — bộ câu hỏi và ngưỡng chấp nhận chốt ở cuối `M1`, trước mọi vòng tinh chỉnh
+- **Kế thừa:** giao thức đóng băng của [docs-qa](https://github.com/nkthienai-lucky/docs-qa) và gợi ý chia loại câu hỏi của LaRA, ViDoRe V3 trong [R02](./research/02-RAG-IMPROVEMENT-PAPERS.md)
 
 ---
 
 ## 1. Vì sao cần bộ đánh giá riêng
 
-Chưa benchmark công khai nào có PDF tiếng Việt, và phần lớn số trong R01–R03 là tự công bố trên tiếng Anh hoặc tiếng Trung. Mọi lựa chọn model (parser, embedding, reranker, LLM, bộ định tuyến) được quyết định trên bộ này.
+Chưa benchmark công khai nào có PDF tiếng Việt, và phần lớn số trong R01–R04 là tự công bố trên tiếng Anh hoặc tiếng Trung. Mọi lựa chọn model (parser, embedding, reranker, LLM, bộ định tuyến, bộ đệm) được quyết định trên bộ này.
 
-## 2. Bộ câu hỏi
+## 2. Các tập dữ liệu
 
-- **Kích thước:** 100–200 câu hỏi thật trên tài liệu của dự án, mỗi câu có **đoạn đúng** (tài liệu, trang, vị trí) và **câu trả lời đúng**.
-- **Loại câu** (gắn nhãn từng câu): tra cứu một chi tiết · nhiều bước · tổng hợp · bảng và số liệu · biểu đồ/hình · **không có đáp án trong kho** (để đo từ chối đúng).
-- **Chia:** `dev` (tinh chỉnh) và `held-out` (chỉ chạy cuối milestone). File chia (`eval/split.json`) commit một lần và không sửa sau khi đã tinh chỉnh.
-- **Dữ liệu riêng tư:** nếu câu hỏi hoặc đoạn đúng chứa nội dung tài liệu không được công khai, file đó **không commit**; repo chỉ lưu id và hash, bản đầy đủ để local.
+| Tập | Dùng để | Nguồn câu hỏi |
+|---|---|---|
+| `train` | Huấn luyện bộ định tuyến, LambdaMART, ngưỡng bộ đệm, reranker chưng cất | Câu hỏi sinh tại lúc nạp (ADR-006) và câu hỏi thật không nằm trong `dev`/`held-out` |
+| `dev` | Tinh chỉnh và so sánh cấu hình | 100–200 câu hỏi **thật**, viết tay |
+| `held-out` | Kết luận cuối cùng | Câu hỏi **thật**, viết tay, cùng quy trình với `dev` |
+| `dev-unaccented`, `dev-typo` | Đo độ bền với câu gõ không dấu và gõ sai (ADR-007) | Sinh tự động từ `dev`, không phải câu mới |
 
-## 3. Quy tắc đóng băng
+Câu hỏi sinh bằng model **không bao giờ** vào `dev` hay `held-out`.
 
-1. Tinh chỉnh chỉ trên `dev`, **tối đa ba vòng** mỗi milestone.
-2. Các cấu hình đem so phải dùng chung `top_k` cuối và **prompt hash**.
-3. `held-out` chạy **một lần** ở cuối milestone, với mọi cấu hình đã đăng ký trước. Nếu lần chạy bị gián đoạn, ghi rõ trong `LESSONS.md` §2 và trong Ledger rằng đó không phải lần chạy đầu "sạch".
-4. Ngưỡng chấp nhận (ví dụ "không giảm nDCG@10 quá X điểm") được ghi **trước khi** chạy so sánh.
-5. Sau khi pipeline đổi, số cũ trong Ledger được đánh dấu là baseline lịch sử, không trộn với số mới.
+## 3. Quy trình tạo bộ câu hỏi
 
-## 4. Chỉ số
+1. **Ai viết:** người hiểu nghiệp vụ của kho (chủ repo chỉ định), theo một hướng dẫn viết câu hỏi ghi trong `eval/GUIDELINE.md` (tạo ở `M1`).
+2. **Mỗi câu có:** câu hỏi, câu trả lời đúng, **bằng chứng vàng** (tài liệu, trang vật lý, đoạn văn chứa đáp án) và nhãn loại.
+3. **Loại câu** (tối thiểu mỗi loại 15 câu, hoặc ghi rõ nếu kho không có loại đó): tra cứu một chi tiết · nhiều bước · tổng hợp · bảng và số liệu · biểu đồ/hình · **không có đáp án trong kho** (tối thiểu 15% tổng số câu).
+4. **Gắn nhãn hai lần** cho ít nhất 20% số câu, đo độ đồng thuận (Cohen's κ), người thứ ba phân xử chỗ lệch.
+5. **Đúng bằng chứng** được tính khi đoạn trả về chứa đoạn văn bằng chứng vàng (span containment), không tính theo id đoạn (vì cách chia đoạn sẽ đổi).
+6. **Dữ liệu riêng tư:** nếu câu hỏi hoặc bằng chứng chứa nội dung tài liệu không công khai, file đó **không commit**; repo chỉ lưu id và hash SHA-256.
+
+## 4. Quy tắc đóng băng
+
+1. Mỗi phiên bản giao thức (`eval/protocol-vN/`) đóng băng file chia tập và hash SHA-256 nội dung câu hỏi; đổi bộ câu hỏi là tạo phiên bản mới.
+2. Tinh chỉnh chỉ trên `dev`, **tối đa ba vòng cho mỗi phiên bản giao thức**.
+3. Các cấu hình đem so phải dùng chung `top_k` cuối và **prompt hash**.
+4. **`held-out` chạy đúng một lần cho cả dự án, ở cuối `M5`**, với danh sách cấu hình và cấu hình mặc định đăng ký trước trong `eval/protocol-vN/registered-configs.json`. Không "dò" `held-out` trước đó. Nếu lần chạy bị gián đoạn, ghi rõ trong `LESSONS.md` §2 và trong Ledger rằng đó không phải lần chạy đầu "sạch".
+5. Ngưỡng chấp nhận (§7) được ghi **trước khi** chạy so sánh.
+6. Sau khi pipeline đổi, số cũ trong Ledger được đánh dấu là baseline lịch sử, không trộn với số mới.
+7. Model chấm (LLM-as-judge) chạy tại chỗ mặc định; chỉ dùng API chấm khi chủ repo xác nhận được gửi nội dung kho ra ngoài.
+
+## 5. Chỉ số
 
 | Nhóm | Chỉ số | Khi nào đo |
 |---|---|---|
 | Tìm kiếm | Recall@20, Recall@100 (trước xếp hạng lại), nDCG@10, MRR@10 (sau xếp hạng lại) | Từ `M1` |
-| Trả lời | Faithfulness, độ đúng câu trả lời, tỉ lệ câu có trích dẫn hợp lệ | Từ `M3` |
+| Mốc A | Hit@1 bằng chứng, độ đúng của phần tô đậm / đoạn trả lời, tỉ lệ "không tìm thấy" đúng trên câu không có đáp án | Từ `M1` |
+| Trả lời | Faithfulness, độ đúng câu trả lời, context recall (mốc tham chiếu của `docs-qa`: faithfulness > 0,8, context recall > 0,7, không phải cam kết), tỉ lệ câu có trích dẫn hợp lệ | Từ `M3` |
 | Từ chối | Tỉ lệ từ chối đúng / từ chối sai (Trust-Score hoặc tương đương) | Từ `M3` |
-| Độ trễ | p50/p95 mốc A, B, C và từng khâu; đo ở 1 / 8 / 32 người dùng đồng thời | Từ `M1` |
-| Tải | Tỉ lệ trúng bộ đệm, tỉ lệ dừng ở mốc A, p95 ở QPS cao điểm | Từ `M4` |
+| Bộ định tuyến | Tỉ lệ dừng ở mốc A **và** tỉ lệ dừng sai (câu cần tổng hợp bị trả bằng đoạn trích), theo từng loại câu | Từ `M4` |
+| Bộ đệm | Tỉ lệ trúng **và** tỉ lệ trả sai, đo trên cặp diễn đạt lại và cặp khó (khác số, ngày, số điều, phủ định) | Từ `M4` |
+| Độ trễ | p50/p95 mốc A, B, C và từng khâu | Từ `M1` |
+| Tải | p95 mốc A ở QPS cao điểm, kiểm thử **vòng mở** (open-loop) trên kho đủ cỡ | `M5` |
 
-So sánh giữa hai cấu hình báo kèm khoảng tin cậy (paired bootstrap) khi bộ câu hỏi đủ lớn.
+So sánh giữa hai cấu hình báo kèm khoảng tin cậy (paired bootstrap).
 
-## 5. Quy tắc benchmark độ trễ
+## 6. Quy tắc benchmark độ trễ
 
-- Đo trên **đúng loại máy sẽ thuê**, ghi Hardware Profile: CPU (model, số nhân/luồng, AVX-512/AMX), RAM, số NUMA node, hệ điều hành, phiên bản runtime (llama.cpp commit, ONNX Runtime, OpenVINO).
+- Đo trên **đúng loại máy sẽ thuê** (Q9), ghi Hardware Profile: CPU (model, số nhân vật lý / luồng, AVX-512/AMX), RAM, số NUMA node, hệ điều hành, phiên bản runtime (llama.cpp commit, ONNX Runtime, OpenVINO).
 - Khởi động nóng (model nạp sẵn, bỏ ~50 lần chạy đầu), ghim luồng, ghi số luồng.
-- Báo p50 và p95 với số lần đo; artifact JSON/log commit dưới `docs/benchmarks/` (không chứa nội dung tài liệu).
+- Kiểm thử tải dùng **vòng mở** với tốc độ đến cố định (không chỉ 1 / 8 / 32 người dùng vòng kín), trên kho đủ cỡ hoặc có tỉ lệ rõ ràng.
+- Báo p50 và p95 với số lần đo; artifact JSON/log commit dưới `docs/benchmarks/` (không chứa nội dung tài liệu). Chạy eval để local ở `eval/runs/` (đã bỏ qua trong `.gitignore`), chỉ bản tóm tắt được commit.
 - Không dùng model trọng số ngẫu nhiên cho số chất lượng; số độ trễ từ model ngẫu nhiên chỉ được ghi là "tham khảo", không vào Ledger.
 
-## 6. Quy tắc ghi Ledger
+## 7. Ngưỡng chấp nhận (điền ở cuối `M1`, trước vòng tinh chỉnh đầu tiên)
+
+| Cổng | Chỉ số | Ngưỡng | Ghi ngày |
+|---|---|---|---|
+| `M1` baseline mốc A | Recall@20 trên `dev` | `TBD` | `TBD` |
+| `M1` baseline mốc A | p95 mốc A, một máy mục tiêu | `< 400 ms` (mục tiêu, chưa cam kết) | `2026-12-20` |
+| `M2` chọn reranker | Mức giảm nDCG@10 tối đa so với reranker lớn nhất | `TBD` | `TBD` |
+| `M2` chọn reranker | p95 xếp hạng lại | `≤ 250 ms` | `2026-12-20` |
+| `M3` LLM | Faithfulness trên `dev` | `TBD` | `TBD` |
+| `M3` LLM | Tỉ lệ trích dẫn hợp lệ | `100%` (ép bằng grammar, ADR-009) | `2026-12-20` |
+| `M4` bộ đệm | Tỉ lệ trả sai tối đa | `TBD` (gợi ý ≤ 1%) | `TBD` |
+| `M4` bộ định tuyến | Tỉ lệ dừng sai tối đa theo loại câu | `TBD` | `TBD` |
+
+## 8. Quy tắc ghi Ledger
 
 Mỗi dòng trong [STATUS.md §2](../STATUS.md#2-benchmark-ledger-verified-real-measurements) có: chỉ số, split, kết quả, Git SHA, Hardware Profile (với độ trễ), đường dẫn artifact. Không có đủ thì để `TBD`.

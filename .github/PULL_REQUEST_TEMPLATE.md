@@ -15,5 +15,5 @@
 - [ ] Toàn bộ Required Status Checks trên GitHub Actions CI xanh 100%.
 - [ ] Đã qua 1 lượt review đối kháng trên diff và xử lý hết finding (nếu có).
 - [ ] Đã đồng bộ `STATUS.md` / `LESSONS.md` / `README.md` / ADR nếu đổi trạng thái milestone, quyết định kiến trúc hoặc số đo.
-- [ ] Chỉ tinh chỉnh trên `dev`; nếu chạy `held-out` thì đây là lần chạy duy nhất của milestone và đã ghi vào Ledger.
+- [ ] Chỉ tinh chỉnh trên `dev`; không chạy `held-out` (chỉ chạy một lần duy nhất cho cả dự án ở cuối `M5`, với cấu hình đăng ký trước).
 - [ ] Không lọt secrets, credential, nội dung tài liệu riêng tư, model/chỉ mục; giấy phép model/dataset mới đã được ghi.
