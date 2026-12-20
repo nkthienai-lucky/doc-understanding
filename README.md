@@ -41,6 +41,7 @@ Chi tiết và ngân sách thời gian từng khâu: [docs/02-ARCHITECTURE.md](.
 | [LESSONS.md](./LESSONS.md) | §1 Pre-Code Research (bẫy đã biết trước khi code) · §2 Post-Execution Incidents (`YYYY-MM-DD [SUCCESS\|WARNING\|FAILURE]`) |
 | [CONVENTIONS.md](./CONVENTIONS.md) | Quy chuẩn repo: bộ tài liệu bắt buộc, mã lỗi, log, trung thực số liệu, nhánh/PR/CI/review/merge |
 | [AGENTS.md](./AGENTS.md) | Hướng dẫn ngắn cho agent và người mới: cổng kiểm chứng, bố cục repo, luật không tự động hóa được |
+| [LICENSE](./LICENSE) | Giấy phép `MIT` cho mã nguồn và tài liệu của repo (không áp dụng cho kho tài liệu, model hay dataset bên ngoài) |
 | [docs/01-PRD-AND-SCOPE.md](./docs/01-PRD-AND-SCOPE.md) | Bài toán, Goals/Non-Goals, KPI và milestone `M0–M5` |
 | [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) | Kiến trúc đề xuất: ba mốc A/B/C, ngân sách thời gian, chỉ mục, định tuyến, mở rộng |
 | [docs/03-EVALUATION-AND-BENCHMARKS.md](./docs/03-EVALUATION-AND-BENCHMARKS.md) | Giao thức đánh giá đóng băng (dev/held-out), chỉ số chất lượng và độ trễ, quy tắc ghi Ledger |

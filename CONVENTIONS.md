@@ -51,7 +51,7 @@ Bộ khung gọn có ngay từ `M0` (tránh viết spec cồng kềnh trước k
 
 ### 5.1. Lớp cưỡng chế tự động (Branch Protection + CI)
 
-- **Bảo vệ `main`:** mọi thay đổi sau commit khởi tạo đi qua Pull Request và phải có đủ Required Status Checks xanh. (Bật branch protection trên GitHub là việc chủ repo tự làm; với repo private, tùy gói GitHub có thể chưa bật được, khi đó quy tắc này giữ bằng kỷ luật.)
+- **Bảo vệ `main`:** mọi thay đổi sau commit khởi tạo đi qua Pull Request và phải có đủ Required Status Checks xanh. (Bật branch protection trên GitHub là việc chủ repo tự làm trong Settings → Branches; repo đã public nên bật được miễn phí.)
 - **`.github/workflows/ci.yml`:**
   - Chỉ trigger trên `push: branches: [main]`, `pull_request: branches: [main]` và `workflow_dispatch`.
   - `concurrency` hủy run cũ của cùng PR khi đẩy commit sửa review.
