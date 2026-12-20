@@ -1,6 +1,6 @@
 # ADR-005 — Lọc quyền trong tìm kiếm; bộ đệm và ngân hàng câu hỏi theo khóa quyền và phiên bản kho
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt; phụ thuộc Q8)
+- **Trạng thái:** Accepted (`2026-12-20`, chủ repo duyệt; áp dụng dù Q8 trả lời thế nào: khi chỉ có một tenant, `acl_scope` là một giá trị chung nhưng khóa bộ đệm vẫn gồm `index_version`)
 - **Ngày:** `2026-12-20`
 - **Nguồn:** [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md) (red-team C1, C2; nhất quán Critical #2; ý tưởng E1), [vCache](https://arxiv.org/abs/2502.03771v4), [ACORN](https://arxiv.org/abs/2403.04871v1)
 
