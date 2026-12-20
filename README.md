@@ -22,7 +22,7 @@ flowchart LR
     Q[Câu hỏi] --> C{Bộ đệm /<br/>cặp soạn sẵn}
     C -- trúng --> OUT[Trả lời ngay]
     C -- trượt --> H[Tìm lai + RRF] --> R[Xếp hạng lại 20–30 đoạn]
-    R --> A[Mốc A: đoạn trích + trang nguồn<br/>p95 &lt; 0,5 s]
+    R --> A[Mốc A: đoạn trích + trang nguồn<br/>p95 &lt; 0,5 s mục tiêu]
     A --> G{Bộ định tuyến}
     G -- đủ --> DONE[Dừng ở mốc A]
     G -- cần LLM --> L[LLM stream câu trả lời<br/>mốc B / C]
@@ -44,8 +44,9 @@ Chi tiết và ngân sách thời gian từng khâu: [docs/02-ARCHITECTURE.md](.
 | [docs/01-PRD-AND-SCOPE.md](./docs/01-PRD-AND-SCOPE.md) | Bài toán, Goals/Non-Goals, KPI và milestone `M0–M5` |
 | [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) | Kiến trúc đề xuất: ba mốc A/B/C, ngân sách thời gian, chỉ mục, định tuyến, mở rộng |
 | [docs/03-EVALUATION-AND-BENCHMARKS.md](./docs/03-EVALUATION-AND-BENCHMARKS.md) | Giao thức đánh giá đóng băng (dev/held-out), chỉ số chất lượng và độ trễ, quy tắc ghi Ledger |
-| [docs/adr/](./docs/adr/) | ADR-001..004 (trạng thái **Proposed**, chờ chủ repo duyệt) |
-| [docs/research/](./docs/research/) | R01..R03: ba bản nghiên cứu nền ngày `2026-12-20` |
+| [docs/adr/](./docs/adr/) | ADR-001..009 (trạng thái **Proposed**, chờ chủ repo duyệt) |
+| [docs/research/](./docs/research/) | R01..R03: ba bản nghiên cứu nền ngày `2026-12-20`; R04: ý tưởng cải tiến xếp hạng theo bằng chứng |
+| [docs/audits/](./docs/audits/) | Báo cáo audit toàn bộ tài liệu (lần 1: `2026-12-20`) và bốn báo cáo gốc |
 
 ## Kiểm tra trước khi đẩy PR
 

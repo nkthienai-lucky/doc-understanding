@@ -7,7 +7,7 @@
 ## 1. Pre-Code Research
 
 ### `[R03]` — LLM là khâu duy nhất không vừa 1 giây trên CPU
-- **Phát hiện:** phần tìm kiếm + xếp hạng lại đến mốc A ước khoảng `300–350 ms` p95; còn LLM đọc prompt `~1.000` token với model `1,7B` mất cỡ giây trên máy nhỏ, và viết `100` token mất `1,5–3,5 s`. Thêm nhân giúp bước đọc prompt nhưng tốc độ viết gần như dừng tăng sau `~16` luồng.
+- **Phát hiện:** phần tìm kiếm + xếp hạng lại đến mốc A ước khoảng `250–350 ms` p95 (chưa gồm fan-out và hàng đợi); còn LLM đọc prompt `~1.000` token với model `1,7B` mất khoảng `4 s` trên 4 vCPU (tự đo ngoài repo), và viết `100` token mất `1,5–3,5 s`. Thêm nhân giúp bước đọc prompt nhưng tốc độ viết gần như dừng tăng sau `~16` luồng.
 - **Thiết kế phòng ngừa:** trả lời hai nhịp (mốc A trước, LLM stream sau), bộ đệm + cặp hỏi đáp soạn sẵn, bộ định tuyến bỏ bớt lời gọi LLM. Không hứa mốc C dưới 1 giây. Xem [ADR-002](./docs/adr/ADR-002-heavy-work-at-ingest-time-two-beat-response.md).
 
 ### `[R03]` — Xếp hạng lại là nút thắt lớn nhất của phần tìm kiếm
@@ -19,11 +19,11 @@
 - **Thiết kế phòng ngừa:** chỉ mục lai BM25 + vector + RRF + xếp hạng lại là baseline bắt buộc, không thử nghiệm "chỉ vector".
 
 ### `[R02 + R03]` — Số tiếng Việt phần lớn chưa được kiểm chứng
-- **Phát hiện:** chưa benchmark công khai nào có PDF tiếng Việt; điểm của `Vietnamese_Embedding` mạnh ở văn bản pháp luật (tự công bố) nhưng thấp hơn `bge-m3` trên VN-MTEB (đo độc lập). Mức hỗ trợ tiếng Việt của PaddleOCR-VL, Qwen3 và XProvence chưa kiểm được.
+- **Phát hiện:** chưa benchmark công khai nào có PDF tiếng Việt; điểm của `Vietnamese_Embedding` mạnh ở văn bản pháp luật (tự công bố) nhưng thấp hơn `bge-m3` trên VN-MTEB (đo độc lập). PaddleOCR-VL-1.8 có tiếng Việt trong MDPBench (88,15, sửa sau audit); mức hỗ trợ tiếng Việt của Qwen3 và XProvence chưa kiểm được.
 - **Thiết kế phòng ngừa:** mọi lựa chọn model phải so trên bộ đánh giá riêng ở [docs/03](./docs/03-EVALUATION-AND-BENCHMARKS.md), không chọn theo bảng xếp hạng.
 
 ### `[R02]` — Nén ngữ cảnh và số tự công bố có thể sai lệch
-- **Phát hiện:** một nghiên cứu 6/2026 thấy `35,7%` câu đúng thành sai sau khi nén ngữ cảnh; ReasonRank đo lại thấp hơn số tự báo `2,6–10,3` điểm; PageIndex không tái lập được `98,7%`.
+- **Phát hiện:** một nghiên cứu 6/2026 thấy `35,7%` câu đúng thành sai sau khi nén ngữ cảnh; con số `40,6` của ReasonRank chỉ ở một cấu hình đặc biệt (bảng chính `38,03`, tái lập `38,0`); `98,7%` của PageIndex chưa ai tái lập; số `0,11 s` của thử nghiệm bộ đệm AWS chỉ là một câu ví dụ, trung bình thật là `1,84 s` và khoảng 7% câu trúng bộ đệm bị trả sai (sửa sau audit).
 - **Thiết kế phòng ngừa:** mọi bộ nén / reranker / agent mới phải đo lại trên `dev` trước khi bật mặc định; ghi rõ nguồn "tự công bố" hay "đo độc lập" trong tài liệu.
 
 ### `[R03]` — Không dựng trên IPEX / IPEX-LLM
@@ -37,6 +37,10 @@
 ### `[docs-qa]` — Không gửi trích đoạn kho tài liệu sang bên thứ ba khi chưa xác nhận điều khoản
 - **Phát hiện:** `docs-qa` đặt quy tắc không gửi corpus excerpts sang gateway bên ngoài cho tới khi giấy phép kho và điều khoản lưu trữ của nhà cung cấp được xác nhận.
 - **Thiết kế phòng ngừa:** mọi lời gọi API ngoài (LLM, Gemini Decision…) phải qua cờ `PRIVACY_MODE=strict` mặc định bật; xem [ADR-004](./docs/adr/ADR-004-local-retrieval-optional-api-llm.md) và [CONVENTIONS.md §4](./CONVENTIONS.md#4-kỷ-luật-git-bản-quyền--trung-thực-số-liệu).
+
+### `[AUDIT 2026-12-20]` — Ngân sách thiết kế từng lạc quan một chiều
+- **Phát hiện:** audit bốn hướng (kiểm nguồn, nhất quán, red-team, ý tưởng) thấy các con số của bản M0 cùng lệch về phía lạc quan: tổng mốc A ghi `300–350 ms` nhưng các dòng cộng lại `252–352 ms` và chưa tính fan-out/hàng đợi; LLM `1,7B` tốn khoảng `27` giây-nhân mỗi câu theo chính số tự đo chứ không phải `10–25`; BM25 âm tiết tăng chi phí theo cỡ kho; lọc quyền đặt sau top-k và bộ đệm không theo quyền là lỗi đúng/sai và bảo mật, không chỉ là lỗi tốc độ.
+- **Thiết kế phòng ngừa:** mọi số trong tài liệu thiết kế ghi rõ loại bằng chứng; tổng ngân sách phải được tính lại từ các dòng; mỗi tài liệu thiết kế lớn qua một lượt audit độc lập trước khi chuyển ADR sang `Accepted`. Báo cáo: [docs/audits/2026-12-20-AUDIT-REPORT.md](./docs/audits/2026-12-20-AUDIT-REPORT.md).
 
 ---
 

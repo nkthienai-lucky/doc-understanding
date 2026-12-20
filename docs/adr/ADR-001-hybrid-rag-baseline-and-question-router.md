@@ -9,7 +9,7 @@ Dự án cần đọc hiểu tài liệu (chủ yếu PDF, tiếng Việt). Có 
 
 ## Quyết định
 1. Nền tảng là **RAG lai cải tiến**: BM25 + vector, gộp RRF, gắn tiêu đề mục vào đoạn, xếp hạng lại.
-2. Có **bộ định tuyến theo loại câu hỏi**: câu tra cứu dùng RAG lai; câu tổng hợp/nhiều bước dùng agent đọc theo cây mục lục (ở nhịp hai, xem ADR-002); kho rất nhỏ có thể nạp thẳng vào ngữ cảnh.
+2. Có **bộ định tuyến theo loại câu hỏi**: câu tra cứu dùng RAG lai; câu tổng hợp/nhiều bước dùng agent đọc theo cây mục lục **chỉ ở nhịp hai** (xem ADR-002; chưa có milestone và ngân sách độ trễ cho đường này). Nạp thẳng cả kho vào ngữ cảnh **không** dùng trên đường hỏi CPU (sửa sau audit 2026-12-20: không vừa ngân sách mốc B).
 3. **Không** dùng world model; **không** fine-tune để nạp kiến thức; **chỉ** thêm GraphRAG (ưu tiên LinearRAG, giá rẻ) khi bộ đánh giá cho thấy câu nhiều bước còn yếu.
 
 ## Phương án đã cân nhắc

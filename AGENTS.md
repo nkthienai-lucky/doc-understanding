@@ -11,7 +11,7 @@ Run `./ops/verify.sh` before every commit/PR. At `M0` it runs the docs gate (`py
 ## Non-Mechanizable Rules
 - `STATUS.md` is a real-only ledger: never enter estimated metrics; update only from verified script outputs with Git SHA, Hardware Profile and artifact path.
 - Record execution incidents in `LESSONS.md` §2 (`YYYY-MM-DD [SUCCESS|WARNING|FAILURE]`: What happened / Why / Next time).
-- Tune on `dev` only; run `held-out` once at the end of a milestone (see `docs/03-EVALUATION-AND-BENCHMARKS.md`).
+- Tune on `dev` only (at most three rounds per protocol version); run `held-out` exactly once for the whole project, at the end of M5, with configurations registered beforehand (see `docs/03-EVALUATION-AND-BENCHMARKS.md`). Synthetic questions never enter `dev` or `held-out`.
 - Never commit corpus documents, question/answer text derived from private documents, model weights, indexes, `.env` files or secrets. Never send corpus excerpts to an external API unless `PRIVACY_MODE` allows it and the owner has confirmed the provider terms.
 - Branch from `origin/main` (`feat/`, `fix/`, `docs/`, `refactor/`, `chore/`, `eval/`); do not push to `main` directly; stop for the owner's approval before merging.
 - Docs are written in Vietnamese with technical terms in backticks, matching the sibling repos.

@@ -1,10 +1,10 @@
 # 02 — Kiến trúc (`doc-understanding`)
 
-- **Ngày lập:** `2026-12-20`
-- **Trạng thái:** `M0 Draft` — thiết kế đề xuất, chưa có code; các quyết định nằm ở [ADR-001..004](./adr/) (Proposed)
-- **Nguồn chính:** [R03 — CPU dưới 1 giây](./research/03-CPU-SUB-SECOND-ARCHITECTURE.md) (bản đầy đủ có bảng số và nguồn); tài liệu này chỉ giữ phần thiết kế để code theo
+- **Ngày lập:** `2026-12-20` · **Sửa lần 1:** `2026-12-20` theo [báo cáo audit](./audits/2026-12-20-AUDIT-REPORT.md)
+- **Trạng thái:** `M0 Draft` — thiết kế đề xuất, chưa có code; các quyết định nằm ở [ADR-001..009](./adr/) (tất cả **Proposed**)
+- **Nguồn chính:** [R03 — CPU dưới 1 giây](./research/03-CPU-SUB-SECOND-ARCHITECTURE.md) (bảng số và nguồn đầy đủ) và [R04 — Ý tưởng cải tiến xếp hạng](./research/04-IMPROVEMENT-IDEAS-RANKED.md)
 
-> Mọi con số ms dưới đây là **ngân sách thiết kế** suy từ R03 (số công bố và số tự đo ngoài repo), không phải số đo của repo. Số thật ghi vào [STATUS.md](../STATUS.md).
+> Mọi con số ms và vCPU dưới đây là **ngân sách thiết kế hoặc ước lượng**, suy từ số công bố và số tự đo ngoài repo (model trọng số ngẫu nhiên, máy 4 vCPU), **không phải** số đo của repo. Số thật ghi vào [STATUS.md](../STATUS.md). Cột "Nguồn" ghi rõ loại bằng chứng.
 
 ---
 
@@ -12,11 +12,11 @@
 
 "Dưới 1 giây" được tách thành ba mốc, đo ở p95, tính từ lúc máy chủ nhận câu hỏi:
 
-| Mốc | Người dùng thấy gì | Mục tiêu | Khả thi trên CPU |
+| Mốc | Người dùng thấy gì | Mục tiêu | Đánh giá khả thi trên CPU (chưa đo) |
 |---|---|---|---|
-| **A** | Đoạn trích đúng nhất, tô đậm câu trả lời, tên tài liệu và số trang | `< 0,5 s` | Có, ở cả ba mức quy mô |
-| **B** | Chữ đầu tiên của câu trả lời LLM | `< 1 s` | Mức nhỏ với máy CPU lớn; mức vừa/lớn cần rất nhiều nhân hoặc GPU/API |
-| **C** | Câu trả lời LLM hoàn chỉnh ~100 chữ | thường `1,5–4 s` | Không hứa dưới 1 giây, trừ khi trúng bộ đệm hoặc cặp soạn sẵn |
+| **A** | Đoạn trích đúng nhất, tô đậm câu trả lời, tên tài liệu và số trang; hoặc thông báo "không tìm thấy" khi không đoạn nào đủ điểm | `< 0,5 s` | Ước lượng là đạt ở mức nhỏ và vừa nếu đủ nhân (red-team ước cần khoảng gấp đôi số nhân so với bản đầu); **chưa có thiết kế đạt ở mức lớn** (BM25 âm tiết tăng chi phí theo cỡ kho và fan-out nhiều mảnh kéo dài đuôi độ trễ, xem §4, §6) |
+| **B** | Token đầu tiên của câu trả lời LLM | `< 1 s` | Chỉ ở mức nhỏ, máy nhiều nhân, prompt ngắn và **không** có bước kiểm "ngữ cảnh đã đủ" bằng LLM trên đường đi (bước đó tốn 0,5–2 s, xem ADR-008) |
+| **C** | Câu trả lời LLM hoàn chỉnh ~100 token | thường `1,5–4 s` | Không hứa dưới 1 giây, trừ khi trúng bộ đệm hoặc ngân hàng câu hỏi soạn sẵn |
 
 ## 2. Mức quy mô giả định (chờ Q1, Q2)
 
@@ -30,54 +30,75 @@ Một "đoạn" khoảng 200–300 từ, trung bình 50 đoạn mỗi tài liệ
 
 ## 3. Luồng nạp tài liệu (offline)
 
-1. **Nhận file:** kiểm định dạng, kích thước, quyền truy cập (`DOC_INGEST_*`).
-2. **Phân tích bố cục + OCR** (`DOC_PARSE_*`): ứng viên PaddleOCR-VL-1.8, MinerU2.5-Pro, Docling; chọn bằng 20–30 trang mẫu tiếng Việt có scan và bảng (giữ đúng dấu và cấu trúc bảng).
-3. **Chia đoạn + gắn tiêu đề mục và tên tài liệu** vào từng đoạn (kiểu DRiLL / contextual retrieval); chia theo độ dài hoặc đệ quy là đủ cho baseline.
-4. **Cây mục lục** cho mỗi tài liệu (dùng cho agent ở nhịp hai và sinh cặp hỏi đáp).
-5. **Chỉ mục:** BM25 âm tiết + cặp âm tiết; embedding tài liệu theo lô (có thể thuê GPU tạm, miễn câu hỏi và tài liệu dùng cùng model).
-6. **Cặp hỏi đáp soạn sẵn:** LLM đọc từng mục, sinh câu hỏi thường gặp kèm câu trả lời có trích dẫn.
-7. **Cập nhật kho:** hàng đợi riêng, ghi mảnh mới rồi gộp, xóa bộ đệm câu trả lời liên quan tài liệu vừa đổi.
+1. **Nhận file:** kiểm định dạng, kích thước, quyền truy cập; bộ phân tích chạy trong sandbox, có giới hạn thời gian và bộ nhớ (`DOC_INGEST_*`).
+2. **Định tuyến theo loại trang** (`DOC_PARSE_*`): trang có lớp chữ → trích trực tiếp; trang scan → OCR; trang phức tạp (bảng, biểu đồ) → parser dạng VLM (PaddleOCR-VL-1.8, MinerU2.5-Pro; cần GPU, có thể thuê theo đợt). Chọn bằng 20–30 trang mẫu tiếng Việt. Lý do: red-team ước ở mức lớn (~300 triệu trang) chạy VLM parser cho mọi trang mất khoảng 39 nghìn giờ A100; trên CPU là hàng nghìn năm-nhân (ước lượng).
+3. **Chuẩn hóa tiếng Việt** theo [ADR-007](./adr/ADR-007-vietnamese-normalisation-diacritic-insensitive-search.md) (NFC, vị trí dấu thanh, mã cũ TCVN3/VNI).
+4. **Chia đoạn tối đa ~180 token của tokenizer reranker** (đo bằng tokenizer thật), gắn tiêu đề mục và tên tài liệu vào từng đoạn. Lý do: cắt 192 token sau khi chia 200–300 từ làm mất khoảng 30–45% đoạn (red-team, ước lượng tỉ lệ token/âm tiết).
+5. **Gộp đoạn trùng gần nhau** (MinHash) trước khi lập chỉ mục.
+6. **Cây mục lục** cho mỗi tài liệu.
+7. **Chỉ mục:** BM25 hai trường (có dấu và bỏ dấu, âm tiết + cặp âm tiết; unigram quá phổ biến vẫn giữ trong chỉ mục, chỉ bỏ lúc hỏi); embedding tài liệu theo lô; **mọi bản ghi mang `tenant`, `acl_scope`, `doc_version`**.
+8. **Sinh câu hỏi tại lúc nạp** theo [ADR-006](./adr/ADR-006-synthetic-question-engine-at-ingest.md): câu hỏi + câu trả lời ngắn + câu nguồn, lọc bằng reranker, dùng cho năm việc (mở rộng BM25, ngân hàng câu hỏi, tinh chỉnh embedder/reranker, nhãn cho bộ định tuyến). Câu trả lời trong ngân hàng phải qua kiểm tra bám nguồn trước khi được phục vụ.
+9. **Cập nhật / xóa:** hàng đợi riêng, ghi mảnh mới rồi gộp; xóa tài liệu phải xóa cả trong chỉ mục, bộ đệm và ngân hàng câu hỏi theo `doc_version`. Ngân sách độ trễ cho "tài liệu mới có thể tìm thấy sau bao lâu" chờ chủ repo chốt.
 
 ## 4. Đường hỏi (online) và ngân sách thời gian
 
-| Khâu | Ngân sách p95 | Cách đạt trên CPU |
-|---|---|---|
-| Bộ đệm (trùng khớp + gần nghĩa) | `5 ms` | Bảng băm / Redis; so vector câu hỏi với câu đã gặp, ngưỡng cao |
-| Chuẩn hóa + tách âm tiết tiếng Việt | `2 ms` | Chuẩn hóa dấu, cách gõ dấu, âm tiết + cặp âm tiết |
-| Mã hóa câu hỏi | `30 ms` | Embedding cỡ `bge-m3` / `multilingual-e5-large-instruct`, ONNX int8 |
-| BM25 | `20 ms` | Lucene / Tantivy / Vespa, chia mảnh |
-| Vector | `20 ms` | HNSW int8, hoặc vector nhị phân + chấm lại int8 |
-| Gộp RRF + lọc quyền | `5 ms` | Trong bộ nhớ |
-| Xếp hạng lại | `150–250 ms` | 20–30 đoạn, cắt `~192` token, model cỡ base int8, máy ≥ 16 nhân |
-| Chọn và tô đậm câu trả lời trong đoạn | `20 ms` | Câu điểm cao nhất trong đoạn đầu |
-| **Cộng đến mốc A** | **`~300–350 ms`** | |
-| LLM đọc prompt ~800 token | `300–600 ms` | Model 1,5–3B lượng tử hóa, 3–5 đoạn, một socket nhiều nhân |
-| LLM viết 100 token | `1,5–3,5 s` | Stream từng chữ |
+| Khâu | Ngân sách p95 | Cách đạt trên CPU | Nguồn |
+|---|---|---|---|
+| Chuẩn hóa câu hỏi, phát hiện câu gõ không dấu | `2 ms` | ADR-007 | Ước lượng |
+| Bộ đệm kết quả tìm kiếm (khớp chính xác) | `5 ms` | Khóa = `tenant` + `acl_scope` + câu đã chuẩn hóa + `index_version` (ADR-005) | Ước lượng |
+| Mã hóa câu hỏi | `30 ms` | Embedding cỡ `bge-m3` / `multilingual-e5-large-instruct`, ONNX int8 | Tự đo ngoài repo: ~24 ms p50, 4 vCPU |
+| Bộ đệm câu trả lời gần nghĩa | `5 ms` | Sau khi có vector câu hỏi; ngưỡng riêng từng mục, khớp chính xác số, ngày, số điều, phủ định (ADR-005) | Ước lượng |
+| BM25 | `10–35` ms-nhân (p50, một luồng) **mỗi 1 triệu đoạn được quét**; p95 đo được 17–51 ms | Hai trường, bỏ unigram phổ biến lúc hỏi (giữ trong bigram), giới hạn theo bộ sưu tập mặc định | Red-team đo Tantivy trên kho giả lập (chi phí tăng theo cỡ kho) |
+| Vector | `20 ms` | HNSW int8, hoặc nhị phân **đã trừ trung bình** + chấm lại int8 **trong RAM** | Tự đo ngoài repo 1,0 ms / 300 nghìn; red-team: nhị phân thô recall@10 0,857, trừ trung bình 0,996 (vector giả lập) |
+| Lọc quyền | trong engine | Lọc theo `acl_scope` **bên trong** BM25 và vector search, không lọc sau top-k (ADR-005) | Thiết kế |
+| Gộp kết quả | `5 ms` | Fusion có trọng số hoặc RRF, chỉnh trên `dev` | Ước lượng |
+| Fan-out nhiều mảnh, hàng đợi gom lô, đọc nội dung đoạn | `TBD` | Hạn chót từng mảnh, gửi trùng (hedged request) khi mảnh chậm, ít mảnh lớn hơn | Red-team: 32 mảnh với 0,2–1% mảnh bị chậm đẩy p95 từ 21 lên 64–142 ms (mô phỏng) |
+| Xếp hạng lại | `150–250 ms` | **10–15 đoạn**, đoạn ≤ 180 token, model nhỏ chưng cất (ADR-008); cần đo trên máy thật | Red-team: 20 × 256 token mất 904 ms trên 4 vCPU int8 đã tối ưu; ~200 ms p95 cần khoảng 48 / 240 / 2.400 nhân ở ba mức (cho 30 đoạn × 224 token, bf16 AMX; ×1,5 nếu không có AMX) |
+| Chọn câu trả lời trong đoạn, xác suất "có đáp án" | `20 ms` | Đầu ra phụ của reranker-reader (ADR-008) | Thiết kế |
+| **Cộng đến mốc A** | **`~250–350 ms` + fan-out và hàng đợi (TBD)** | | Tổng các dòng có số ở mức nhỏ (BM25 ~5–18 ms cho 500 nghìn đoạn): khoảng 242–355 ms nếu chạy nối tiếp |
+| LLM đọc prompt | `300–600 ms` mục tiêu | Prompt gồm câu bằng chứng (ước 150–300 token) thay vì 3–5 đoạn đầy đủ (ước 1,1–2,4 nghìn token tiếng Việt) | Red-team ước lượng token/âm tiết, cần đo |
+| LLM viết 100 token | `1,5–3,5 s` | Stream; giải mã suy đoán chép từ ngữ cảnh (ADR-009) | Tự đo ngoài repo: 28 token/s, model 1,7B, 4 vCPU |
 
 ## 5. Bộ định tuyến và model quyết định
 
-Chi tiết lý do ở [ADR-003](./adr/ADR-003-decision-model-routing-local-first.md).
+Chi tiết ở [ADR-003](./adr/ADR-003-decision-model-routing-local-first.md).
 
-| Điểm quyết định | Model | Lợi ích |
+| Điểm quyết định | Model | Lợi ích (ước lượng) |
 |---|---|---|
-| Câu hỏi có cần gọi LLM không | LightGBM trên điểm reranker, độ chênh đoạn 1–2, loại câu hỏi; hoặc decision model 0,6–1,7B đọc câu hỏi | Lớn nhất: mỗi câu không gọi LLM bớt 10–25 giây-nhân |
-| Đi đường nào: bộ đệm, tìm thường, hay agent theo mục lục (nhịp hai) | Như trên + độ giống với câu trong bộ đệm | Chỉ câu khó mới tốn công đọc nhiều bước |
-| Lọc 200 ứng viên còn 20 trước reranker | LambdaMART trên điểm BM25, vector, vị trí, độ dài, tiêu đề mục | Bớt ~60% khâu đắt nhất của phần tìm kiếm |
-| Đủ bằng chứng chưa hay nên từ chối | Decision model nhỏ đọc câu hỏi + 3 đoạn đầu (kiểu Sufficient Context) | Giảm trả lời bịa; chỉ chạy trên đường có gọi LLM |
+| Câu hỏi có cần gọi LLM không | Luật đơn giản trước; LightGBM trên điểm reranker, xác suất "có đáp án" và độ tin cậy của đoạn trả lời (ADR-008), loại câu hỏi | Mỗi câu không gọi LLM bớt khoảng 27 giây-nhân (model 1,7B theo số tự đo) |
+| Lọc ứng viên trước reranker | LambdaMART trên điểm BM25, vector, vị trí, độ dài, tiêu đề mục | **0–33%** thời gian xếp hạng lại so với ngân sách 20–30 đoạn (bản trước ghi ~60% là so với 50 đoạn) |
+| Đủ bằng chứng chưa hay nên từ chối | Đầu "có đáp án" của reranker-reader (ADR-008); decision model LLM chỉ khi đầu này kém hơn | Bỏ bước 0,5–2 s khỏi đường tới mốc B |
 
-Bộ định tuyến luôn được so với một luật đơn giản trên cùng bộ câu hỏi; không bật mặc định nếu không hơn luật đó.
+Nhãn huấn luyện cho bộ định tuyến và LambdaMART lấy từ tập `train` riêng và câu hỏi sinh tại lúc nạp (ADR-006), **không** lấy từ `dev` hay `held-out`.
 
 ## 6. Lưu chỉ mục và mở rộng
 
-- Vector nhị phân (hoặc 2 bit) + HNSW trong RAM, int8 trên SSD để chấm lại 100–200 ứng viên. Cần kiểm recall với model embedding đã chọn trước khi dùng nhị phân.
-- Mức nhỏ: một máy Qdrant (vector dày + thưa) hoặc Postgres/pgvector + engine BM25. Mức vừa: cụm Qdrant / OpenSearch / Vespa 8–16 mảnh. Mức lớn: Vespa hoặc OpenSearch vài chục mảnh có bản sao.
-- Tách nhóm máy độc lập (API, mã hóa, tìm kiếm, xếp hạng lại, LLM), gom lô động 5–10 ms cho mã hóa và xếp hạng lại, mỗi NUMA node một tiến trình LLM.
+- Vector nhị phân (hoặc 2 bit) **sau khi trừ trung bình / xoay** + HNSW trong RAM; vector int8 để chấm lại cũng giữ **trong RAM hoặc NVMe gắn máy**, không dùng ổ mạng (chấm lại qua mmap là đọc trang tuần tự). Red-team ước toàn bộ chỉ mục mức lớn cần khoảng 1,4–1,8 TB RAM mỗi bản sao, không phải ~130 GB như bản đầu.
+- BM25 âm tiết: chi phí tăng theo cỡ kho; mặc định giới hạn truy vấn theo bộ sưu tập hoặc tenant. Red-team ước BM25 riêng ở 500 triệu đoạn, 500 QPS cần hàng nghìn nhân nếu quét toàn kho.
+- Mức nhỏ: một máy Qdrant (vector dày + thưa) hoặc Postgres/pgvector + engine BM25. Mức vừa: cụm Qdrant / OpenSearch / Vespa. Mức lớn: chưa có thiết kế đạt mốc A; cần chia theo tenant/bộ sưu tập trước khi chia mảnh.
+- Tách nhóm máy độc lập (API, mã hóa, tìm kiếm, xếp hạng lại, LLM), gom lô động 5–10 ms, ghim CPU riêng cho từng worker (mặc định OpenVINO có thể ghim mọi worker vào cùng một nhân), mỗi NUMA node một tiến trình LLM. Một vCPU trên cloud là một siêu luồng: các khâu nhân ma trận có thể cần tới gấp đôi số vCPU trong bảng.
 - Kiểm soát tải: khi hàng đợi LLM dài quá ngưỡng vẫn trả mốc A và báo câu trả lời đang được viết.
+
+### Ước lượng số nhân (sửa sau audit, vẫn là ước lượng)
+
+| Mức | Tìm kiếm + xếp hạng lại (bản đầu → red-team) | LLM 1,7B (bản đầu → red-team) |
+|---|---|---|
+| Nhỏ, 5 QPS | 24 → khoảng 48–64 vCPU | 70–175 → chưa tính lại |
+| Vừa, 50 QPS | 230 → khoảng 310–500 vCPU | 700–1.750 → khoảng 1.400–2.800 vCPU |
+| Lớn, 500 QPS | 2.300 → khoảng 7.800–21.000 vCPU | chưa tính lại |
+
+Red-team so giá on-demand AWS (c7i khoảng 0,0446 USD/vCPU-giờ, một GPU L4 khoảng 0,805 USD/giờ) và ước ở mức vừa và lớn, sinh câu trả lời trên CPU đắt hơn khoảng 5–15 lần so với dùng vài GPU nhỏ (L4). Vì vậy "chỉ CPU" cho phần LLM chỉ nên giữ nếu đó là quy định (Q5).
 
 ## 7. LLM tại chỗ hay qua API
 
-Xem [ADR-004](./adr/ADR-004-local-retrieval-optional-api-llm.md). Tóm tắt: tìm kiếm, xếp hạng lại và định tuyến luôn chạy tại chỗ; phần viết câu trả lời chạy tại chỗ mặc định, chỉ gọi API khi chủ repo xác nhận tài liệu được phép gửi ra ngoài (Q5).
+Xem [ADR-004](./adr/ADR-004-local-retrieval-optional-api-llm.md). Tìm kiếm, xếp hạng lại và định tuyến chạy tại chỗ; phần viết câu trả lời chạy tại chỗ mặc định, chỉ gọi API khi chủ repo xác nhận tài liệu được phép gửi ra ngoài (Q5).
 
-## 8. Câu hỏi còn mở ảnh hưởng kiến trúc
+## 8. Bảo mật và an toàn
 
-Q1 (kích thước kho), Q2 (QPS cao điểm), Q3 (mốc nào là "dưới 1 giây"), Q4 (loại tài liệu), Q5 (vì sao chỉ CPU, có được gửi API không). Xem [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1).
+- Nội dung tài liệu được đưa vào prompt như dữ liệu không tin cậy, trong khối phân cách; câu trả lời không có trích dẫn hợp lệ trở thành câu từ chối (như `docs-qa`).
+- Bộ phân tích PDF chạy trong sandbox; giới hạn kích thước, số trang, thời gian.
+- Bộ đệm và ngân hàng câu hỏi theo khóa quyền (ADR-005); mỗi lần trúng bộ đệm kiểm lại quyền của các tài liệu được trích.
+
+## 9. Câu hỏi còn mở ảnh hưởng kiến trúc
+
+Q1 (kích thước kho), Q2 (QPS), Q3 (mốc nào là "dưới 1 giây"), Q4 (loại tài liệu), Q5 (vì sao chỉ CPU, có được gửi API/GPU không), Q8 (quyền truy cập, tenant), Q9 (máy mục tiêu, ngân sách). Xem [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1).
