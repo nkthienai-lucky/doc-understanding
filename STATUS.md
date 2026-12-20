@@ -29,6 +29,8 @@ Last updated: `2026-12-20` (khởi tạo repo; sửa theo [audit 2026-12-20](./d
 | Tỉ lệ từ chối đúng (câu không có đáp án) | `dev` | `TBD` | `TBD` |
 | Toàn bộ chỉ số trên | `held-out` (chạy một lần) | `TBD` | `TBD` |
 
+> Số thử đầu tiên (chưa vào Ledger, câu hỏi do model soạn, máy 4 nhân): [docs/benchmarks/2026-12-20-m1-smoke-cpu4.md](./docs/benchmarks/2026-12-20-m1-smoke-cpu4.md).
+
 ### 2.2. Độ trễ (p50 / p95, tính từ lúc máy chủ nhận câu hỏi)
 
 | Mốc / Khâu | Cấu hình | Hardware Profile | Kết quả thực đo | Git SHA / Artifact |
