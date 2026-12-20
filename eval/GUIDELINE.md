@@ -37,4 +37,8 @@ Loại "bảng/số liệu" và "hình" của docs/03 gộp vào `fact`/`rare_ke
 
 ## 5. Không commit
 
-Văn bản luật, câu hỏi và đáp án tương ứng **không** commit khi chưa được chủ repo duyệt; repo chỉ lưu id, SHA-256 và số hiệu (AGENTS.md). Câu `dev` lưu ngoài repo (ví dụ `~/m1-questions.jsonl`).
+Văn bản luật **không** commit (câu hỏi `dev` do người viết cũng lưu ngoài repo); repo chỉ lưu id, SHA-256 và số hiệu (AGENTS.md). Câu `dev` lưu ngoài repo (ví dụ `~/m1-questions.jsonl`).
+
+## 6. Bộ `smoke` do model soạn (`2026-12-20`)
+
+[`eval/smoke/questions.jsonl`](./smoke/questions.jsonl): 112 câu do subagent soạn từ hai luật theo hướng dẫn trên, gắn `"set": "smoke"` và `"doc"` (file nguồn). Trường `split` là `dev` **chỉ để harness nạp được**; đây **không** phải `dev` thật. `gold_spans` khớp nguyên văn với văn bản trang (đã kiểm bằng script, gộp khoảng trắng, NFC); `gold_pages` là số trang PDF. Số đo trên bộ này ghi vào Ledger kèm chú thích "câu do model soạn" (xem [LESSONS §2](../LESSONS.md)). Chưa có `held-out`.

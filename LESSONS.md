@@ -46,4 +46,4 @@
 
 ## 2. Post-Execution Incidents (Từ `M1` trở đi)
 
-*(Chưa có sự cố: repo mới ở `M0`, chưa chạy code hay benchmark.)*
+- `2026-12-20 [WARNING]` **Bộ câu hỏi M1 do model soạn.** What happened: chủ repo không có người viết câu hỏi và yêu cầu model tự soạn; 112 câu (`eval/smoke/questions.jsonl`) do các subagent soạn từ hai luật, `gold_span` đã kiểm khớp nguyên văn bằng script. Why: trái quy tắc [docs/03 §2](./docs/03-EVALUATION-AND-BENCHMARKS.md#2-các-tập-dữ-liệu) (`dev`/`held-out` phải là câu thật, viết tay); đáp án đúng nghĩa chưa có người kiểm, câu hỏi có thể dễ hơn câu người dùng thật (ví dụ ít lỗi chính tả, ít câu mơ hồ). Next time: số đo trên bộ này vào Ledger phải ghi rõ "câu do model soạn"; không dùng làm cơ sở cho `held-out`; thay bằng câu thật ngay khi có người viết hoặc nhật ký câu hỏi (Q12).
