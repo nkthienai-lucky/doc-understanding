@@ -18,15 +18,25 @@
 | **B** | Token đầu tiên của câu trả lời LLM | `< 1 s` | Chỉ ở mức nhỏ, máy nhiều nhân, prompt ngắn và **không** có bước kiểm "ngữ cảnh đã đủ" bằng LLM trên đường đi (bước đó tốn 0,5–2 s, xem ADR-008) |
 | **C** | Câu trả lời LLM hoàn chỉnh ~100 token | thường `1,5–4 s` | Không hứa dưới 1 giây, trừ khi trúng bộ đệm hoặc ngân hàng câu hỏi soạn sẵn |
 
-## 2. Mức quy mô giả định (chờ Q1, Q2)
+## 2. Mức quy mô giả định (giả định thiết kế `2026-12-20`, chủ repo chưa có kho thật)
 
 | Mức | Tài liệu | Số đoạn | Người dùng đồng thời | QPS cao điểm |
 |---|---|---|---|---|
-| Nhỏ | 10 nghìn | 500 nghìn | 50 | 5 |
-| Vừa | 1 triệu | 50 triệu | 500 | 50 |
-| Lớn | 10 triệu | 500 triệu | 5.000 | 500 |
+| **Khởi đầu** (thiết kế chính) | 10 nghìn | 500 nghìn | 50 | 5 |
+| **Mở rộng** (phải giữ được mốc A) | 1 triệu | 50 triệu | 500 | 50 |
+| Lớn (ngoài phạm vi hiện tại) | 10 triệu | 500 triệu | 5.000 | 500 |
 
 Một "đoạn" khoảng 200–300 từ, trung bình 50 đoạn mỗi tài liệu.
+
+### Kiến trúc khuyến nghị cho hai mốc (chờ chủ repo duyệt ADR)
+
+| Thành phần | Mốc khởi đầu | Mốc mở rộng |
+|---|---|---|
+| Hạ tầng tìm kiếm | Một máy: Qdrant (vector dày + thưa) hoặc Postgres/pgvector + Tantivy/Lucene cho BM25; toàn bộ chỉ mục trong RAM | Cụm OpenSearch / Vespa / Qdrant chia theo tenant hoặc bộ sưu tập trước, rồi mới chia mảnh; vector int8 trong RAM hoặc NVMe gắn máy |
+| Tìm kiếm (mốc A) | BM25 hai trường có dấu / bỏ dấu (ADR-007) + vector int8 HNSW + lọc quyền trong engine (ADR-005) + kết hợp có trọng số | Như khởi đầu, thêm vector nhị phân đã trừ trung bình + chấm lại int8, hạn chót từng mảnh |
+| Xếp hạng lại + đọc đoạn | Reranker kiêm bộ đọc, 10–15 đoạn ≤ 180 token, trả đoạn trả lời + trang hoặc "không tìm thấy" (ADR-008) | Bản chưng cất nhỏ từ câu hỏi sinh tại lúc nạp (ADR-006) |
+| LLM (nhịp 2, chỉ khi cần) | Model 1,7–4B lượng tử hóa trên CPU, giải mã suy đoán + trích dẫn ép bằng grammar (ADR-009) | GPU nhỏ (L4) cho riêng phần LLM nếu "chỉ CPU" không phải quy định (Q5); red-team ước rẻ hơn CPU 5–15 lần ở mức này |
+| Độ chính xác | Bộ đánh giá `dev`/`held-out` tiếng Việt (docs/03), đầu "có đáp án", trích dẫn bắt buộc | Thêm tinh chỉnh embedder/reranker từ câu hỏi sinh (ADR-006) |
 
 ## 3. Luồng nạp tài liệu (offline)
 
