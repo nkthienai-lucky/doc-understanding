@@ -15,6 +15,17 @@ Nghiên cứu ngày `2026-12-20` (R01) kết luận không có hướng nào "hi
 
 Repo tiền nhiệm [docs-qa](https://github.com/nkthienai-lucky/docs-qa) đã làm RAG có trích dẫn trên một tài liệu với PostgreSQL + pgvector và giao thức đánh giá đóng băng; dự án này khác ở ràng buộc **CPU, dưới 1 giây, quy mô lớn** và sẽ dùng lại bài học của `docs-qa` (xem [LESSONS.md §1](../LESSONS.md#1-pre-code-research)).
 
+## 1b. Giả định quy mô (`2026-12-20`)
+
+Chủ repo chưa có kho tài liệu; yêu cầu là **truy xuất cực nhanh và trả lời chuẩn xác**. Thiết kế theo hai mốc giả định, sẽ thay bằng số thật khi có kho:
+
+| Mốc | Tài liệu | Đoạn | QPS cao điểm | Cam kết |
+|---|---|---|---|---|
+| Khởi đầu | ≤ 10 nghìn | ~500 nghìn | 5 | Mốc A p95 `< 0,5 s`, mốc B `< 1 s` |
+| Mở rộng | 1 triệu | ~50 triệu | 50 | Mốc A p95 `< 0,5 s` |
+
+Mức 10 triệu tài liệu / 500 QPS nằm ngoài phạm vi hiện tại.
+
 ## 2. Người dùng (giả định, cần xác nhận)
 
 | Người dùng | Nhu cầu |

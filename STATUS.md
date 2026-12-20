@@ -56,9 +56,9 @@ Các câu dưới đây chưa có câu trả lời; thiết kế hiện tính ch
 
 | # | Câu hỏi | Vì sao quan trọng | Trạng thái |
 |---|---|---|---|
-| Q1 | **Kích thước kho** (số tài liệu, số trang, số đoạn) | Quyết định cách lưu vector (int8 / nhị phân), số mảnh chỉ mục và có nạp thẳng vào ngữ cảnh được không | **Chưa biết** |
-| Q2 | **QPS lúc cao điểm** và số người dùng đồng thời | Quyết định số nhân CPU cho LLM, là khoản chi phí lớn nhất | **Chưa biết** |
-| Q3 | "Dưới 1 giây" là **mốc A, B hay C** | Mốc C (câu trả lời hoàn chỉnh) không vừa 1 giây trên CPU trừ khi trúng bộ đệm | **Chưa biết** |
+| Q1 | **Kích thước kho** (số tài liệu, số trang, số đoạn) | Quyết định cách lưu vector, số mảnh chỉ mục và chi phí nạp | **Giả định thiết kế** (`2026-12-20`): chủ repo chưa có kho tài liệu. Mốc khởi đầu ≤ 10 nghìn tài liệu (~500 nghìn đoạn); mốc mở rộng 1 triệu tài liệu (~50 triệu đoạn). Mức 10 triệu tài liệu nằm ngoài phạm vi cho tới khi có kho thật |
+| Q2 | **QPS lúc cao điểm** và số người dùng đồng thời | Quyết định số nhân CPU cho LLM, là khoản chi phí lớn nhất | **Giả định thiết kế** (`2026-12-20`): mốc khởi đầu 5 QPS / 50 người dùng đồng thời; mốc mở rộng 50 QPS / 500 người dùng |
+| Q3 | "Dưới 1 giây" là **mốc A, B hay C** | Mốc C không vừa 1 giây trên CPU trừ khi trúng bộ đệm | **Giả định thiết kế** (`2026-12-20`, theo yêu cầu "truy xuất cực nhanh, trả lời chuẩn xác"): cam kết mốc A p95 `< 0,5 s` ở cả hai mốc quy mô; mốc B `< 1 s` ở mốc khởi đầu; mốc C không hứa |
 | Q4 | **Loại tài liệu chính** (hợp đồng, báo cáo tài chính, tài liệu kỹ thuật, giáo trình, văn bản pháp luật…) và tỉ lệ bản scan / bảng / biểu đồ | Quyết định bộ phân tích PDF và có cần tìm theo ảnh trang không | **Chưa biết** |
 | Q5 | Điều kiện **"chỉ CPU"** là do chi phí hay do quy định hạ tầng; tài liệu có được gửi ra API ngoài không | Quyết định ADR-004 (LLM tại chỗ hay qua API) | **Chưa biết** |
 | Q6 | Ngôn ngữ chính (chỉ tiếng Việt, hay Việt + Anh) | Chọn embedding, reranker và cách tách từ | **Giả định** tiếng Việt là chính, chưa xác nhận |
