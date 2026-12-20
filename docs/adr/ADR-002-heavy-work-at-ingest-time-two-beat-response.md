@@ -1,6 +1,6 @@
 # ADR-002 — Dồn việc nặng về lúc nạp tài liệu và trả lời hai nhịp
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt; phụ thuộc Q3 ở [STATUS.md](../../STATUS.md#3-câu-hỏi-mở-chặn-m1))
+- **Trạng thái:** Accepted (`2026-12-20`, chủ repo duyệt; Q3 theo giả định thiết kế ở [STATUS.md](../../STATUS.md#3-câu-hỏi-mở-chặn-m1))
 - **Ngày:** `2026-12-20`
 - **Liên quan:** [R03](../research/03-CPU-SUB-SECOND-ARCHITECTURE.md), [02 — Kiến trúc](../02-ARCHITECTURE.md)
 

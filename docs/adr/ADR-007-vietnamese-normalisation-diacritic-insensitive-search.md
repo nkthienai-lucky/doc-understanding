@@ -1,6 +1,6 @@
 # ADR-007 — Chuẩn hóa tiếng Việt, tìm kiếm không phân biệt dấu và cắt bớt âm tiết phổ biến
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt)
+- **Trạng thái:** Accepted (`2026-12-20`, chủ repo duyệt)
 - **Ngày:** `2026-12-20`
 - **Nguồn:** [R04 — B1, B2, B3](../research/04-IMPROVEMENT-IDEAS-RANKED.md), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md) (red-team C3, M9; nhất quán: thiếu đặc tả chuẩn hóa)
 

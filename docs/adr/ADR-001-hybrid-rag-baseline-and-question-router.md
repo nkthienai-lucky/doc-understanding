@@ -1,6 +1,6 @@
 # ADR-001 — RAG lai cải tiến làm nền, thêm bộ định tuyến theo loại câu hỏi
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt)
+- **Trạng thái:** Accepted (`2026-12-20`, chủ repo duyệt)
 - **Ngày:** `2026-12-20`
 - **Liên quan:** [R01](../research/01-RAG-VS-ALTERNATIVES.md), [R02](../research/02-RAG-IMPROVEMENT-PAPERS.md), [02 — Kiến trúc](../02-ARCHITECTURE.md)
 
