@@ -46,15 +46,16 @@ Chi tiết và ngân sách thời gian từng khâu: [docs/02-ARCHITECTURE.md](.
 | [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) | Kiến trúc đề xuất: ba mốc A/B/C, ngân sách thời gian, chỉ mục, định tuyến, mở rộng |
 | [docs/03-EVALUATION-AND-BENCHMARKS.md](./docs/03-EVALUATION-AND-BENCHMARKS.md) | Giao thức đánh giá đóng băng (dev/held-out), chỉ số chất lượng và độ trễ, quy tắc ghi Ledger |
 | [docs/adr/](./docs/adr/) | ADR-001..009: **Accepted** 001, 002, 004, 005, 007; **Proposed** 003, 006, 008, 009 (chờ số đo ở M1–M3) |
+| [docs/m1/](./docs/m1/REUSE-FROM-DOCS-QA.md) | `M1`: phần dùng lại từ docs-qa, harness đo mốc gốc, bộ tài liệu và bộ câu hỏi đề xuất |
 | [docs/research/](./docs/research/) | R01..R03: ba bản nghiên cứu nền ngày `2026-12-20`; R04: ý tưởng cải tiến xếp hạng theo bằng chứng |
 | [docs/audits/](./docs/audits/) | Báo cáo audit toàn bộ tài liệu (lần 1: `2026-12-20`) và bốn báo cáo gốc |
 
 ## Kiểm tra trước khi đẩy PR
 
-Ở `M0` repo chỉ chứa tài liệu; `./ops/verify.sh` chạy `ops/check_docs.py` (thuần stdlib, cần `python3` ≥ 3.9) để bắt link/anchor Markdown tương đối bị hỏng, secrets lọt vào repo và merge-conflict marker. CI chạy đúng lệnh này.
+`./ops/verify.sh` chạy `ops/check_docs.py` (thuần stdlib, cần `python3` ≥ 3.9) để bắt link/anchor Markdown tương đối bị hỏng, secrets lọt vào repo và merge-conflict marker. CI chạy đúng lệnh này.
 
 ```bash
 ./ops/verify.sh
 ```
 
-Từ `M1`, cổng này mở rộng thêm `ruff format --check`, `ruff check`, `mypy --strict`, `pytest` (xem [CONVENTIONS.md §5](./CONVENTIONS.md#5-quy-trình-pull-request-cicd-code-review--merge)).
+Từ `M1` có mã Python (`src/docu/`, `bench/`); CI chạy thêm `pytest` (cài bằng `uv sync --extra test`). `ruff` và `mypy --strict` thêm sau (xem [CONVENTIONS.md §5](./CONVENTIONS.md#5-quy-trình-pull-request-cicd-code-review--merge)).

@@ -1,0 +1,26 @@
+[project]
+name = "doc-understanding"
+version = "0.0.1"
+description = "Vietnamese document QA with CPU-first retrieval"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+  "rank-bm25>=0.2,<1",
+]
+
+[project.optional-dependencies]
+# Docling pulls torch and downloads layout/table models from the Hugging Face Hub
+# on first use; it is only needed to parse PDFs.
+parse = ["docling>=2.0,<3"]
+test = ["pytest>=8,<10"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/docu"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
