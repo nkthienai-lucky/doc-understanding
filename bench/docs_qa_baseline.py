@@ -388,9 +388,24 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--threads", type=int, default=None, help="torch CPU threads")
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument(
+        "--rerank-sample",
+        type=int,
+        default=0,
+        help=(
+            "run reranking configs on N evenly spaced questions (1 warmup, 1 repeat) "
+            "instead of all; for CPUs too slow to rerank every question"
+        ),
+    )
     parser.add_argument("--warmup", type=int, default=50)
     parser.add_argument("--ollama-host", default="http://127.0.0.1:11434")
     parser.add_argument("--embed-model", default="qwen3-embedding:0.6b")
+    parser.add_argument(
+        "--embed-timeout",
+        type=float,
+        default=60.0,
+        help="seconds per Ollama embed request (raise on slow CPUs: ingest batches 64 chunks)",
+    )
     parser.add_argument("--reranker-model", default="BAAI/bge-reranker-v2-m3")
     args = parser.parse_args(argv)
 
@@ -442,6 +457,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             host=args.ollama_host,
             model=args.embed_model,
             query_instruction="Given a web search query, retrieve relevant passages",
+            timeout=args.embed_timeout,
         ),
         timer,
     )
@@ -512,20 +528,42 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     }
 
     # held_out runs exactly once, at the end of M5 (docs/03 §4): never from here.
-    questions = [q for q in load_questions(args.questions) if q.split == "dev"]
+    dev_questions = [q for q in load_questions(args.questions) if q.split == "dev"]
+    # Retrieval metrics need gold evidence; out-of-scope (refusal) questions are
+    # measured at M3 with the generator, so they are excluded here and counted.
+    questions = [q for q in dev_questions if q.category != "out_of_scope"]
+    skipped_out_of_scope = len(dev_questions) - len(questions)
     configs = [c for c in args.configs.split(",") if c]
+    full_configs = [c for c in configs if c == "v2b_norerank" or not args.rerank_sample]
+    sampled_configs = [c for c in configs if c not in full_configs]
     rows = run_questions(
         questions,
         retrievers,
         timer,
         retrieval_metrics,
-        configs,
+        full_configs,
         repeats=args.repeats,
         warmup=args.warmup,
     )
+    sample_ids: list[str] = []
+    if sampled_configs:
+        step = max(1, len(questions) // args.rerank_sample)
+        sample = questions[::step][: args.rerank_sample]
+        sample_ids = [q.id for q in sample]
+        rows += run_questions(
+            sample,
+            retrievers,
+            timer,
+            retrieval_metrics,
+            sampled_configs,
+            repeats=1,
+            warmup=1,
+        )
     summary = summarize(rows, split=None)
     meta = {
         "docs_qa_commit": docs_qa_commit,
+        "skipped_out_of_scope": skipped_out_of_scope,
+        "rerank_sample_ids": sample_ids,
         "machine": machine_info(args.threads),
         "corpus": {
             "documents": len(ingest_rows),
