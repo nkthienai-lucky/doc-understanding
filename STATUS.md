@@ -62,7 +62,7 @@ Các câu dưới đây chưa có câu trả lời; thiết kế hiện tính ch
 | Q4 | **Loại tài liệu chính** (hợp đồng, báo cáo tài chính, tài liệu kỹ thuật, giáo trình, văn bản pháp luật…) và tỉ lệ bản scan / bảng / biểu đồ | Quyết định bộ phân tích PDF và có cần tìm theo ảnh trang không | **Chưa biết** |
 | Q5 | Điều kiện **"chỉ CPU"** là do chi phí hay do quy định hạ tầng; tài liệu có được gửi ra API ngoài không | Quyết định ADR-004 (LLM tại chỗ hay qua API) | **Chưa biết** |
 | Q6 | Ngôn ngữ chính (chỉ tiếng Việt, hay Việt + Anh) | Chọn embedding, reranker và cách tách từ | **Giả định** tiếng Việt là chính, chưa xác nhận |
-| Q7 | Giấy phép mã nguồn của repo (các repo CV dùng `MIT`) | Repo đang **private** và chưa có `LICENSE` | **Chưa chốt** |
+| Q7 | Giấy phép mã nguồn của repo (các repo CV dùng `MIT`) | Repo **public** từ `2026-12-20` | **Đã chốt** (`2026-12-20`): `MIT`, xem [LICENSE](./LICENSE); giấy phép này không áp dụng cho kho tài liệu, model hay dataset bên ngoài |
 | Q8 | **Quyền truy cập và tenant:** người dùng có thấy toàn kho không, hay mỗi người/nhóm chỉ thấy một phần | Lọc quyền sau top-k làm mất kết quả; bộ đệm không theo quyền có thể lộ tài liệu (ADR-005) | **Chưa biết** |
 | Q9 | **Máy mục tiêu và ngân sách:** loại máy (có AMX/AVX-512 không), giá vCPU, trần chi phí tháng, cloud hay on-prem | M1–M2 phải đo trên đúng máy này; các ước lượng số nhân phụ thuộc vào nó | **Chưa biết** |
 | Q10 | **Có dùng thương mại không** | Một số model ứng viên có giấy phép phi thương mại hoặc chỉ cho nghiên cứu (cần kiểm trên model card: jina-reranker-v2, Vi-Qwen2-RAG, ViRanker, jina-colbert-v2, MinerU, ColEmbed) | **Chưa biết** |

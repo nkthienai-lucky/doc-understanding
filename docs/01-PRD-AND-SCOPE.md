@@ -2,7 +2,7 @@
 
 - **Ngày lập:** `2026-12-20` · **Sửa lần 1:** `2026-12-20` theo [báo cáo audit](./audits/2026-12-20-AUDIT-REPORT.md)
 - **Trạng thái:** `M0 Draft` (chờ chủ repo trả lời câu hỏi mở ở [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1))
-- **Repository:** `doc-understanding` (private; giấy phép chưa chốt)
+- **Repository:** `doc-understanding` (public từ `2026-12-20`; mã nguồn và tài liệu theo `MIT`, xem [LICENSE](../LICENSE))
 - **Nguồn:** [R01](./research/01-RAG-VS-ALTERNATIVES.md) · [R02](./research/02-RAG-IMPROVEMENT-PAPERS.md) · [R03](./research/03-CPU-SUB-SECOND-ARCHITECTURE.md)
 
 ---
