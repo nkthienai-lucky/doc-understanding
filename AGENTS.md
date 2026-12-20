@@ -1,0 +1,17 @@
+# AGENTS.md — doc-understanding
+
+## Local Verification
+Run `./ops/verify.sh` before every commit/PR. At `M0` it runs the docs gate (`python3 ops/check_docs.py --self-test` then `python3 ops/check_docs.py`: relative links/anchors, secret patterns, merge-conflict markers). From `M1` it also runs `ruff format --check .`, `ruff check .`, `mypy --strict`, `pytest tests/unit -q`. CI runs exactly this script.
+
+## Repository Layout
+- `docs/01..03`: PRD & scope, architecture, evaluation protocol. `docs/adr/`: decision records (`Proposed` until the owner accepts). `docs/research/`: pre-code research (R01–R03), never a source for `STATUS.md` numbers.
+- `ops/`: `verify.sh` and the stdlib docs checker.
+- Planned from `M1` (not created yet): `src/doc_understanding/`, `tests/unit/`, `eval/` (question sets, split file, benchmark scripts).
+
+## Non-Mechanizable Rules
+- `STATUS.md` is a real-only ledger: never enter estimated metrics; update only from verified script outputs with Git SHA, Hardware Profile and artifact path.
+- Record execution incidents in `LESSONS.md` §2 (`YYYY-MM-DD [SUCCESS|WARNING|FAILURE]`: What happened / Why / Next time).
+- Tune on `dev` only; run `held-out` once at the end of a milestone (see `docs/03-EVALUATION-AND-BENCHMARKS.md`).
+- Never commit corpus documents, question/answer text derived from private documents, model weights, indexes, `.env` files or secrets. Never send corpus excerpts to an external API unless `PRIVACY_MODE` allows it and the owner has confirmed the provider terms.
+- Branch from `origin/main` (`feat/`, `fix/`, `docs/`, `refactor/`, `chore/`, `eval/`); do not push to `main` directly; stop for the owner's approval before merging.
+- Docs are written in Vietnamese with technical terms in backticks, matching the sibling repos.

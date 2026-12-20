@@ -1,0 +1,43 @@
+# Python & ML environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# Corpus, eval artifacts with document content, indexes & weights
+data/
+corpus/
+eval/private/
+eval/runs/
+runs/
+outputs/
+*.gguf
+*.onnx
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.faiss
+*.usearch
+*.index
+
+# Agent / planning scratch
+.superpowers/
+docs/superpowers/
+.claude/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,45 @@
+# LESSONS — Kinh nghiệm Kỹ thuật & Nhật ký Sự cố (`doc-understanding`)
+
+> **Quy tắc tách bạch:** Mục 1 (**Pre-Code Research**) ghi các bẫy kỹ thuật đã biết **trước khi viết code**, rút từ ba bản nghiên cứu [R01–R03](./docs/research/) và từ repo tiền nhiệm [docs-qa](https://github.com/nkthienai-lucky/docs-qa). Mục 2 (**Post-Execution Incidents**) chỉ ghi sự cố thực sự xảy ra khi chạy code/benchmark của repo này, theo định dạng `YYYY-MM-DD [SUCCESS|WARNING|FAILURE]` với ba ý: **What happened / Why / Next time**.
+
+---
+
+## 1. Pre-Code Research
+
+### `[R03]` — LLM là khâu duy nhất không vừa 1 giây trên CPU
+- **Phát hiện:** phần tìm kiếm + xếp hạng lại đến mốc A ước khoảng `300–350 ms` p95; còn LLM đọc prompt `~1.000` token với model `1,7B` mất cỡ giây trên máy nhỏ, và viết `100` token mất `1,5–3,5 s`. Thêm nhân giúp bước đọc prompt nhưng tốc độ viết gần như dừng tăng sau `~16` luồng.
+- **Thiết kế phòng ngừa:** trả lời hai nhịp (mốc A trước, LLM stream sau), bộ đệm + cặp hỏi đáp soạn sẵn, bộ định tuyến bỏ bớt lời gọi LLM. Không hứa mốc C dưới 1 giây. Xem [ADR-002](./docs/adr/ADR-002-heavy-work-at-ingest-time-two-beat-response.md).
+
+### `[R03]` — Xếp hạng lại là nút thắt lớn nhất của phần tìm kiếm
+- **Phát hiện:** reranker cỡ `bge-reranker-v2-m3` tự đo `~1,67 s` cho `20` đoạn × `256` token int8 trên 4 vCPU (đồ thị ONNX tự dựng, chưa tối ưu, mức bi quan).
+- **Thiết kế phòng ngừa:** giới hạn `20–30` đoạn, cắt còn `~192` token mỗi đoạn, int8 bắt buộc, LambdaMART lọc ứng viên trước, đo reranker trên đúng máy sẽ thuê ở `M2`.
+
+### `[R02]` — Luôn giữ tìm theo từ khóa bên cạnh vector
+- **Phát hiện:** LIMIT (ICLR 2026) chứng minh số chiều vector giới hạn tập tài liệu có thể trả về; embedding hàng đầu đạt dưới `20%` recall@100 trên bộ LIMIT, BM25 gần như hoàn hảo. ViDoRe V3 cho thấy bước xếp hạng lại cộng `~13` điểm nDCG@10.
+- **Thiết kế phòng ngừa:** chỉ mục lai BM25 + vector + RRF + xếp hạng lại là baseline bắt buộc, không thử nghiệm "chỉ vector".
+
+### `[R02 + R03]` — Số tiếng Việt phần lớn chưa được kiểm chứng
+- **Phát hiện:** chưa benchmark công khai nào có PDF tiếng Việt; điểm của `Vietnamese_Embedding` mạnh ở văn bản pháp luật (tự công bố) nhưng thấp hơn `bge-m3` trên VN-MTEB (đo độc lập). Mức hỗ trợ tiếng Việt của PaddleOCR-VL, Qwen3 và XProvence chưa kiểm được.
+- **Thiết kế phòng ngừa:** mọi lựa chọn model phải so trên bộ đánh giá riêng ở [docs/03](./docs/03-EVALUATION-AND-BENCHMARKS.md), không chọn theo bảng xếp hạng.
+
+### `[R02]` — Nén ngữ cảnh và số tự công bố có thể sai lệch
+- **Phát hiện:** một nghiên cứu 6/2026 thấy `35,7%` câu đúng thành sai sau khi nén ngữ cảnh; ReasonRank đo lại thấp hơn số tự báo `2,6–10,3` điểm; PageIndex không tái lập được `98,7%`.
+- **Thiết kế phòng ngừa:** mọi bộ nén / reranker / agent mới phải đo lại trên `dev` trước khi bật mặc định; ghi rõ nguồn "tự công bố" hay "đo độc lập" trong tài liệu.
+
+### `[R03]` — Không dựng trên IPEX / IPEX-LLM
+- **Phát hiện:** Intel ngừng hỗ trợ IPEX từ cuối 3/2026 và lưu trữ IPEX-LLM ngày 28/1/2026.
+- **Thiết kế phòng ngừa:** chỉ dùng runtime còn bảo trì: llama.cpp, OpenVINO GenAI, vLLM CPU, SGLang CPU, ONNX Runtime.
+
+### `[docs-qa]` — Giao thức đánh giá phải đóng băng trước khi tinh chỉnh
+- **Phát hiện:** README của `docs-qa` ghi lại rằng lần chạy held-out bị gián đoạn rồi chạy lại toàn bộ, nên không còn là lần chạy held-out đầu tiên "sạch"; các số được ghi lại cũng có trước những thay đổi pipeline về sau và không được chạy lại.
+- **Thiết kế phòng ngừa:** kế thừa quy tắc của `docs-qa`: tinh chỉnh chỉ trên `dev`, tối đa ba vòng, các cấu hình so sánh dùng chung `top_k` cuối và prompt hash, `held-out` chạy **một lần** ở cuối; mọi thay đổi pipeline sau một lần đo phải ghi rõ số cũ là "baseline lịch sử".
+
+### `[docs-qa]` — Không gửi trích đoạn kho tài liệu sang bên thứ ba khi chưa xác nhận điều khoản
+- **Phát hiện:** `docs-qa` đặt quy tắc không gửi corpus excerpts sang gateway bên ngoài cho tới khi giấy phép kho và điều khoản lưu trữ của nhà cung cấp được xác nhận.
+- **Thiết kế phòng ngừa:** mọi lời gọi API ngoài (LLM, Gemini Decision…) phải qua cờ `PRIVACY_MODE=strict` mặc định bật; xem [ADR-004](./docs/adr/ADR-004-local-retrieval-optional-api-llm.md) và [CONVENTIONS.md §4](./CONVENTIONS.md#4-kỷ-luật-git-bản-quyền--trung-thực-số-liệu).
+
+---
+
+## 2. Post-Execution Incidents (Từ `M1` trở đi)
+
+*(Chưa có sự cố: repo mới ở `M0`, chưa chạy code hay benchmark.)*
