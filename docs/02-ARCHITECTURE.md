@@ -112,3 +112,23 @@ Xem [ADR-004](./adr/ADR-004-local-retrieval-optional-api-llm.md). Tìm kiếm, x
 ## 9. Câu hỏi còn mở ảnh hưởng kiến trúc
 
 Q1 (kích thước kho), Q2 (QPS), Q3 (mốc nào là "dưới 1 giây"), Q4 (loại tài liệu), Q8 (quyền truy cập, tenant), Q9 (máy mục tiêu, ngân sách). Xem [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1).
+
+## Hiện trạng triển khai (`2026-12-21`)
+
+Phần dưới đây ghi **cái đã chạy được** để tách khỏi thiết kế ở trên; số đo ở [docs/benchmarks/](./benchmarks/) (bộ `smoke` do model soạn, máy 4 vCPU dùng chung; chưa phải số Ledger).
+
+| Thành phần | Mã | Trạng thái |
+|---|---|---|
+| Phân tích PDF + chia đoạn 512/64 từ | `docu.parse`, `docu.chunking` | chạy; Docling, ~2 phút cho 90 trang |
+| Nhúng | `docu.models.QwenEmbedder` (Qwen3-Embedding-0.6B, bf16, bỏ dấu trước khi nhúng) | chạy trong tiến trình; bỏ dấu tốt hơn có dấu (dMRR@5 +0,25 [+0,16, +0,33]) |
+| Tìm lai + RRF | `docu.pipeline.HybridIndex`, `docu.bm25` | chạy; vector chính xác (không ANN), phù hợp tới cỡ trăm nghìn đoạn |
+| Xếp hạng lại | `docu.models.CrossEncoderReranker` (mMiniLMv2, bf16/AMX), 6 ứng viên, bỏ qua khi vector và BM25 đồng thuận | chạy; xếp hạng lại ~130–185 ms |
+| Lọc quyền (ADR-005) | lọc **trước** top-k trong cả vector lẫn BM25; khóa bộ đệm theo `tenant + acl_scope + index_version`, kiểm lại quyền khi trúng | chạy, có test rò rỉ quyền |
+| Dịch vụ HTTP | `docu.service`, `docu.serve` | chạy; khóa API → tenant/nhóm; một luồng suy luận chuyên dụng |
+| Tạo sinh | `docu.generation` + `docu.provider_http` qua gateway (ADR-004) | **chưa kiểm với gateway thật**; tắt mặc định |
+| Câu hỏi sinh lúc nạp (ADR-006) | `docu.synth` | pilot không có lợi ích có ý nghĩa; **không** nằm trong đường truy vấn |
+| Bộ định tuyến, bộ đệm câu trả lời gần nghĩa (M4), OCR/bản scan | — | chưa làm |
+
+**Số thực đo trên đường HTTP** (4 vCPU, cache tắt): 1 client p50 `236 ms` / p95 `274 ms`; thông lượng bão hòa ~5 QPS. Mức khởi đầu 5 QPS (Q2) cần ≥ 8 vCPU hoặc hai bản sao để có dư địa.
+
+**Giới hạn đã biết:** một worker (model trong tiến trình); nạp tài liệu chặn truy vấn khi đang nhúng; vector tìm chính xác O(số đoạn); chưa có giới hạn tốc độ theo khóa (nên đặt ở gateway/ingress); `Dockerfile` chưa được build trong CI.

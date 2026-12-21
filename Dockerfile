@@ -16,8 +16,8 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 
-# CPU wheels of torch first (the default index pulls CUDA builds).
-RUN pip install --index-url https://download.pytorch.org/whl/cpu torch \
+# CPU wheels of torch/torchvision first (a CUDA torchvision breaks Docling imports) (the default index pulls CUDA builds).
+RUN pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision \
  && pip install ".[service,models,parse]"
 
 RUN useradd --system --uid 10001 docu \

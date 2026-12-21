@@ -2,13 +2,13 @@
 
 Hệ **hỏi đáp và đọc hiểu tài liệu tiếng Việt chạy trên CPU, phản hồi dưới 1 giây** ở quy mô lớn: RAG lai (BM25 + vector + xếp hạng lại) làm nền, trả lời hai nhịp (đoạn trích có dẫn nguồn trước, câu trả lời LLM stream sau), mọi việc nặng dồn về lúc nạp tài liệu, và một bộ định tuyến bằng model quyết định để bớt gọi LLM.
 
-> **Trạng thái:** `M0 — Khởi tạo tài liệu nền` (chưa có code ứng dụng). Mọi số đo trong [STATUS.md](./STATUS.md) đang là `TBD`. Thiết kế hiện tại dựa trên ba bản nghiên cứu ngày `2026-12-20` trong [docs/research/](./docs/research/) và còn chờ chốt quy mô kho, QPS cao điểm và loại tài liệu (xem [STATUS.md §3](./STATUS.md#3-câu-hỏi-mở-chặn-m1)).
+> **Trạng thái (`2026-12-21`):** `M1` đang làm. Đã có **dịch vụ truy xuất chạy được trên CPU** (tìm lai BM25 + vector + RRF, xếp hạng lại có điều kiện, lọc quyền theo ADR-005, bộ đệm khóa theo quyền) và bộ đo; chưa có số nào trong Ledger của [STATUS.md](./STATUS.md) vì bộ câu hỏi hiện có (`eval/smoke`) do model soạn và máy đo là 4 vCPU dùng chung. Số thử trên bộ đó: [docs/benchmarks/](./docs/benchmarks/). Thiết kế dựa trên ba bản nghiên cứu ngày `2026-12-20` trong [docs/research/](./docs/research/) và còn chờ chốt quy mô kho, QPS cao điểm và loại tài liệu (xem [STATUS.md §3](./STATUS.md#3-câu-hỏi-mở-chặn-m1)).
 
 Repo thuộc nhánh **LLM** ([AI-Engineer-Roadmap](https://github.com/nkthienai-lucky/AI-Engineer-Roadmap), [edge-llm-gateway](https://github.com/nkthienai-lucky/edge-llm-gateway)) và áp dụng cùng bộ quy chuẩn tài liệu + quy trình PR/CI của nhánh **CV** ([AI-Engineer-CV-Roadmap/CONVENTIONS.md](https://github.com/nkthienai-lucky/AI-Engineer-CV-Roadmap/blob/main/CONVENTIONS.md)). Đây là repo **độc lập** với [docs-qa](https://github.com/nkthienai-lucky/docs-qa) (project Giai đoạn 3 của lộ trình LLM); bài học từ `docs-qa` được ghi ở [LESSONS.md §1](./LESSONS.md#1-pre-code-research).
 
 ---
 
-## Luồng tổng thể (thiết kế, chưa triển khai)
+## Luồng tổng thể (thiết kế; phần truy xuất đã triển khai, mốc B/C và bộ định tuyến chưa)
 
 ```mermaid
 flowchart LR
@@ -52,10 +52,30 @@ Chi tiết và ngân sách thời gian từng khâu: [docs/02-ARCHITECTURE.md](.
 
 ## Kiểm tra trước khi đẩy PR
 
-`./ops/verify.sh` chạy `ops/check_docs.py` (thuần stdlib, cần `python3` ≥ 3.9) để bắt link/anchor Markdown tương đối bị hỏng, secrets lọt vào repo và merge-conflict marker. CI chạy đúng lệnh này.
+`./ops/verify.sh` chạy docs gate (`ops/check_docs.py`: link/anchor, secrets, conflict marker), `ruff format --check`, `ruff check`, `mypy --strict` và `pytest`. CI chạy đúng lệnh này (`uv sync --extra dev`).
 
 ```bash
 ./ops/verify.sh
 ```
 
 Từ `M1` có mã Python (`src/docu/`, `bench/`); CI chạy thêm `pytest` (cài bằng `uv sync --extra test`). `ruff` và `mypy --strict` thêm sau (xem [CONVENTIONS.md §5](./CONVENTIONS.md#5-quy-trình-pull-request-cicd-code-review--merge)).
+
+## Chạy dịch vụ
+
+Cần Python 3.12, các extra `service`, `models`, `parse` và `torch` bản CPU. Một worker duy nhất (model và chỉ mục nằm trong tiến trình).
+
+```bash
+export DOCU_API_KEYS='{"<khóa ≥ 16 ký tự>": {"tenant": "demo", "groups": [], "ingest": true}}'
+export DOCU_DATA_DIR=./data        # chỉ mục lưu ở đây (JSON + .npy, không pickle)
+python -m docu.serve               # cổng 8080 (PORT)
+```
+
+| Endpoint | Việc |
+|---|---|
+| `GET /healthz`, `GET /readyz` | sống / sẵn sàng (số đoạn, phiên bản chỉ mục) |
+| `POST /v1/search` `{"query": "..."}` | đoạn trích có trang nguồn; tenant và nhóm lấy từ **khóa API**, không từ nội dung yêu cầu |
+| `POST /v1/documents` (PDF) | nạp tài liệu, `acl_groups` tùy chọn; cần khóa có `ingest` |
+| `DELETE /v1/documents/{doc_id}` | xóa tài liệu của tenant |
+| `POST /v1/answer` | câu trả lời có trích dẫn `[N]`; **tắt** trừ khi `PRIVACY_MODE=gateway` và đặt `LLM_GATEWAY_URL`, `LLM_GATEWAY_KEY`, `LLM_MODEL` (ADR-004) |
+
+Biến khác: `DOCU_CACHE_SIZE` (mặc định 1024; đặt 0 khi đo tải), `DOCU_TORCH_THREADS`. Truy vấn không được ghi log. `Dockerfile` (CPU) có sẵn; xem [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) về tình trạng kiểm chứng.
