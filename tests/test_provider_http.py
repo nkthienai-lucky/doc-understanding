@@ -73,6 +73,9 @@ def test_post_json_request(monkeypatch):
         "https://host/v1/embeddings", "private-token", {"input": ["a"]}, 3
     ) == {"ok": True}
     assert captured["headers"]["Authorization"] == "Bearer private-token"
+    assert {k.lower(): v for k, v in captured["headers"].items()}[
+        "cache-control"
+    ] == "no-store"
     assert captured["payload"] == {"input": ["a"]}
     assert captured["timeout"] == 3
 

@@ -81,6 +81,9 @@ def post_json(
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
+                # ADR-004: the gateway's L1/L2 caches are not permission-keyed,
+                # so every call opts out of them.
+                "Cache-Control": "no-store",
             },
             method="POST",
         )
