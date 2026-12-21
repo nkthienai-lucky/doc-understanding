@@ -37,6 +37,7 @@ T = TypeVar("T")
 def make_ingestor(
     embedder: Embedder,
     run: Callable[[Callable[[], Any]], Any] | None = None,
+    batch: int = EMBED_BATCH,
 ) -> Ingestor:
     """Parse, chunk and embed an uploaded PDF.
 
@@ -67,8 +68,8 @@ def make_ingestor(
             count_tokens=lambda text: len(text.split()),
         )
         vectors: list[list[float]] = []
-        for start in range(0, len(chunks), EMBED_BATCH):
-            texts = [c.text for c in chunks[start : start + EMBED_BATCH]]
+        for start in range(0, len(chunks), batch):
+            texts = [c.text for c in chunks[start : start + batch]]
             vectors.extend(submit(partial(embedder.embed_documents, texts)))
         return chunks, vectors
 
@@ -149,6 +150,7 @@ def build_state(
         else make_ingestor(
             embedder,
             (lambda work: _background(executor)(work).result()) if executor else None,
+            batch=max(1, int(env.get("DOCU_EMBED_BATCH", str(EMBED_BATCH)))),
         ),
         persist=lambda: index.save(data_dir, embedder_id),
         executor=executor,

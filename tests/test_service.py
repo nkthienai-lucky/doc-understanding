@@ -676,3 +676,24 @@ def test_rerank_settings_reach_the_retrieval_config(tmp_path):
         embedder_id="bag",
     ).retriever.config
     assert (default.rerank_n, default.skip_rerank_when_agree) == (6, True)
+
+
+def test_embed_batch_is_configurable(monkeypatch):
+    import docu.parse
+    from docu.chunking import Block
+    from docu.serve import make_ingestor
+
+    blocks = [Block(f"muc {i} " + "tu " * 600, i + 1, f"Muc {i}") for i in range(12)]
+    monkeypatch.setattr(docu.parse, "parse_pdf", lambda *a, **k: blocks)
+    sizes: list[int] = []
+
+    class Spy:
+        def embed_documents(self, texts):
+            sizes.append(len(texts))
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_query(self, q):
+            return [1.0, 0.0]
+
+    make_ingestor(Spy(), batch=5)(b"%PDF-1", "a.pdf", "doc")
+    assert max(sizes) == 5 and len(sizes) > 1
