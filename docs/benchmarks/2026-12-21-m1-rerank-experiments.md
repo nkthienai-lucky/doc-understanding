@@ -300,6 +300,21 @@ Trọng số lai riêng cho câu không dấu (BM25 vẫn mạnh ở đó): lư�
 
 **Mở rộng ở 500 nghìn đoạn / 1024 chiều với cấu hình này** (kho tổng hợp; [`scale_pipeline_1024.py`](../../bench/experiments/README.md); chưa tính nhúng câu hỏi ~40 ms): tìm lai p50 `115–126 ms`; thêm/xóa/thay một tài liệu rồi truy vấn đầu tiên `130–170 ms`; dọn vật lý 3 tài liệu `3,6 s`; dựng chỉ mục 500 nghìn đoạn `185 s`.
 
+## Vòng 22 — kích thước đoạn với bộ nhúng `Vietnamese_Embedding`
+
+Mục đích: kết luận "đoạn nhỏ không tốt hơn" của vòng sớm được đo với bộ nhúng sai; đo lại. Cấu hình mặc định của pipeline (lai + RRF, không xếp hạng lại, khôi phục dấu bật), 2 tài liệu luật, chia đoạn cửa sổ từ trượt (`size/overlap`), 96 câu gốc + 96 câu diễn đạt lại (do model soạn, chưa phải `dev`). Vì kích thước đoạn đổi nên `gold_spans` không còn nằm trọn trong một đoạn; ở đây một đoạn trả về được tính **trúng** nếu chứa trọn đoạn vàng, hoặc chứa nửa đầu hoặc nửa sau của nó (cùng thước đo cho mọi kích thước; số ở 512 vì vậy hơi khác vòng 16: 0,958/0,880 và 0,833/0,698 so với 0,958/0,871 và 0,802/0,679). Script ngoài repo (`chunk_size.py`).
+
+| size/overlap (từ) | đoạn | gốc Hit@5 / MRR@5 | diễn đạt lại Hit@5 / MRR@5 |
+|---|---|---|---|
+| 256/32 | 442 | 0,969 / 0,857 | 0,823 / 0,664 |
+| 384/48 | 304 | 0,979 / 0,904 | 0,823 / 0,665 |
+| **512/64 (mặc định)** | 223 | 0,958 / 0,880 | 0,833 / 0,698 |
+| 768/96 | 136 | 0,969 / 0,878 | 0,844 / 0,656 |
+| 1024/128 | 98 | 0,948 / 0,834 | 0,854 / 0,672 |
+
+- Mọi chênh lệch Hit@5 nằm trong ±0,03 (≤ 3 câu trên 96) và MRR@5 trong ±0,05: không phân biệt được với nhiễu của 96 câu (khoảng tin cậy bootstrap của một MRR ở cỡ này ~±0,06 theo vòng trước). Đoạn nhỏ hơn hơi tốt hơn ở bộ gốc (384: MRR 0,904) và kém hơn ở bộ diễn đạt lại; đoạn lớn hơn ngược lại. Không có hướng nhất quán.
+- Kết luận: giữ 512/64. Đoạn nhỏ hơn làm số đoạn tăng (256: ×2) tức tăng chi phí bộ nhớ/tìm kiếm mà không có lợi chất lượng đo được; đoạn lớn hơn giảm chi phí nhưng làm câu trả lời sinh ra phải đọc ngữ cảnh dài hơn (chưa đo). Chọn lại khi có `dev` set thật.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
