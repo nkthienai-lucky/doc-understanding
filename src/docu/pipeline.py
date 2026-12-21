@@ -175,6 +175,8 @@ class HybridIndex:
         if len(chunks):
             self._append(rows / norms, code)
         self._chunks.extend(chunks)
+        if self._id_map is not None:  # keep the lookup in step instead of rebuilding it
+            self._id_map.update((c.chunk_id, c) for c in chunks)
         self._generation += 1
         block = f"{record.doc_id}#{self._generation}"
         self._block_of[record.doc_id] = block
@@ -203,7 +205,6 @@ class HybridIndex:
         self._code_buffer[n:needed] = code
 
     def _invalidate(self) -> None:
-        self._id_map = None
         self._version = None
         self._allowed = {}
 
@@ -245,6 +246,7 @@ class HybridIndex:
         self._bm25.remove_blocks([key for key, _ in self._dead_blocks])
         self._dead_blocks = []
         self._dead_rows = 0
+        self._id_map = None  # drop entries of removed chunks
         self._invalidate()
 
     @property
