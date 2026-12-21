@@ -134,7 +134,12 @@ def build_state(
             index,
             embedder,
             reranker,
-            RetrievalConfig(cache_size=settings["cache_size"]),
+            RetrievalConfig(
+                cache_size=settings["cache_size"],
+                rerank_n=int(env.get("DOCU_RERANK_N", "6")),
+                skip_rerank_when_agree=env.get("DOCU_RERANK_ALWAYS", "") != "1",
+                rank_prior_weight=float(env.get("DOCU_RERANK_PRIOR", "4.0")),
+            ),
             vector_matmul=vector_matmul,
         ),
         api_keys=settings["api_keys"],
@@ -158,6 +163,7 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
 
     from .models import (
         EMBED_MODEL,
+        RERANK_MODEL,
         CrossEncoderReranker,
         SentenceEmbedder,
         torch_matmul,
@@ -182,7 +188,9 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
             embedder,
             # Opt-in: with the dense model the cross-encoder measured no gain
             # (docs/benchmarks, round 16) and costs ~150 ms per query.
-            CrossEncoderReranker() if os.environ.get("DOCU_RERANK") == "1" else None,
+            CrossEncoderReranker(os.environ.get("DOCU_RERANK_MODEL") or RERANK_MODEL)
+            if os.environ.get("DOCU_RERANK") == "1"
+            else None,
             executor=executor,
             embedder_id=model_name,
             # The vector product runs on the inference thread with PyTorch: NumPy's

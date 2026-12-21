@@ -315,6 +315,24 @@ Mục đích: kết luận "đoạn nhỏ không tốt hơn" của vòng sớm �
 - Mọi chênh lệch Hit@5 nằm trong ±0,03 (≤ 3 câu trên 96) và MRR@5 trong ±0,05: không phân biệt được với nhiễu của 96 câu (khoảng tin cậy bootstrap của một MRR ở cỡ này ~±0,06 theo vòng trước). Đoạn nhỏ hơn hơi tốt hơn ở bộ gốc (384: MRR 0,904) và kém hơn ở bộ diễn đạt lại; đoạn lớn hơn ngược lại. Không có hướng nhất quán.
 - Kết luận: giữ 512/64. Đoạn nhỏ hơn làm số đoạn tăng (256: ×2) tức tăng chi phí bộ nhớ/tìm kiếm mà không có lợi chất lượng đo được; đoạn lớn hơn giảm chi phí nhưng làm câu trả lời sinh ra phải đọc ngữ cảnh dài hơn (chưa đo). Chọn lại khi có `dev` set thật.
 
+## Vòng 23 — xếp hạng lại bằng mô hình mạnh hơn (`BAAI/bge-reranker-v2-m3`)
+
+Mô hình cross-encoder `BAAI/bge-reranker-v2-m3` (Apache-2.0 theo model card, ~568 triệu tham số, bf16, CPU), đứng sau lai + RRF của pipeline mặc định (đoạn 512/64, `Vietnamese_Embedding`), cùng 96 + 96 câu như vòng 22, đo độ trễ truy xuất đầy đủ (4 vCPU dùng chung, một luồng gọi). Khoảng tin cậy là bootstrap ghép cặp 5000 lần trên hiệu MRR từng câu so với không xếp hạng lại (script ngoài repo `rerank_big*.py`).
+
+| Cấu hình | gốc Hit@5 / MRR@5 | diễn đạt lại Hit@5 / MRR@5 | độ trễ mỗi truy vấn |
+|---|---|---|---|
+| không xếp hạng lại (mặc định) | 0,958 / 0,880 | 0,833 / 0,698 | 50–64 ms |
+| `rerank_n=6`, bỏ qua khi hai nhánh đồng ý | 0,958 / 0,899 | 0,854 / 0,752 | 0,5–1,2 s |
+| `rerank_n=6`, luôn xếp hạng lại | 0,958 / 0,905 | 0,854 / 0,740 | 1,15 s |
+| `rerank_n=10`, luôn, `rank_prior_weight=2` | 0,979 / 0,928 | 0,885 / 0,761 | 1,9–2,0 s |
+| `rerank_n=10`, luôn, `rank_prior_weight=0,5` | 0,979 / 0,927 | 0,896 / 0,753 | 1,9–2,0 s |
+
+dMRR so với không xếp hạng lại: `n=6` bỏ qua-khi-đồng-ý **+0,020 [+0,002; +0,041]** (gốc) và **+0,054 [+0,013; +0,095]** (diễn đạt lại); `n=10` luôn **+0,048 [+0,017; +0,085]** và +0,063 [−0,004; +0,132].
+
+- Khác với `mmarco-mMiniLMv2` (vòng 16: không lợi ích), mô hình lớn cho **lợi ích có ý nghĩa thống kê** ở cấu hình `n=6` trên cả hai bộ (khoảng tin cậy loại trừ 0), lớn nhất ở bộ diễn đạt lại (+0,05 MRR, +0,02 Hit@5).
+- Giá: 10–20 lần độ trễ truy xuất (0,5–2 s trên 4 vCPU). Mốc A của dự án p95 `< 0,5 s` cho truy xuất chỉ giữ được khi không xếp hạng lại, hoặc trên máy có nhiều lõi hơn/tăng tốc phần cứng. Vì vậy **không bật mặc định**: là tùy chọn chất lượng (`DOCU_RERANK=1 DOCU_RERANK_MODEL=BAAI/bge-reranker-v2-m3`, cùng `DOCU_RERANK_N`, `DOCU_RERANK_ALWAYS=1`, `DOCU_RERANK_PRIOR`). Khuyến nghị thử `n=6` bỏ qua-khi-đồng-ý trước (rẻ nhất, vẫn có ý nghĩa).
+- Hạn chế: bộ câu hỏi do model soạn, cấu hình chọn trên chính bộ này (thiên lệch chọn lọc chưa kiểm chéo ở vòng này); xếp hạng lại tăng thêm ~2,3 GB RAM và tranh luồng suy luận với nhúng truy vấn nên thông lượng giảm tương ứng; chưa đo mô hình nhỏ hơn đã chưng cất hay lượng tử hóa int8 cho `bge-reranker-v2-m3`. Giấy phép đã kiểm trên model card, chưa ghi vào STATUS (Q10).
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.

@@ -651,3 +651,28 @@ def test_same_file_in_two_tenants_never_collides(env):
     )
     after = client.post("/v1/search", json=query, headers=auth(KEY_T2)).json()["hits"]
     assert b.json()["doc_id"] in {h["doc_id"] for h in after}
+
+
+def test_rerank_settings_reach_the_retrieval_config(tmp_path):
+    from docu.serve import build_state
+
+    env_vars = {
+        "DOCU_API_KEYS": json.dumps({KEY_ADMIN: {"tenant": "t1"}}),
+        "DOCU_DATA_DIR": str(tmp_path / "data"),
+        "DOCU_RERANK_N": "10",
+        "DOCU_RERANK_ALWAYS": "1",
+        "DOCU_RERANK_PRIOR": "2",
+    }
+    cfg = build_state(env_vars, Bag(), None, embedder_id="bag").retriever.config
+    assert (cfg.rerank_n, cfg.skip_rerank_when_agree, cfg.rank_prior_weight) == (
+        10,
+        False,
+        2.0,
+    )
+    default = build_state(
+        {k: v for k, v in env_vars.items() if "RERANK" not in k},
+        Bag(),
+        None,
+        embedder_id="bag",
+    ).retriever.config
+    assert (default.rerank_n, default.skip_rerank_when_agree) == (6, True)
