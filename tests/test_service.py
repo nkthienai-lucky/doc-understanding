@@ -457,3 +457,26 @@ def test_answer_stream_without_hits_skips_llm(env):
     )
     assert [n for n, _ in events] == ["sources", "done"] and events[1][1]["abstained"]
     assert state.generator.calls == 0
+
+
+def test_answer_contexts_limits_prompt_size(env):
+    state, client = env
+    seen = []
+
+    class Spy(FakeGen):
+        def generate(self, messages):
+            seen.append(messages[1]["content"].count("<context id="))
+            return super().generate(messages)
+
+    state.generator = Spy()
+    state.answer_contexts = 1
+    r = client.post(
+        "/v1/answer", json={"query": "nghi phep thu viec luong"}, headers=auth(KEY_HR)
+    )
+    assert r.status_code == 200 and seen == [1]
+    state.answer_contexts = 5
+    client.post(
+        "/v1/answer", json={"query": "nghi phep thu viec luong"}, headers=auth(KEY_HR)
+    )
+    assert seen[1] == 2  # the HR key can read two chunks
+    assert settings_from_env({"DOCU_ANSWER_CONTEXTS": "3"})["answer_contexts"] == 3

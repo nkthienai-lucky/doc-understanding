@@ -89,6 +89,7 @@ class ServiceState:
     limiter: RateLimiter = field(default_factory=lambda: RateLimiter(0.0, 1))
     metrics: Metrics = field(default_factory=Metrics)
     metrics_token: str = ""
+    answer_contexts: int = 5
 
     def run(self, work: Callable[[], T]) -> T:
         if self.executor is None:
@@ -243,20 +244,21 @@ def create_app(state: ServiceState) -> FastAPI:
                 return state.retriever.retrieve(body.query, who.principal)
 
         result = state.run(work)
-        if not result.hits:
+        hits = result.hits[: state.answer_contexts]
+        if not hits:
             return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
         try:
-            raw = state.generator.generate(build_messages(body.query, result.hits))
+            raw = state.generator.generate(build_messages(body.query, hits))
         except Exception as error:  # noqa: BLE001 - never leak provider detail
             log.warning("generation failed: %s", type(error).__name__)
             raise HTTPException(502, "generation provider failed") from None
-        parsed = parse_answer(raw, len(result.hits))
+        parsed = parse_answer(raw, len(hits))
         if parsed.abstained or parsed.invalid_cited or not parsed.cited:
             return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
         return AnswerResponse(
             answer=parsed.text,
             abstained=False,
-            citations=[_hit_out(result.hits[i - 1], i) for i in parsed.cited],
+            citations=[_hit_out(hits[i - 1], i) for i in parsed.cited],
         )
 
     def sse(event: str, data: dict[str, Any]) -> str:
@@ -275,7 +277,7 @@ def create_app(state: ServiceState) -> FastAPI:
                 return state.retriever.retrieve(body.query, who.principal)
 
         result = state.run(work)
-        hits = result.hits
+        hits = result.hits[: state.answer_contexts]
 
         def events() -> Iterator[str]:
             yield sse(
@@ -382,6 +384,7 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         "rate_limit_burst": int(e.get("DOCU_RATE_LIMIT_BURST", "20")),
         "metrics_token": e.get("DOCU_METRICS_TOKEN", ""),
         "llm_timeout": float(e.get("DOCU_LLM_TIMEOUT", "60")),
+        "answer_contexts": int(e.get("DOCU_ANSWER_CONTEXTS", "5")),
     }
 
 

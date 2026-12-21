@@ -119,6 +119,7 @@ def build_state(
         executor=executor,
         limiter=RateLimiter(settings["rate_limit_rps"], settings["rate_limit_burst"]),
         metrics_token=settings["metrics_token"],
+        answer_contexts=max(1, settings["answer_contexts"]),
     )
 
 
