@@ -54,7 +54,13 @@ class RetrievalConfig:
     # (docs/benchmarks/2026-12-21-m1-rerank-experiments.md, round 14).
     rank_prior_weight: float = 2.0
     top_k: int = 5
-    rrf_k: int = 60
+    # Fusion tuned on the smoke set by cross-validation (round 15): lexical evidence
+    # outweighs semantic evidence on legal text, and a small k favours the top ranks.
+    # The smoke questions were written from the text and overlap it lexically, so the
+    # 1:2 ratio is deliberately milder than the 1:3 the data preferred.
+    rrf_k: int = 10
+    vector_weight: float = 1.0
+    bm25_weight: float = 2.0
     skip_rerank_when_agree: bool = True
     cache_size: int = 1024
 
@@ -63,8 +69,8 @@ class RetrievalConfig:
             raise ValueError("candidates, top_k and rrf_k must be positive")
         if self.rerank_n < 0 or self.cache_size < 0:
             raise ValueError("rerank_n and cache_size must not be negative")
-        if self.rank_prior_weight < 0:
-            raise ValueError("rank_prior_weight must not be negative")
+        if self.rank_prior_weight < 0 or self.vector_weight < 0 or self.bm25_weight < 0:
+            raise ValueError("weights must not be negative")
 
 
 @dataclass(frozen=True)
@@ -414,7 +420,8 @@ class Retriever:
         cfg = self.config
         shape = (
             f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
-            f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}"
+            f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}/"
+            f"{cfg.vector_weight}/{cfg.bm25_weight}"
         )
         return (
             principal.tenant + ":" + principal.scope_hash,
@@ -441,7 +448,12 @@ class Retriever:
         vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
         bm25_ids = self.index.search_bm25(query, cfg.candidates, allowed)
         fused = [
-            cid for cid, _ in reciprocal_rank_fusion([vector_ids, bm25_ids], cfg.rrf_k)
+            cid
+            for cid, _ in reciprocal_rank_fusion(
+                [vector_ids, bm25_ids],
+                cfg.rrf_k,
+                [cfg.vector_weight, cfg.bm25_weight],
+            )
         ]
         t2 = time.perf_counter()
         timings["embed_query"] = (t1 - t0) * 1000

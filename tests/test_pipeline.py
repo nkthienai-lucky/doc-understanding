@@ -411,3 +411,17 @@ def test_a_document_id_cannot_be_taken_over_by_another_tenant(setup):
         )
     assert index.record("pub") == DocumentRecord("pub", "t1", "v1")
     assert len(Retriever(index, emb, None).retrieve("thu viec toi da", ALICE).hits) > 0
+
+
+def test_fusion_weights_change_which_ranking_leads(setup):
+    emb, index = setup
+    base = {"cache_size": 0, "candidates": 20, "top_k": 20}
+    lexical = Retriever(
+        index, emb, None, RetrievalConfig(**base, vector_weight=0.0, bm25_weight=1.0)
+    ).retrieve("bao mat giam doc luong", HR)
+    semantic = Retriever(
+        index, emb, None, RetrievalConfig(**base, vector_weight=1.0, bm25_weight=0.0)
+    ).retrieve("bao mat giam doc luong", HR)
+    assert ids(lexical)[0] == "hr:0" and len(ids(semantic)) > 0
+    with pytest.raises(ValueError):
+        RetrievalConfig(bm25_weight=-1)

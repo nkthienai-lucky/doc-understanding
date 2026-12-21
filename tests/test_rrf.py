@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from docu.bm25 import reciprocal_rank_fusion
 
 
@@ -50,3 +52,28 @@ def test_rrf_single_ranking_preserves_order() -> None:
 
     assert [doc for doc, _ in fused] == ["x", "y", "z"]
     assert fused[0][1] == 1 / 61
+
+
+def test_weights_scale_each_ranking_and_default_to_equal():
+    from docu.bm25 import reciprocal_rank_fusion
+
+    a, b = ["x", "y"], ["y", "x"]
+    assert reciprocal_rank_fusion([a, b], 10) == reciprocal_rank_fusion(
+        [a, b], 10, [1.0, 1.0]
+    )
+    heavy_b = reciprocal_rank_fusion([a, b], 10, [0.5, 1.5])
+    assert [d for d, _ in heavy_b] == ["y", "x"]  # the lexical list now decides
+    heavy_a = reciprocal_rank_fusion([a, b], 10, [1.5, 0.5])
+    assert [d for d, _ in heavy_a] == ["x", "y"]
+    score = dict(reciprocal_rank_fusion([["x"]], 10, [2.0]))
+    assert score["x"] == pytest.approx(2.0 / 11)
+    assert reciprocal_rank_fusion([a, b], 10, [0.0, 0.0])[0][1] == 0.0
+
+
+def test_weights_validation():
+    from docu.bm25 import reciprocal_rank_fusion
+
+    with pytest.raises(ValueError):
+        reciprocal_rank_fusion([["x"], ["y"]], 10, [1.0])
+    with pytest.raises(ValueError):
+        reciprocal_rank_fusion([["x"]], 10, [-1.0])

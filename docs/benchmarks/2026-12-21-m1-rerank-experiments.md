@@ -190,6 +190,34 @@ Thay vì sắp xếp thuần theo điểm reranker, tổng điểm mỗi ứng v
 
 Cảnh báo: chuẩn hóa z phóng đại mọi chênh lệch, kể cả khi điểm gần như phẳng; chưa kiểm với reranker khác. Cấu hình vẫn chọn trên bộ `smoke` do model soạn, cần xác nhận trên `dev` thật.
 
+## Vòng 15 — trọng số RRF giữa vector và BM25 (`vector_weight`, `bm25_weight`, `rrf_k`)
+
+Mô phỏng offline trên danh sách xếp hạng đã cache (vector top-50, BM25 top-50; [`sim_rrf.py`](../../bench/experiments/README.md)), 120 tổ hợp (`wv ∈ {0,5…3}`, `wb ∈ {0,5…2}`, `k ∈ {10, 30, 60, 100}`). Cơ sở: RRF đều (1 : 1, `k=60`), Hit@5 `0,875` / MRR@5 `0,706` (không xếp hạng lại).
+
+| `wv : wb` | `k` | Hit@5 | MRR@5 | dMRR so với cơ sở [CI 95%] |
+|---|---|---|---|---|
+| 0,5 : 1,5 | 10 | 0,938 | 0,823 | +0,116 [+0,062, +0,175] |
+| 0,5 : 2 | 30 | 0,927 | 0,819 | +0,112 [+0,056, +0,170] |
+| 1 : 2 | 10 | 0,938 | 0,812 | +0,106 [+0,056, +0,156] |
+| 0,5 : 2 | 60 | 0,917 | 0,798 | +0,092 [+0,044, +0,140] |
+
+**Kiểm định chéo** (chọn trên nửa câu ngẫu nhiên, đo trên nửa còn lại, 80 lần): dMRR trung bình trên nửa chưa thấy **+0,106** (5%–95% [+0,063, +0,146]), **dương 80/80**. Cấu hình được chọn nhiều nhất `0,5 : 1,5`, `k=10` (tỉ lệ BM25/vector = 3).
+
+**Cảnh báo thiên lệch:** các câu `smoke` do model soạn trực tiếp từ văn bản nên trùng từ vựng nhiều, vốn thiên vị BM25; câu hỏi thật thường diễn đạt khác văn bản. Vì vậy mặc định chọn **tỉ lệ vừa phải `1 : 2`, `k=10`** (MRR@5 0,812 so với 0,823 của tỉ lệ 3). Phải xác nhận lại trên `dev` thật; nếu `dev` ít trùng từ vựng hơn thì tỉ lệ có thể cần giảm.
+
+**Tinh chỉnh lại xếp hạng lại sau khi đổi thứ tự ứng viên** (cache điểm reranker mới, 12 ứng viên mỗi câu; so với *chỉ RRF có trọng số 1 : 2*, Hit `0,938` / MRR `0,812`):
+
+| N | w | bỏ qua khi đồng thuận | Hit@5 | MRR@5 | dMRR so với chỉ RRF [CI 95%] |
+|---|---|---|---|---|---|
+| 4 | 1,0 | có | 0,938 | 0,850 | +0,038 [−0,003, +0,082] |
+| 6 | 2,0 | không | 0,948 | 0,861 | +0,049 [+0,007, +0,094] |
+| **8** | **2,0** | **có** | **0,948** | **0,858** | **+0,046 [+0,003, +0,091]** |
+| 10 | 4,0 | không | 0,948 | 0,867 | +0,055 [+0,014, +0,097] |
+
+Điểm quan trọng: với trọng số RRF đúng, **xếp hạng lại thuần theo điểm reranker (cơ sở cũ) còn kém chỉ-RRF** (MRR 0,800 so với 0,823 ở tỉ lệ 3) và lợi ích của xếp hạng lại có hợp nhất điểm chỉ còn +0,04…+0,05 MRR (khoảng tin cậy sát 0). Giữ cấu hình hiện có (`rerank_n=8`, `rank_prior_weight=2`, có bỏ qua; kiểm định chéo trung bình +0,030, dương 76/80) vì nó vẫn dương có ý nghĩa; nếu cần tối đa tốc độ, tắt reranker chỉ mất ~0,05 MRR trên bộ này.
+
+**Xác nhận đầu-cuối** (`bench/pipeline_eval.py`, cấu hình mặc định mới): không xếp hạng lại **Hit@5 `0,938` / MRR@5 `0,812`, p50 98 ms / p95 111 ms**; có xếp hạng lại **`0,948 / 0,858`**, p50 256 ms / p95 281 ms, xếp hạng lại 72% truy vấn; dMRR **+0,046 [+0,002, +0,092]**. So với cấu hình trước vòng này (không xếp hạng lại `0,875 / 0,706`; có `0,906 / 0,826`) riêng bước tìm lai tăng MRR +0,106 mà không tốn thêm độ trễ.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
