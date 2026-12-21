@@ -400,6 +400,22 @@ Mục tiêu: giữ lợi ích của xếp hạng lại (cửa sổ 160, `bge-rer
 - Chính sách mặc định (bỏ qua khi hai nhánh đồng ý) đã gần tối ưu: giữ 99% lợi ích (0,742 so với 0,743) cho 65% truy vấn. Tín hiệu chênh cosin không tốt hơn ở cùng tỉ lệ (0,740 ở 0,66) và các ngưỡng rẻ hơn mất lợi ích tỉ lệ thuận (0,725 ở 0,41). Không có tín hiệu rẻ nào tách được nhóm "xếp hạng lại không giúp" tốt hơn việc hai nhánh đồng ý.
 - Kết luận: giữ nguyên chính sách hiện tại; muốn giảm chi phí xếp hạng lại phải giảm đầu vào (cửa sổ) hoặc giảm `rerank_n`, không phải bỏ thêm truy vấn.
 
+### Vòng 24e — số ứng viên xếp hạng lại (`rerank_n`)
+
+Cửa sổ 160, `bge-reranker-v2-m3`, bỏ qua khi đồng ý, 384 câu (4 bộ), độ trễ truy xuất đầy đủ trung bình mỗi câu trên 4 vCPU dùng chung, dMRR so với `rerank_n=6` (bootstrap ghép cặp).
+
+| `rerank_n` | MRR@5 gộp | gốc | diễn đạt lại | không dấu | diễn đạt lại không dấu | ms/câu | dMRR so với 6 |
+|---|---|---|---|---|---|---|---|
+| 0 (không xếp hạng lại) | 0,693 | 0,880 | 0,698 | 0,808 | 0,386 | 52 | — |
+| 2 | 0,693 | 0,880 | 0,698 | 0,808 | 0,386 | 158 | −0,049 [−0,069; −0,030] |
+| 3 | 0,712 | 0,881 | 0,714 | 0,838 | 0,416 | 211 | −0,030 [−0,044; −0,017] |
+| 4 | 0,723 | 0,900 | 0,720 | 0,852 | 0,420 | 237 | −0,019 [−0,031; −0,009] |
+| **6 (mặc định)** | **0,742** | 0,913 | 0,744 | 0,863 | 0,449 | 323 | — |
+| 8 | 0,751 | 0,915 | 0,760 | 0,877 | 0,453 | 423 | +0,009 [−0,001; +0,020] |
+
+- Lợi ích tăng đều theo `rerank_n` tới 6; từ 6 lên 8 thêm +0,009 (khoảng tin cậy chứa 0) trong khi chi phí tăng tuyến tính. Với `rerank_n ≤ 2` xếp hạng lại **không đổi được thứ tự nào** (độ lệch hạng `rank_prior_weight=4` áp đảo) nhưng vẫn tốn thời gian: không dùng.
+- Mỗi ứng viên bỏ đi mất ~0,015–0,03 MRR để đổi ~25–50 ms: `rerank_n=6` là điểm gập hợp lý; giữ làm mặc định khuyến nghị.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
