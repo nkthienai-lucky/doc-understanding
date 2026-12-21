@@ -296,6 +296,8 @@ Trọng số lai riêng cho câu không dấu (BM25 vẫn mạnh ở đó): lư�
 
 (từ 0,292 / 0,159 và 0,073 / 0,031). Bộ gốc không dấu gần bằng có dấu (0,958 / 0,871); bộ diễn đạt lại không dấu vẫn thấp hơn rõ (0,375 so với 0,679) vì khôi phục dấu kém hơn ở câu ít trùng từ vựng. Khôi phục dấu dựa vào từ vựng của chính kho nên chất lượng phụ thuộc kho đủ lớn; với kho rất nhỏ hoặc chuyên ngành lạ nó kém hơn. Cải thiện có thể: từ điển tiếng Việt chung, hoặc mô hình khôi phục dấu thần kinh (chưa thử).
 
+**Thử mở rộng từ vựng khôi phục dấu bằng danh sách từ chung** (Viet74K, ~74 nghìn mục từ, giấy phép không kiểm được nên không đưa vào repo; [`lab17.py`, `lab17b.py`](../../bench/experiments/README.md)): trộn vào thống kê của kho **làm tệ đi** (độ chính xác từ 0,80 → 0,68 bộ gốc, 0,59 → 0,34 bộ diễn đạt lại; Hit@5 dense 0,885 → 0,823 và 0,490 → 0,375) vì nhiều dạng có dấu hiếm làm mọi từ mơ hồ hơn; chỉ dùng làm dự phòng cho từ không có trong kho thì **không đổi** (0,800 / 0,586; Hit@5 0,865 / 0,500). Kết luận: lỗi còn lại là từ mơ hồ trong ngữ cảnh ("bao" so với "bạo"), không phải từ ngoài từ vựng; không đưa danh sách chung vào. Cải thiện cần mô hình khôi phục dấu theo ngữ cảnh (chưa thử).
+
 **Mở rộng ở 500 nghìn đoạn / 1024 chiều với cấu hình này** (kho tổng hợp; [`scale_pipeline_1024.py`](../../bench/experiments/README.md); chưa tính nhúng câu hỏi ~40 ms): tìm lai p50 `115–126 ms`; thêm/xóa/thay một tài liệu rồi truy vấn đầu tiên `130–170 ms`; dọn vật lý 3 tài liệu `3,6 s`; dựng chỉ mục 500 nghìn đoạn `185 s`.
 
 ## Kết luận
