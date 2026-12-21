@@ -30,3 +30,17 @@
 - TTFT tỉ lệ với số token prompt (chi phí đánh giá prompt trên CPU); ngay một đoạn 512 từ đã mất ~7 s. Mốc B `< 1 s` **không đạt được với LLM chạy trên CPU này**, đúng như [ADR-004](../adr/ADR-004-local-retrieval-optional-api-llm.md) dự đoán; cần gateway có GPU/nhà cung cấp, hoặc model nhỏ hơn với ngữ cảnh rút gọn (chưa thử).
 - Số đoạn trong prompt là một núm điều chỉnh: `DOCU_ANSWER_CONTEXTS` (mặc định 5). 2–3 đoạn giữ được đáp án ở mẫu nhỏ này nhưng mẫu 3 câu **không** đủ để chọn giá trị; cần đo trên `dev` thật với faithfulness và tỉ lệ từ chối đúng (M3).
 - Chưa đo: chất lượng/faithfulness LLM, gateway thật, đồng thời nhiều người dùng, giải mã suy đoán (ADR-009).
+
+## Chất lượng trả lời với LLM cục bộ (vòng 25, **một phần**)
+
+Dịch vụ của repo (`build_messages` + `parse_answer`, 5 đoạn từ pipeline mặc định) gọi `qwen3:4b-instruct` qua Ollama trên cùng 4 vCPU, `num_ctx=4096`, `num_predict=200`; lấy mẫu 8 câu mỗi loại từ bộ smoke 112 câu (script ngoài repo `gen_eval.py`). Lần chạy **bị OOM sau 21/40 câu** (nhúng + mô hình 4B + Ollama cùng một giới hạn bộ nhớ 15 GB), nên chỉ có 3 trong 5 loại và số mẫu nhỏ: chỉ để định hướng, không kết luận.
+
+| Loại | n | từ chối trả lời | có trích dẫn hợp lệ | độ phủ số liệu của đáp án vàng | giây mỗi câu |
+|---|---|---|---|---|---|
+| `fact` | 8 | 0,25 | 0,62 | 0,19 | 53 |
+| `multi_chunk` | 8 | 0,00 | 0,88 | 0,31 | 65 |
+| `out_of_scope` | 5 | **1,00** | 0,00 | — | 38 |
+
+- Câu ngoài phạm vi: 5/5 từ chối đúng (không bịa). Câu trong phạm vi: có trích dẫn hợp lệ ở 62–88%; 2/8 câu `fact` từ chối dù đã truy xuất (cần xem ngưỡng prompt). "Độ phủ số liệu" chỉ là chỉ báo thô (tỉ lệ số trong đáp án vàng xuất hiện trong câu trả lời); không thay được người chấm hoặc mô hình chấm.
+- Độ trễ 38–65 s mỗi câu (không streaming) trên 4 vCPU xác nhận lại: tạo sinh cần cổng LLM thật hoặc GPU; mô hình 4B tại chỗ chỉ dùng để thử.
+- Chưa đo: hai loại còn lại (`rare_keyword`, `reasoning`), chất lượng bằng người/mô hình chấm độc lập, LLM của cổng nội bộ. Số này **không** vào Ledger.

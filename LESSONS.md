@@ -77,3 +77,8 @@
 - What happened: thông lượng dịch vụ ở 500 nghìn đoạn tăng từ ~4,7 lên 6,1–6,6 QPS (p95 422 ms ở 2 client).
 - Why: luồng OpenBLAS quay chờ làm nhúng của PyTorch chậm ~3 lần; đặt `OPENBLAS_NUM_THREADS=1` làm `numpy` nhân ma trận chậm lại ở quy mô lớn, nên phép nhân vector chuyển sang `torch` trên luồng suy luận.
 - Next time: khi hai thư viện cùng dùng luồng tính toán, đo từng thành phần riêng rồi mới đo chung, và đo lại ở mọi quy mô mục tiêu (một cấu hình tốt ở 200 nghìn đoạn có thể xấu ở 500 nghìn).
+
+2026-12-21 [WARNING]
+- What happened: lần đo chất lượng trả lời với `qwen3:4b-instruct` bị OOM sau 21/40 câu; chỉ có kết quả một phần.
+- Why: nhúng `Vietnamese_Embedding` (~2,3 GB) + mô hình 4B và Ollama chia chung giới hạn bộ nhớ 15 GB của phiên.
+- Next time: dựng chỉ mục/truy xuất xong, lưu các đoạn đã truy xuất ra tệp rồi giải phóng bộ nhúng trước khi gọi LLM; ghi kết quả từng câu vào tệp khi chạy để lần chạy dở vẫn dùng được.
