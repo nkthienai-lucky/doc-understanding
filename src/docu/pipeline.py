@@ -28,6 +28,7 @@ from typing import Protocol
 import numpy as np
 import numpy.typing as npt
 
+from .accents import AccentRestorer, is_unaccented
 from .bm25 import reciprocal_rank_fusion
 from .chunking import Chunk
 from .corpus import normalize_text
@@ -60,6 +61,10 @@ class RetrievalConfig:
     rrf_k: int = 10
     vector_weight: float = 2.0
     bm25_weight: float = 0.5
+    # An unaccented query is restored (see docu.accents) before the dense search and
+    # leans a bit more on BM25, whose tokens are accent-insensitive (round 17).
+    restore_accents: bool = True
+    unaccented_bm25_weight: float = 1.0
     skip_rerank_when_agree: bool = True
     cache_size: int = 1024
 
@@ -150,6 +155,7 @@ class HybridIndex:
         self._next_code = 0
         self._id_map: dict[str, Chunk] | None = None
         self._bm25 = SparseBM25()
+        self.restorer = AccentRestorer()
         self._version: str | None = None
         self._allowed: dict[tuple[str, frozenset[str]], set[str]] = {}
         # Soft deletion: a removed document disappears at once (its rows lose their
@@ -197,6 +203,7 @@ class HybridIndex:
         block = f"{record.doc_id}#{self._generation}"
         self._block_of[record.doc_id] = block
         self._bm25.add_block(block, chunks)
+        self.restorer.add_texts(c.text for c in chunks)
         self._invalidate()
         self._maybe_compact()
 
@@ -429,7 +436,8 @@ class Retriever:
         shape = (
             f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
             f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}/"
-            f"{cfg.vector_weight}/{cfg.bm25_weight}"
+            f"{cfg.vector_weight}/{cfg.bm25_weight}/{cfg.restore_accents}/"
+            f"{cfg.unaccented_bm25_weight}"
         )
         return (
             principal.tenant + ":" + principal.scope_hash,
@@ -451,7 +459,9 @@ class Retriever:
             return RetrievalResult(hits=hits, cache_hit=True)
 
         t0 = time.perf_counter()
-        qvec = self.embedder.embed_query(query)
+        unaccented = cfg.restore_accents and is_unaccented(query)
+        dense_query = self.index.restorer.restore(query) if unaccented else query
+        qvec = self.embedder.embed_query(dense_query)
         t1 = time.perf_counter()
         vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
         bm25_ids = self.index.search_bm25(query, cfg.candidates, allowed)
@@ -460,7 +470,10 @@ class Retriever:
             for cid, _ in reciprocal_rank_fusion(
                 [vector_ids, bm25_ids],
                 cfg.rrf_k,
-                [cfg.vector_weight, cfg.bm25_weight],
+                [
+                    cfg.vector_weight,
+                    cfg.unaccented_bm25_weight if unaccented else cfg.bm25_weight,
+                ],
             )
         ]
         t2 = time.perf_counter()

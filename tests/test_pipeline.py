@@ -430,3 +430,51 @@ def test_fusion_weights_change_which_ranking_leads(setup):
     assert ids(lexical)[0] == "hr:0" and len(ids(semantic)) > 0
     with pytest.raises(ValueError):
         RetrievalConfig(bm25_weight=-1)
+
+
+class RecordingEmbedder(BagEmbedder):
+    def __init__(self):
+        super().__init__()
+        self.queries = []
+
+    def embed_query(self, query):
+        self.queries.append(query)
+        return super().embed_query(query)
+
+
+def test_unaccented_query_is_restored_before_the_dense_search():
+    emb = RecordingEmbedder()
+    index = HybridIndex()
+    texts = ["thời gian thử việc tối đa", "nghỉ phép hằng năm"]
+    index.add_document(
+        DocumentRecord("d", "t1", "v1"),
+        [chunk("d", i, t) for i, t in enumerate(texts)],
+        emb.embed_documents(texts),
+    )
+    cfg = RetrievalConfig(cache_size=0)
+    Retriever(index, emb, None, cfg).retrieve("thoi gian thu viec", ALICE)
+    Retriever(index, emb, None, cfg).retrieve("thời gian thử việc", ALICE)
+    Retriever(
+        index, emb, None, RetrievalConfig(cache_size=0, restore_accents=False)
+    ).retrieve("thoi gian thu viec", ALICE)
+    assert emb.queries == [
+        "thời gian thử việc",
+        "thời gian thử việc",
+        "thoi gian thu viec",
+    ]
+
+
+def test_unaccented_queries_use_their_own_bm25_weight():
+    emb = BagEmbedder()
+    texts = [f"thử việc {i} lương" for i in range(5)] + ["bảo hiểm xã hội"]
+    index = HybridIndex()
+    index.add_document(
+        DocumentRecord("d", "t1", "v1"),
+        [chunk("d", i, t) for i, t in enumerate(texts)],
+        emb.embed_documents(texts),
+    )
+    lexical = RetrievalConfig(
+        cache_size=0, vector_weight=0.0, unaccented_bm25_weight=1.0, bm25_weight=0.0
+    )
+    off = Retriever(index, emb, None, lexical).retrieve("thu viec", ALICE)
+    assert off.hits  # the unaccented weight (not bm25_weight=0) drove the ranking
