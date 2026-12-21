@@ -1,0 +1,216 @@
+from collections.abc import Sequence
+
+import pytest
+
+from docu.chunking import Chunk
+from docu.corpus import strip_accents
+from docu.pipeline import (
+    DocumentRecord,
+    HybridIndex,
+    Principal,
+    RetrievalConfig,
+    Retriever,
+    canonical_query,
+)
+
+VOCAB = ["thu", "viec", "nghi", "phep", "luong", "bao", "hiem", "hop", "dong", "tuoi"]
+
+
+class BagEmbedder:
+    def __init__(self):
+        self.query_calls = 0
+
+    def _vec(self, text):
+        words = strip_accents(text).lower().split()
+        return [words.count(w) + 0.01 for w in VOCAB]
+
+    def embed_documents(self, texts):
+        return [self._vec(t) for t in texts]
+
+    def embed_query(self, query):
+        self.query_calls += 1
+        return self._vec(query)
+
+
+class OverlapReranker:
+    def __init__(self):
+        self.calls = 0
+
+    def score(self, query: str, passages: Sequence[str]) -> list[float]:
+        self.calls += 1
+        q = set(strip_accents(query).lower().split())
+        return [len(q & set(strip_accents(p).lower().split())) for p in passages]
+
+
+def chunk(doc, n, text):
+    return Chunk(f"{doc}:{n}", doc, text, 1, 1, None, n)
+
+
+TEXTS = {
+    "pub": ["thu viec toi da 60 ngay", "nghi phep nam 12 ngay", "luong tra theo thang"],
+    "hr": ["luong giam doc 999 trieu bao mat", "tuoi nghi huu cua giam doc"],
+    "other": ["thu viec o cong ty khac tenant khac"],
+}
+
+
+def make_index(embedder):
+    index = HybridIndex()
+    records = {
+        "pub": DocumentRecord("pub", "t1", "v1"),
+        "hr": DocumentRecord("hr", "t1", "v1", frozenset({"hr"})),
+        "other": DocumentRecord("other", "t2", "v1"),
+    }
+    for doc, texts in TEXTS.items():
+        chunks = [chunk(doc, i, t) for i, t in enumerate(texts)]
+        index.add_document(records[doc], chunks, embedder.embed_documents(texts))
+    return index
+
+
+@pytest.fixture
+def setup():
+    emb = BagEmbedder()
+    index = make_index(emb)
+    return emb, index
+
+
+def ids(result):
+    return [h.chunk.chunk_id for h in result.hits]
+
+
+ALICE = Principal("t1", frozenset())
+HR = Principal("t1", frozenset({"hr"}))
+
+
+def test_returns_relevant_chunk(setup):
+    emb, index = setup
+    r = Retriever(index, emb, OverlapReranker()).retrieve("thời gian thử việc", ALICE)
+    assert ids(r)[0] == "pub:0"
+
+
+def test_acl_filter_applies_before_topk_for_vector_and_bm25(setup):
+    emb, index = setup
+    # candidates=1 would drop the allowed chunk if filtering happened after top-k
+    cfg = RetrievalConfig(candidates=1, cache_size=0)
+    r = Retriever(index, emb, None, cfg).retrieve("luong giam doc bao mat", ALICE)
+    assert all(h.chunk.doc_id == "pub" for h in r.hits)
+    assert ids(r) == ["pub:2"]
+
+
+def test_restricted_group_sees_restricted_documents(setup):
+    emb, index = setup
+    r = Retriever(index, emb, None).retrieve("luong giam doc bao mat", HR)
+    assert ids(r)[0] == "hr:0"
+
+
+def test_tenant_isolation(setup):
+    emb, index = setup
+    r = Retriever(index, emb, None).retrieve("thu viec khac tenant", ALICE)
+    assert all(h.chunk.doc_id != "other" for h in r.hits)
+    other = Retriever(index, emb, None).retrieve(
+        "thu viec khac tenant", Principal("t2")
+    )
+    assert ids(other) == ["other:0"]
+
+
+def test_cache_never_leaks_across_scopes(setup):
+    emb, index = setup
+    ret = Retriever(index, emb, None)
+    secret = ret.retrieve("luong giam doc bao mat", HR)
+    assert "hr:0" in ids(secret)
+    public = ret.retrieve("luong giam doc bao mat", ALICE)
+    assert not public.cache_hit
+    assert all(h.chunk.doc_id != "hr" for h in public.hits)
+
+
+def test_cache_hit_and_accent_insensitive_key(setup):
+    emb, index = setup
+    ret = Retriever(index, emb, None)
+    first = ret.retrieve("Nghỉ phép năm", ALICE)
+    second = ret.retrieve("nghi phep nam", ALICE)
+    assert not first.cache_hit and second.cache_hit
+    assert ids(first) == ids(second)
+    assert emb.query_calls == 1
+
+
+def test_cache_invalidated_when_index_changes(setup):
+    emb, index = setup
+    ret = Retriever(index, emb, None)
+    ret.retrieve("nghi phep", ALICE)
+    index.add_document(
+        DocumentRecord("new", "t1", "v1"),
+        [chunk("new", 0, "nghi phep dac biet")],
+        emb.embed_documents(["nghi phep dac biet"]),
+    )
+    assert not ret.retrieve("nghi phep", ALICE).cache_hit
+
+
+def test_cache_hit_rechecks_permissions(setup):
+    emb, index = setup
+    ret = Retriever(index, emb, None)
+    ret.retrieve("tuoi nghi huu", HR)
+    # same scope key but the document disappears from the allowed set afterwards
+    index._docs["hr"] = DocumentRecord("hr", "t1", "v1", frozenset({"nobody"}))
+    again = ret.retrieve("tuoi nghi huu", HR)
+    assert all(h.chunk.doc_id != "hr" for h in again.hits)
+
+
+def test_rerank_skipped_when_vector_and_bm25_agree(setup):
+    emb, index = setup
+    rr = OverlapReranker()
+    res = Retriever(index, emb, rr, RetrievalConfig(cache_size=0)).retrieve(
+        "thu viec toi da", ALICE
+    )
+    assert not res.reranked and rr.calls == 0
+    forced = Retriever(
+        index, emb, rr, RetrievalConfig(cache_size=0, skip_rerank_when_agree=False)
+    ).retrieve("thu viec toi da", ALICE)
+    assert forced.reranked and rr.calls == 1 and "rerank" in forced.stage_ms
+
+
+def test_reranker_can_reorder(setup):
+    emb, index = setup
+
+    class Last:
+        def score(self, query, passages):
+            return list(range(len(passages)))
+
+    cfg = RetrievalConfig(cache_size=0, skip_rerank_when_agree=False, rerank_n=3)
+    plain = Retriever(index, emb, None, cfg).retrieve("nghi phep luong", ALICE)
+    boosted = Retriever(index, emb, Last(), cfg).retrieve("nghi phep luong", ALICE)
+    assert ids(boosted)[0] == ids(plain)[2]
+
+
+def test_empty_index_and_no_access(setup):
+    emb, _ = setup
+    assert Retriever(HybridIndex(), emb, None).retrieve("x", ALICE).hits == []
+    _, index = setup
+    nobody = Principal("t3")
+    assert Retriever(index, emb, None).retrieve("thu viec", nobody).hits == []
+
+
+def test_top_k_and_config_validation(setup):
+    emb, index = setup
+    res = Retriever(index, emb, None, RetrievalConfig(top_k=2)).retrieve("luong", ALICE)
+    assert len(res.hits) <= 2
+    with pytest.raises(ValueError):
+        RetrievalConfig(top_k=0)
+    with pytest.raises(ValueError):
+        RetrievalConfig(rerank_n=-1)
+
+
+def test_add_remove_document_and_version(setup):
+    _, index = setup
+    v0 = index.index_version
+    index.remove_document("hr")
+    assert index.index_version != v0
+    assert all(c.doc_id != "hr" for c in index._chunks)
+    with pytest.raises(ValueError):
+        index.add_document(
+            DocumentRecord("x", "t1", "v1"), [chunk("y", 0, "a")], [[1.0] * 10]
+        )
+    with pytest.raises(ValueError):
+        index.add_document(DocumentRecord("x", "t1", "v1"), [chunk("x", 0, "a")], [])
+
+
+def test_canonical_query():
+    assert canonical_query("  Thử   VIỆC ") == "thu viec"

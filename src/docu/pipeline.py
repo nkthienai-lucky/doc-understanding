@@ -1,0 +1,272 @@
+"""Hybrid retrieval pipeline: permission-scoped index, RRF, optional rerank, cache.
+
+Implements the configuration that won the M1/M2 experiments
+(docs/benchmarks/2026-12-21-m1-rerank-experiments.md) behind small protocols so
+the models can be swapped or faked in tests:
+
+* vector + BM25 candidates, fused with reciprocal rank fusion;
+* a cross-encoder rerank of the top ``rerank_n`` fused candidates, skipped when
+  the vector and BM25 rankings agree on the first chunk;
+* ADR-005: the permission filter runs *inside* both searches (never after the
+  top-k cut), and cached results are keyed by tenant, ACL scope and index
+  version and re-checked against the caller's permissions on every hit.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from collections import OrderedDict
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Protocol
+
+import numpy as np
+import numpy.typing as npt
+
+from .bm25 import BM25Index, reciprocal_rank_fusion
+from .chunking import Chunk
+from .corpus import normalize_text, strip_accents
+from .types import Hit
+
+
+class Embedder(Protocol):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
+
+    def embed_query(self, query: str) -> list[float]: ...
+
+
+class Reranker(Protocol):
+    def score(self, query: str, passages: Sequence[str]) -> Sequence[float]: ...
+
+
+@dataclass(frozen=True)
+class RetrievalConfig:
+    candidates: int = 50
+    rerank_n: int = 6
+    top_k: int = 5
+    rrf_k: int = 60
+    skip_rerank_when_agree: bool = True
+    cache_size: int = 1024
+
+    def __post_init__(self) -> None:
+        if min(self.candidates, self.top_k, self.rrf_k) <= 0:
+            raise ValueError("candidates, top_k and rrf_k must be positive")
+        if self.rerank_n < 0 or self.cache_size < 0:
+            raise ValueError("rerank_n and cache_size must not be negative")
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Who is asking: one tenant and the groups they belong to."""
+
+    tenant: str
+    groups: frozenset[str] = frozenset()
+
+    @property
+    def scope_hash(self) -> str:
+        raw = self.tenant + "\x00" + "\x00".join(sorted(self.groups))
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class DocumentRecord:
+    doc_id: str
+    tenant: str
+    version: str
+    acl_groups: frozenset[str] = frozenset()  # empty: whole tenant may read
+
+    def readable_by(self, principal: Principal) -> bool:
+        if self.tenant != principal.tenant:
+            return False
+        return not self.acl_groups or bool(self.acl_groups & principal.groups)
+
+
+@dataclass
+class RetrievalResult:
+    hits: list[Hit]
+    cache_hit: bool = False
+    reranked: bool = False
+    stage_ms: dict[str, float] = field(default_factory=dict)
+
+
+def canonical_query(query: str) -> str:
+    return strip_accents(normalize_text(query)).casefold()
+
+
+class HybridIndex:
+    """In-memory chunk store with exact vector search, BM25 and ACL masks."""
+
+    def __init__(self) -> None:
+        self._docs: dict[str, DocumentRecord] = {}
+        self._chunks: list[Chunk] = []
+        self._vectors: list[npt.NDArray[np.float32]] = []
+        self._matrix: npt.NDArray[np.float32] | None = None
+        self._codes: npt.NDArray[np.int32] | None = None
+        self._code_of: dict[str, int] = {}
+        self._id_map: dict[str, Chunk] | None = None
+        self._bm25: BM25Index | None = None
+
+    def add_document(
+        self,
+        record: DocumentRecord,
+        chunks: Sequence[Chunk],
+        vectors: Sequence[Sequence[float]],
+    ) -> None:
+        if len(chunks) != len(vectors):
+            raise ValueError("chunks and vectors must have the same length")
+        if record.doc_id in self._docs:
+            self.remove_document(record.doc_id)
+        if any(chunk.doc_id != record.doc_id for chunk in chunks):
+            raise ValueError("every chunk must belong to the document")
+        self._docs[record.doc_id] = record
+        for chunk, vector in zip(chunks, vectors, strict=True):
+            array = np.asarray(vector, dtype=np.float32)
+            norm = float(np.linalg.norm(array))
+            if norm == 0.0:
+                raise ValueError("zero vector")
+            self._chunks.append(chunk)
+            self._vectors.append(array / norm)
+        self._invalidate()
+
+    def _invalidate(self) -> None:
+        self._matrix = None
+        self._codes = None
+        self._id_map = None
+        self._bm25 = None
+
+    def remove_document(self, doc_id: str) -> None:
+        if doc_id not in self._docs:
+            return
+        keep = [i for i, c in enumerate(self._chunks) if c.doc_id != doc_id]
+        self._chunks = [self._chunks[i] for i in keep]
+        self._vectors = [self._vectors[i] for i in keep]
+        del self._docs[doc_id]
+        self._invalidate()
+
+    @property
+    def index_version(self) -> str:
+        parts = sorted(f"{d.doc_id}:{d.version}" for d in self._docs.values())
+        return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+
+    def __len__(self) -> int:
+        return len(self._chunks)
+
+    def allowed_docs(self, principal: Principal) -> set[str]:
+        return {d.doc_id for d in self._docs.values() if d.readable_by(principal)}
+
+    def chunk(self, chunk_id: str) -> Chunk:
+        if self._id_map is None:
+            self._id_map = {c.chunk_id: c for c in self._chunks}
+        return self._id_map[chunk_id]
+
+    def _prepare(self) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.int32]]:
+        if self._matrix is None or self._codes is None:
+            self._code_of = {d: i for i, d in enumerate(sorted(self._docs))}
+            self._matrix = np.vstack(self._vectors)
+            self._codes = np.fromiter(
+                (self._code_of[c.doc_id] for c in self._chunks),
+                dtype=np.int32,
+                count=len(self._chunks),
+            )
+        return self._matrix, self._codes
+
+    def search_vector(
+        self, query_vector: Sequence[float], k: int, allowed: set[str]
+    ) -> list[str]:
+        if not self._chunks or not allowed:
+            return []
+        matrix, codes = self._prepare()
+        wanted = np.array([self._code_of[d] for d in allowed if d in self._code_of])
+        rows = np.flatnonzero(np.isin(codes, wanted))
+        if rows.size == 0:
+            return []
+        query = np.asarray(query_vector, dtype=np.float32)
+        query = query / max(float(np.linalg.norm(query)), 1e-12)
+        scores = matrix[rows] @ query
+        order = np.argsort(-scores, kind="stable")[:k]
+        return [self._chunks[int(rows[i])].chunk_id for i in order]
+
+    def search_bm25(self, query: str, k: int, allowed: set[str]) -> list[str]:
+        if not self._chunks or not allowed:
+            return []
+        if self._bm25 is None:
+            self._bm25 = BM25Index.build(self._chunks)
+        return [cid for cid, _ in self._bm25.search_filtered(query, k, sorted(allowed))]
+
+
+class Retriever:
+    def __init__(
+        self,
+        index: HybridIndex,
+        embedder: Embedder,
+        reranker: Reranker | None = None,
+        config: RetrievalConfig | None = None,
+    ) -> None:
+        self.index = index
+        self.embedder = embedder
+        self.reranker = reranker
+        self.config = config or RetrievalConfig()
+        self._cache: OrderedDict[tuple[str, str, str, str], list[Hit]] = OrderedDict()
+
+    def _cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
+        cfg = self.config
+        shape = f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/{cfg.skip_rerank_when_agree}"
+        return (
+            principal.tenant + ":" + principal.scope_hash,
+            canonical_query(query),
+            self.index.index_version,
+            shape + (":r" if self.reranker else ":n"),
+        )
+
+    def retrieve(self, query: str, principal: Principal) -> RetrievalResult:
+        cfg = self.config
+        timings: dict[str, float] = {}
+        allowed = self.index.allowed_docs(principal)
+        key = self._cache_key(query, principal)
+        cached = self._cache.get(key) if cfg.cache_size else None
+        if cached is not None:
+            self._cache.move_to_end(key)
+            # ADR-005 §4: re-check every cited document on a hit.
+            hits = [h for h in cached if h.chunk.doc_id in allowed]
+            return RetrievalResult(hits=hits, cache_hit=True)
+
+        t0 = time.perf_counter()
+        qvec = self.embedder.embed_query(query)
+        t1 = time.perf_counter()
+        vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
+        bm25_ids = self.index.search_bm25(query, cfg.candidates, allowed)
+        fused = [
+            cid for cid, _ in reciprocal_rank_fusion([vector_ids, bm25_ids], cfg.rrf_k)
+        ]
+        t2 = time.perf_counter()
+        timings["embed_query"] = (t1 - t0) * 1000
+        timings["search"] = (t2 - t1) * 1000
+
+        agree = bool(vector_ids and bm25_ids and vector_ids[0] == bm25_ids[0])
+        rerank = (
+            self.reranker is not None
+            and cfg.rerank_n > 0
+            and len(fused) > 1
+            and not (cfg.skip_rerank_when_agree and agree)
+        )
+        if rerank and self.reranker is not None:
+            shortlist = fused[: cfg.rerank_n]
+            scores = self.reranker.score(
+                query, [self.index.chunk(c).text for c in shortlist]
+            )
+            order = sorted(range(len(shortlist)), key=lambda i: (-float(scores[i]), i))
+            ranked = [shortlist[i] for i in order] + fused[cfg.rerank_n :]
+            timings["rerank"] = (time.perf_counter() - t2) * 1000
+        else:
+            ranked = fused
+        hits = [
+            Hit(chunk=self.index.chunk(cid), score=1.0 / (rank + 1))
+            for rank, cid in enumerate(ranked[: cfg.top_k])
+        ]
+        if cfg.cache_size:
+            self._cache[key] = hits
+            self._cache.move_to_end(key)
+            while len(self._cache) > cfg.cache_size:
+                self._cache.popitem(last=False)
+        return RetrievalResult(hits=hits, reranked=rerank, stage_ms=timings)
