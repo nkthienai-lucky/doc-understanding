@@ -121,7 +121,7 @@ Phần dưới đây ghi **cái đã chạy được** để tách khỏi thiế
 |---|---|---|
 | Phân tích PDF + chia đoạn 512/64 từ | `docu.parse`, `docu.chunking` | chạy; Docling, ~2 phút cho 90 trang |
 | Nhúng | `docu.models.QwenEmbedder` (Qwen3-Embedding-0.6B, bf16, bỏ dấu trước khi nhúng) | chạy trong tiến trình; bỏ dấu tốt hơn có dấu (dMRR@5 +0,25 [+0,16, +0,33]) |
-| Tìm lai + RRF | `docu.pipeline.HybridIndex`, `docu.bm25` | chạy; vector chính xác (không ANN), phù hợp tới cỡ trăm nghìn đoạn |
+| Tìm lai + RRF | `docu.pipeline.HybridIndex`, `docu.sparse` (BM25 ngược), `docu.bm25` (tokenizer) | chạy; BM25 13 ms ở 60 nghìn đoạn (trước 1357 ms), vector chính xác 36 ms ở 500 nghìn đoạn ([docs/benchmarks](./benchmarks/2026-12-21-scaling.md)); mở rộng tới ~500 nghìn đoạn chưa đo trọn pipeline |
 | Xếp hạng lại | `docu.models.CrossEncoderReranker` (mMiniLMv2, bf16/AMX), 6 ứng viên, bỏ qua khi vector và BM25 đồng thuận | chạy; xếp hạng lại ~130–185 ms |
 | Lọc quyền (ADR-005) | lọc **trước** top-k trong cả vector lẫn BM25; khóa bộ đệm theo `tenant + acl_scope + index_version`, kiểm lại quyền khi trúng | chạy, có test rò rỉ quyền |
 | Dịch vụ HTTP | `docu.service`, `docu.serve` | chạy; khóa API → tenant/nhóm; một luồng suy luận chuyên dụng |
@@ -131,4 +131,4 @@ Phần dưới đây ghi **cái đã chạy được** để tách khỏi thiế
 
 **Số thực đo trên đường HTTP** (4 vCPU, cache tắt): 1 client p50 `236 ms` / p95 `274 ms`; thông lượng bão hòa ~5 QPS. Mức khởi đầu 5 QPS (Q2) cần ≥ 8 vCPU hoặc hai bản sao để có dư địa.
 
-**Giới hạn đã biết:** một worker (model trong tiến trình); nạp tài liệu chặn truy vấn khi đang nhúng; vector tìm chính xác O(số đoạn); chưa có giới hạn tốc độ theo khóa (nên đặt ở gateway/ingress). `Dockerfile` đã build và chạy thử (`2026-12-21`): image 3,1 GB, chạy với uid 10001, nạp lại chỉ mục từ volume `/data` (cùng `index_version`, cùng Hit@5/MRR@5), ~1,9 GiB RAM, p50 249 ms / p95 360 ms ở 1 client; đã thêm job build vào CI nhưng job đó chưa chạy trên GitHub.
+**Giới hạn đã biết:** một worker (model trong tiến trình); nạp tài liệu chặn truy vấn khi đang nhúng; vector tìm chính xác O(số đoạn) (ổn tới ~500 nghìn đoạn, ANN/int8 cho hơn nữa); chưa có giới hạn tốc độ theo khóa (nên đặt ở gateway/ingress). `Dockerfile` đã build và chạy thử (`2026-12-21`): image 3,1 GB, chạy với uid 10001, nạp lại chỉ mục từ volume `/data` (cùng `index_version`, cùng Hit@5/MRR@5), ~1,9 GiB RAM, p50 249 ms / p95 360 ms ở 1 client; đã thêm job build vào CI nhưng job đó chưa chạy trên GitHub.

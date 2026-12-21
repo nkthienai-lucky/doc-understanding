@@ -28,9 +28,10 @@ from typing import Protocol
 import numpy as np
 import numpy.typing as npt
 
-from .bm25 import BM25Index, reciprocal_rank_fusion
+from .bm25 import reciprocal_rank_fusion
 from .chunking import Chunk
 from .corpus import normalize_text, strip_accents
+from .sparse import SparseBM25
 from .types import Hit
 
 
@@ -134,7 +135,7 @@ class HybridIndex:
         self._codes: npt.NDArray[np.int32] | None = None
         self._code_of: dict[str, int] = {}
         self._id_map: dict[str, Chunk] | None = None
-        self._bm25: BM25Index | None = None
+        self._bm25 = SparseBM25()
 
     def add_document(
         self,
@@ -156,13 +157,13 @@ class HybridIndex:
                 raise ValueError("zero vector")
             self._chunks.append(chunk)
             self._vectors.append(array / norm)
+        self._bm25.add_block(record.doc_id, chunks)
         self._invalidate()
 
     def _invalidate(self) -> None:
         self._matrix = None
         self._codes = None
         self._id_map = None
-        self._bm25 = None
 
     def remove_document(self, doc_id: str) -> None:
         if doc_id not in self._docs:
@@ -171,6 +172,7 @@ class HybridIndex:
         self._chunks = [self._chunks[i] for i in keep]
         self._vectors = [self._vectors[i] for i in keep]
         del self._docs[doc_id]
+        self._bm25.remove_block(doc_id)
         self._invalidate()
 
     @property
@@ -211,9 +213,8 @@ class HybridIndex:
     ) -> list[str]:
         if not self._chunks or not allowed:
             return []
-        matrix, codes = self._prepare()
-        wanted = np.array([self._code_of[d] for d in allowed if d in self._code_of])
-        rows = np.flatnonzero(np.isin(codes, wanted))
+        matrix, _ = self._prepare()
+        rows = np.flatnonzero(self._row_mask(allowed))
         if rows.size == 0:
             return []
         query = np.asarray(query_vector, dtype=np.float32)
@@ -222,12 +223,18 @@ class HybridIndex:
         order = np.argsort(-scores, kind="stable")[:k]
         return [self._chunks[int(rows[i])].chunk_id for i in order]
 
+    def _row_mask(self, allowed: set[str]) -> npt.NDArray[np.bool_]:
+        _, codes = self._prepare()
+        wanted = np.array([self._code_of[d] for d in allowed if d in self._code_of])
+        return np.isin(codes, wanted)
+
     def search_bm25(self, query: str, k: int, allowed: set[str]) -> list[str]:
         if not self._chunks or not allowed:
             return []
-        if self._bm25 is None:
-            self._bm25 = BM25Index.build(self._chunks)
-        return [cid for cid, _ in self._bm25.search_filtered(query, k, sorted(allowed))]
+        mask = self._row_mask(allowed)
+        return [
+            self._chunks[row].chunk_id for row, _ in self._bm25.search(query, k, mask)
+        ]
 
     # -- persistence -----------------------------------------------------------
     # Vectors go to a plain ``.npy`` and everything else to JSON: no pickle, so a
