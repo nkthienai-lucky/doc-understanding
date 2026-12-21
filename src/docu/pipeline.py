@@ -26,7 +26,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -37,6 +37,9 @@ from .chunking import Chunk
 from .corpus import normalize_text
 from .sparse import SparseBM25
 from .types import Hit
+
+if TYPE_CHECKING:
+    from .shards import ShardedIndex
 
 
 def _numpy_matmul(
@@ -329,6 +332,10 @@ class HybridIndex:
             self._allowed[key] = cached
         return cached
 
+    def shard_for(self, principal: Principal) -> HybridIndex:
+        """The index that serves ``principal`` (itself; see ``ShardedIndex``)."""
+        return self
+
     def chunk(self, chunk_id: str) -> Chunk:
         if self._id_map is None:
             self._id_map = {c.chunk_id: c for c in self.all_chunks()}
@@ -448,7 +455,7 @@ class Retriever:
 
     def __init__(
         self,
-        index: HybridIndex,
+        index: HybridIndex | ShardedIndex,
         embedder: Embedder,
         reranker: Reranker | None = None,
         config: RetrievalConfig | None = None,
@@ -479,7 +486,7 @@ class Retriever:
         return (
             principal.tenant + ":" + principal.scope_hash,
             canonical_query(query),
-            self.index.index_version,
+            self.index.shard_for(principal).index_version,
             shape + (":r" if self.reranker else ":n"),
         )
 
@@ -495,7 +502,8 @@ class Retriever:
 
         # A: cache and the (accent-restored) dense query, under the read lock.
         with self.read_lock():
-            allowed = self.index.allowed_docs(principal)
+            index = self.index.shard_for(principal)
+            allowed = index.allowed_docs(principal)
             key = self._cache_key(query, principal)
             with self._cache_lock:
                 cached = self._cache.get(key) if cfg.cache_size else None
@@ -505,7 +513,7 @@ class Retriever:
                 # ADR-005 §4: re-check every cited document on a hit.
                 hits = [h for h in cached if h.chunk.doc_id in allowed]
                 return RetrievalResult(hits=hits, cache_hit=True)
-            dense_query = self.index.restorer.restore(query) if unaccented else query
+            dense_query = index.restorer.restore(query) if unaccented else query
 
         # B: model work, on the inference thread, without the index lock.
         t0 = time.perf_counter()
@@ -514,12 +522,13 @@ class Retriever:
 
         # C: index search; parallel with other queries' searches.
         with self.read_lock():
-            allowed = self.index.allowed_docs(principal)  # may have changed during B
+            index = self.index.shard_for(principal)  # may have changed during B
+            allowed = index.allowed_docs(principal)
             key = self._cache_key(query, principal)
             if self.vector_matmul is not None:
                 vector_ids = run(
                     partial(
-                        self.index.search_vector,
+                        index.search_vector,
                         qvec,
                         cfg.candidates,
                         allowed,
@@ -527,8 +536,8 @@ class Retriever:
                     )
                 )
             else:
-                vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
-            bm25_ids = self.index.search_bm25(query, cfg.candidates, allowed)
+                vector_ids = index.search_vector(qvec, cfg.candidates, allowed)
+            bm25_ids = index.search_bm25(query, cfg.candidates, allowed)
             fused = [
                 cid
                 for cid, _ in reciprocal_rank_fusion(
@@ -548,14 +557,14 @@ class Retriever:
                 and not (cfg.skip_rerank_when_agree and agree)
             )
             shortlist = fused[: cfg.rerank_n] if rerank else []
-            shortlist_texts = [self.index.chunk(c).text for c in shortlist]
+            shortlist_texts = [index.chunk(c).text for c in shortlist]
             t2 = time.perf_counter()
             timings["embed_query"] = (t1 - t0) * 1000
             timings["search"] = (t2 - t1) * 1000
 
             if not rerank:
                 hits = [
-                    Hit(chunk=self.index.chunk(cid), score=1.0 / (rank + 1))
+                    Hit(chunk=index.chunk(cid), score=1.0 / (rank + 1))
                     for rank, cid in enumerate(fused[: cfg.top_k])
                 ]
 
@@ -567,8 +576,9 @@ class Retriever:
             ranked = [shortlist[i] for i in order] + fused[cfg.rerank_n :]
             timings["rerank"] = (time.perf_counter() - t2) * 1000
             with self.read_lock():
+                index = self.index.shard_for(principal)
                 hits = [
-                    Hit(chunk=self.index.chunk(cid), score=1.0 / (rank + 1))
+                    Hit(chunk=index.chunk(cid), score=1.0 / (rank + 1))
                     for rank, cid in enumerate(ranked[: cfg.top_k])
                 ]
         if cfg.cache_size:

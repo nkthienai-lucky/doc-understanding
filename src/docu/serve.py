@@ -23,6 +23,7 @@ from .generation import OpenAICompatibleGenerator
 from .ops import RateLimiter
 from .pipeline import Embedder, HybridIndex, Reranker, RetrievalConfig, Retriever
 from .service import Ingestor, ServiceState, create_app, settings_from_env
+from .shards import ShardedIndex
 
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
@@ -85,11 +86,22 @@ def build_state(
     if not settings["api_keys"]:
         raise SystemExit("DOCU_API_KEYS is required")
     data_dir = Path(env.get("DOCU_DATA_DIR", "data"))
-    index = (
-        HybridIndex.load(data_dir)
-        if (data_dir / "meta.json").exists()
-        else HybridIndex()
-    )
+    sharded = env.get("DOCU_SHARD_BY_TENANT", "") == "1"
+    has_flat = (data_dir / "meta.json").exists()
+    has_shards = ShardedIndex.exists(data_dir)
+    if (sharded and has_flat) or (not sharded and has_shards):
+        raise SystemExit(
+            "the data directory holds a "
+            + ("single" if has_flat else "tenant-sharded")
+            + " index but DOCU_SHARD_BY_TENANT is "
+            + ("on" if sharded else "off")
+            + ": re-ingest or change the setting"
+        )
+    index: HybridIndex | ShardedIndex
+    if sharded:
+        index = ShardedIndex.load(data_dir) if has_shards else ShardedIndex()
+    else:
+        index = HybridIndex.load(data_dir) if has_flat else HybridIndex()
     if len(index) and index.embedder_id != embedder_id:
         # Same dimension, different model: searches would silently be wrong.
         raise SystemExit(

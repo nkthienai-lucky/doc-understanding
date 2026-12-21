@@ -32,6 +32,7 @@ from .generation import ABSTAIN, build_messages, parse_answer
 from .jobs import JobRunner, QueueFullError
 from .ops import Metrics, RateLimiter, RWLock
 from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
+from .shards import ShardedIndex
 from .synth import Generator
 
 log = logging.getLogger("docu.service")
@@ -75,7 +76,7 @@ T = TypeVar("T")
 
 @dataclass
 class ServiceState:
-    index: HybridIndex
+    index: HybridIndex | ShardedIndex
     retriever: Retriever
     api_keys: dict[str, ApiKey]
     generator: Generator | None = None
