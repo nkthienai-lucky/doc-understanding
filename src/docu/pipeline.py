@@ -154,6 +154,9 @@ class HybridIndex:
         self._allowed: dict[tuple[str, frozenset[str]], set[str]] = {}
         # Soft deletion: a removed document disappears at once (its rows lose their
         # ACL code) and is physically dropped by ``compact`` once enough has piled up.
+        self.embedder_id = (
+            ""  # model that produced the stored vectors (checked on load)
+        )
         self._block_of: dict[str, str] = {}
         self._dead_blocks: list[tuple[str, int]] = []  # (block key, rows)
         self._dead_rows = 0
@@ -353,9 +356,10 @@ class HybridIndex:
     # Vectors go to a plain ``.npy`` and everything else to JSON: no pickle, so a
     # tampered data directory cannot execute code when loaded.
 
-    def save(self, directory: Path) -> None:
+    def save(self, directory: Path, embedder_id: str = "") -> None:
         directory.mkdir(parents=True, exist_ok=True)
         meta = {
+            "embedder": embedder_id,
             "docs": [
                 {**asdict(d), "acl_groups": sorted(d.acl_groups)}
                 for d in self._docs.values()
@@ -389,6 +393,7 @@ class HybridIndex:
         if matrix.shape[0] != len(meta["chunks"]):
             raise ValueError("index files are inconsistent")
         index = cls()
+        index.embedder_id = str(meta.get("embedder", ""))
         by_doc: dict[str, list[tuple[Chunk, npt.NDArray[np.float32]]]] = {}
         for chunk_data, row in zip(meta["chunks"], matrix, strict=True):
             chunk = Chunk(**chunk_data)

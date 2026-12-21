@@ -77,6 +77,7 @@ def build_state(
     reranker: Reranker | None,
     ingestor: Ingestor | None = None,
     executor: ThreadPoolExecutor | None = None,
+    embedder_id: str = "",
 ) -> ServiceState:
     settings = settings_from_env(env)
     if not settings["api_keys"]:
@@ -87,6 +88,13 @@ def build_state(
         if (data_dir / "meta.json").exists()
         else HybridIndex()
     )
+    if len(index) and index.embedder_id != embedder_id:
+        # Same dimension, different model: searches would silently be wrong.
+        raise SystemExit(
+            f"index was built with embedder {index.embedder_id or '<unknown>'!r} but the "
+            f"service uses {embedder_id!r}: re-ingest the documents or set DOCU_EMBED_MODEL"
+        )
+    index.embedder_id = embedder_id
     generator: Any = None
     if settings["gateway_enabled"]:
         if not settings["gateway_key"] or not settings["llm_model"]:
@@ -97,7 +105,7 @@ def build_state(
             settings["gateway_url"],
             settings["llm_model"],
             settings["gateway_key"],
-            timeout=60.0,
+            timeout=settings["llm_timeout"],
         )
     return ServiceState(
         index=index,
@@ -115,7 +123,7 @@ def build_state(
             embedder,
             (lambda work: executor.submit(work).result()) if executor else None,
         ),
-        persist=lambda: index.save(data_dir),
+        persist=lambda: index.save(data_dir, embedder_id),
         executor=executor,
         limiter=RateLimiter(settings["rate_limit_rps"], settings["rate_limit_burst"]),
         metrics_token=settings["metrics_token"],
@@ -138,8 +146,10 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
 
     executor = ThreadPoolExecutor(max_workers=1, initializer=init_thread)
 
+    model_name = os.environ.get("DOCU_EMBED_MODEL", EMBED_MODEL)
+
     def build() -> ServiceState:
-        embedder = SentenceEmbedder(os.environ.get("DOCU_EMBED_MODEL", EMBED_MODEL))
+        embedder = SentenceEmbedder(model_name)
         return build_state(
             dict(os.environ),
             embedder,
@@ -147,6 +157,7 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
             # (docs/benchmarks, round 16) and costs ~150 ms per query.
             CrossEncoderReranker() if os.environ.get("DOCU_RERANK") == "1" else None,
             executor=executor,
+            embedder_id=model_name,
         )
 
     # Load and warm the models in the inference thread itself.
