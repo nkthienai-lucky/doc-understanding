@@ -155,6 +155,23 @@ Qwen3-4B cục bộ cho chất lượng tốt hơn 1,7B (mẫu 8 đoạn: 18/24 
 4. Kênh ngân hàng tốn ~+200 ms (cài đặt thô: vòng lặp Python trên 644 vector; chưa tối ưu, nhưng ở N=6 vẫn đẩy tổng p95 lên ~475 ms, sát ngưỡng 500 ms).
 5. **Thiên lệch cùng họ model:** câu hỏi sinh và bộ `smoke` đều do Claude soạn, nên có thể có "tương hợp phong cách" thổi phồng kết quả; dù vậy không thấy lợi ích có ý nghĩa. Cổng thử của ADR-006 (≥ +3 nDCG@10 trên câu hỏi thật của `dev`) vẫn không đánh giá được; ADR-006 giữ `Proposed`. Việc (c)–(e) của ADR-006 (tinh chỉnh, chưng cất, nhãn bộ định tuyến) chưa thử.
 
+## Vòng 13 — bộ lọc theo độ phủ (`docu.synth.filter_per_chunk`) và độ trễ của kênh ngân hàng
+
+Bộ lọc mới giữ tối đa k câu "tốt nhất" mỗi đoạn (tốt nhất = hạng khứ hồi của đoạn nguồn thấp nhất; không đoạn nào mất hết câu). Hạng khứ hồi của 644 câu: 183 câu đúng hạng 1, 309 trong top-3, 45 không tìm thấy trong top-50. So với cơ sở cùng N (96 câu `smoke`, bootstrap ghép cặp):
+
+| Bộ câu hỏi dùng | Số câu | N | Hit@5 | MRR@5 | dMRR [CI 95%] |
+|---|---|---|---|---|---|
+| tất cả (kênh ngân hàng) | 644 | 0 | 0,896 | 0,755 | +0,049 [−0,017, +0,113] |
+| 2 câu tốt nhất/đoạn | 442 | 0 | 0,896 | 0,706 | −0,001 [−0,068, +0,059] |
+| 1 câu tốt nhất/đoạn | 222 | 0 | 0,802 | 0,622 | **−0,084 [−0,155, −0,018]** |
+| tất cả | 644 | 6 | 0,906 | 0,784 | +0,003 [−0,046, +0,050] |
+| 2 câu tốt nhất/đoạn | 442 | 6 | 0,896 | 0,787 | +0,006 [−0,050, +0,058] |
+| 1 câu tốt nhất/đoạn | 222 | 6 | 0,802 | 0,728 | −0,052 [−0,124, +0,014] |
+
+Lọc theo độ phủ không làm hại như lọc toàn cục ở vòng 12 khi giữ ≥ 2 câu/đoạn (trung tính), nhưng **không cải thiện**; giữ 1 câu/đoạn hại. Nhiều câu hơn mỗi đoạn (độ dư thừa) có giá trị hơn việc chọn câu "tốt". Không bộ lọc nào đáng dùng trên dữ liệu này.
+
+**Độ trễ kênh ngân hàng.** Cài đặt đầu nhúng câu hỏi hai lần (một lần trong truy xuất vector — đã bỏ dấu — và một lần cho kênh, khóa nhớ khác nên trượt). Sau khi sửa khóa nhớ theo dạng đã chuẩn hóa: kênh ngân hàng thêm **~+95 ms (N=0) / ~+110 ms (N=6)** so với cơ sở (tổng p95 228 ms / 382 ms, so với 122 / 270 ms của cơ sở) thay vì ~+210 ms. Phần ~100 ms còn lại chưa tìm ra nguyên nhân (phép nhân ma trận 644×1024 và `np.maximum.at` đều nhỏ; nghi tranh chấp luồng giữa BLAS của `numpy` và `torch`, chưa kiểm).
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
