@@ -167,3 +167,18 @@ def test_parse_worker_lowers_its_priority_and_thread_count(monkeypatch):
     assert os.environ["OMP_NUM_THREADS"] == "3"
     monkeypatch.setattr(os, "nice", lambda n: (_ for _ in ()).throw(OSError()))
     parse._lower_priority()  # best effort: never raises
+
+
+def test_parse_worker_pins_cpus_when_asked(monkeypatch):
+    import os
+
+    from docu import parse
+
+    pinned = []
+    monkeypatch.setattr(os, "nice", lambda n: None)
+    monkeypatch.setattr(os, "sched_setaffinity", lambda pid, cpus: pinned.append(cpus))
+    monkeypatch.setenv("DOCU_PARSE_CPUS", "2,3")
+    parse._lower_priority()
+    assert pinned == [{2, 3}]
+    monkeypatch.setenv("DOCU_PARSE_CPUS", "x")
+    parse._lower_priority()  # invalid values are ignored

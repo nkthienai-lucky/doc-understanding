@@ -149,11 +149,18 @@ def _lower_priority() -> None:
 
     Without this, a Docling parse on the same cores pushed p99 query latency from
     ~0.15 s to ~3.3 s (docs/benchmarks, round 21). ``DOCU_PARSE_NICE`` (default 10)
-    sets the niceness; ``DOCU_PARSE_THREADS`` (default 2) caps the parser's threads.
+    sets the niceness; ``DOCU_PARSE_THREADS`` (default 2) caps the parser's threads;
+    ``DOCU_PARSE_CPUS`` (optional, e.g. ``3``) pins it to those CPUs.
     """
     threads = os.environ.get("DOCU_PARSE_THREADS", "2")
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ[name] = threads
+    cpus = os.environ.get("DOCU_PARSE_CPUS", "")  # e.g. "3" or "2,3": pin the parser
+    if cpus:
+        try:
+            os.sched_setaffinity(0, {int(c) for c in cpus.split(",")})
+        except (OSError, ValueError, AttributeError):
+            pass
     try:
         os.nice(int(os.environ.get("DOCU_PARSE_NICE", "10")))
     except (OSError, ValueError, AttributeError):  # best effort: never block parsing
