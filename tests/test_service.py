@@ -362,12 +362,12 @@ def test_metrics_endpoint_is_off_by_default_and_token_protected(env):
     state.metrics_token = token
     assert client.get("/metrics").status_code == 401
     assert client.get("/metrics", headers=auth("wrong")).status_code == 401
-    secret = "bi-mat-luong-giam-doc-xyz"
-    client.post("/v1/search", json={"query": secret}, headers=auth(KEY_A))
+    needle = "bi-mat-luong-giam-doc-xyz"
+    client.post("/v1/search", json={"query": needle}, headers=auth(KEY_A))
     client.get("/v1/documents/abc123-raw-id")  # unmatched route: no cardinality blowup
     r = client.get("/metrics", headers=auth(token))
     assert r.status_code == 200
-    assert secret not in r.text and "abc123" not in r.text
+    assert needle not in r.text and "abc123" not in r.text
     assert 'route="POST /v1/search",status="200"' in r.text
     assert "docu_index_chunks 3" in r.text
 
