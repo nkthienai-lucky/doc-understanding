@@ -42,3 +42,7 @@ Văn bản luật **không** commit (câu hỏi `dev` do người viết cũng l
 ## 6. Bộ `smoke` do model soạn (`2026-12-20`)
 
 [`eval/smoke/questions.jsonl`](./smoke/questions.jsonl): 112 câu do subagent soạn từ hai luật theo hướng dẫn trên, gắn `"set": "smoke"` và `"doc"` (file nguồn). Trường `split` là `dev` **chỉ để harness nạp được**; đây **không** phải `dev` thật. `gold_spans` khớp nguyên văn với văn bản trang (đã kiểm bằng script, gộp khoảng trắng, NFC); `gold_pages` là số trang PDF. Số đo trên bộ này ghi vào Ledger kèm chú thích "câu do model soạn" (xem [LESSONS §2](../LESSONS.md)). Chưa có `held-out`.
+
+### Dạng chuẩn của `gold_spans` (sửa `2026-12-21`)
+
+Lần đo đầu (`2026-12-20`) chỉ 48/125 span khớp với các đoạn Docling cắt, vì Docling **bỏ ký hiệu danh sách** (`2.`, `a)`, `b)`) ở đầu mục nhưng giữ tiêu đề `Điều N.`. Vì chỉ số tính theo span nằm trọn trong đoạn, `gold_spans` được viết lại theo dạng đó (bỏ ký hiệu mục, giữ `Điều N.`); bản gốc từ `pdftotext` giữ ở `gold_spans_pdftotext`. Sau sửa, 125/125 span nằm trọn trong ít nhất một đoạn (kiểm với Docling, `size=512`, `overlap=64`). Bộ `dev` thật viết sau này phải kiểm tương tự trước khi đo: tỉ lệ span có mặt trong đoạn là trần của mọi chỉ số.
