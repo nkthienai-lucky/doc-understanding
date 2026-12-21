@@ -204,7 +204,7 @@ def test_add_remove_document_and_version(setup):
     v0 = index.index_version
     index.remove_document("hr")
     assert index.index_version != v0
-    assert all(c.doc_id != "hr" for c in index._chunks)
+    assert all(c.doc_id != "hr" for c in index.all_chunks())
     with pytest.raises(ValueError):
         index.add_document(
             DocumentRecord("x", "t1", "v1"), [chunk("y", 0, "a")], [[1.0] * 10]
@@ -322,3 +322,81 @@ def test_buffer_growth_and_removal_keep_search_correct():
     )
     got = {h.chunk.doc_id for h in ret.retrieve("nghi phep luong", ALICE).hits}
     assert "d3" not in got and "d39" not in got and "d7" in got
+
+
+def _texts(n, tag):
+    return [
+        f"{tag} nghi phep luong thu viec {i} " + "bao hiem " * (i % 4) for i in range(n)
+    ]
+
+
+def _add(index, emb, doc, texts, tenant="t1"):
+    index.add_document(
+        DocumentRecord(doc, tenant, "v1"),
+        [chunk(doc, i, t) for i, t in enumerate(texts)],
+        emb.embed_documents(texts),
+    )
+
+
+def test_soft_delete_hides_immediately_and_compaction_matches_a_fresh_index():
+    emb = BagEmbedder()
+    index = HybridIndex()
+    index.compact_min_rows = 10**9  # no automatic compaction in this test
+    for n in range(6):
+        _add(index, emb, f"d{n}", _texts(8, f"doc{n}"))
+    index.remove_document("d2")
+    index.remove_document("d4")
+    assert len(index) == 6 * 8 - 16
+    cfg = RetrievalConfig(cache_size=0, candidates=100, top_k=100)
+    live = Retriever(index, emb, None, cfg).retrieve("nghi phep luong", ALICE)
+    assert {h.chunk.doc_id for h in live.hits} == {"d0", "d1", "d3", "d5"}
+    assert [c.doc_id for c in index.all_chunks()].count("d2") == 0
+    index.compact()
+    fresh = HybridIndex()
+    for n in (0, 1, 3, 5):
+        _add(fresh, emb, f"d{n}", _texts(8, f"doc{n}"))
+    for query in ("nghi phep luong", "thu viec bao hiem", "doc3 luong"):
+        a = Retriever(index, emb, None, cfg).retrieve(query, ALICE)
+        b = Retriever(fresh, emb, None, cfg).retrieve(query, ALICE)
+        assert ids(a) == ids(b), query
+    assert len(index._chunks) == len(fresh._chunks) == 32
+
+
+def test_replacing_a_document_with_the_same_id():
+    emb = BagEmbedder()
+    index = HybridIndex()
+    index.compact_min_rows = 10**9
+    _add(index, emb, "d", ["thu viec cu nghi phep"])
+    _add(index, emb, "other", ["luong thang"])
+    _add(
+        index, emb, "d", ["bao hiem moi mot noi dung khac"]
+    )  # same doc id, new content
+    cfg = RetrievalConfig(cache_size=0)
+    old = Retriever(index, emb, None, cfg).retrieve("thu viec cu", ALICE)
+    assert all("cu" not in h.chunk.text.split() for h in old.hits)
+    new = Retriever(index, emb, None, cfg).retrieve("bao hiem moi", ALICE)
+    assert ids(new)[0] == "d:0" and "moi" in new.hits[0].chunk.text.split()
+    assert len(index) == 2 and index.chunk("d:0").text.startswith("bao hiem")
+
+
+def test_automatic_compaction_and_persistence_skip_deleted_rows(tmp_path):
+    emb = BagEmbedder()
+    index = HybridIndex()
+    index.compact_min_rows = 20
+    index.compact_ratio = 0.3
+    for n in range(8):
+        _add(index, emb, f"d{n}", _texts(10, f"doc{n}"))
+    for n in (0, 1, 2):
+        index.remove_document(f"d{n}")
+    assert index._dead_rows == 0 and len(index._chunks) == 50  # compacted on the way
+    index.compact_min_rows = 10**9
+    index.remove_document("d5")
+    assert index._dead_rows == 10
+    index.save(tmp_path)
+    loaded = HybridIndex.load(tmp_path)
+    assert len(loaded) == len(index) == 40
+    assert {c.doc_id for c in loaded.all_chunks()} == {"d3", "d4", "d6", "d7"}
+    cfg = RetrievalConfig(cache_size=0, candidates=100, top_k=100)
+    a = Retriever(index, emb, None, cfg).retrieve("nghi phep luong", ALICE)
+    b = Retriever(loaded, emb, None, cfg).retrieve("nghi phep luong", ALICE)
+    assert {h.chunk.doc_id for h in a.hits} == {h.chunk.doc_id for h in b.hits}

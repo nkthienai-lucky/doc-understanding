@@ -113,36 +113,47 @@ class SparseBM25:
         self._stats = None
 
     def remove_block(self, key: str) -> None:
-        block = self._blocks.pop(key, None)
-        if block is None:
+        self.remove_blocks([key])
+
+    def remove_blocks(self, keys: Sequence[str]) -> None:
+        """Remove several blocks with one pass over the main segment (no sort)."""
+        gone = {k for k in keys if self._blocks.pop(k, None) is not None}
+        if not gone:
             return
-        if self._main is not None and key in self._main.keys:
-            self._main = self._without(self._main, key, len(block.doc_len))
+        if self._main is not None and gone & set(self._main.keys):
+            self._main = self._without(self._main, gone)
         self._tail = None
         self._stats = None
 
     @staticmethod
-    def _without(seg: _Segment, key: str, n_rows: int) -> _Segment | None:
-        """Drop one block's rows from a segment without rebuilding (no sort)."""
-        position = seg.keys.index(key)
-        start = seg.offsets[position]
-        end = start + n_rows
+    def _without(seg: _Segment, gone: set[str]) -> _Segment | None:
+        """Drop blocks from a segment without rebuilding it (no sort)."""
+        offsets = seg.offsets
+        drop = np.zeros(seg.n_rows, dtype=bool)
+        for key, start, size in zip(seg.keys, offsets, seg.sizes, strict=True):
+            if key in gone:
+                drop[start : start + size] = True
+        if bool(drop.all()):
+            return None
+        new_row = np.cumsum(~drop, dtype=np.int64) - 1  # old row -> new row
         counts = np.diff(seg.indptr)
         terms = np.repeat(np.arange(len(counts), dtype=np.int32), counts)
-        keep = (seg.rows < start) | (seg.rows >= end)
-        rows = np.where(seg.rows[keep] >= end, seg.rows[keep] - n_rows, seg.rows[keep])
+        keep = ~drop[seg.rows]
         indptr = np.zeros(len(counts) + 1, dtype=np.int64)
         np.cumsum(np.bincount(terms[keep], minlength=len(counts)), out=indptr[1:])
-        if len(seg.keys) == 1:
-            return None
+        survivors = [
+            (key, size)
+            for key, size in zip(seg.keys, seg.sizes, strict=True)
+            if key not in gone
+        ]
         return _Segment(
-            tuple(k for k in seg.keys if k != key),
-            seg.n_rows - n_rows,
+            tuple(k for k, _ in survivors),
+            int((~drop).sum()),
             indptr,
-            rows.astype(np.int32),
+            new_row[seg.rows[keep]].astype(np.int32),
             seg.tf[keep],
-            np.concatenate([seg.doc_len[:start], seg.doc_len[end:]]),
-            tuple(x for i, x in enumerate(seg.sizes) if i != position),
+            seg.doc_len[~drop],
+            tuple(size for _, size in survivors),
         )
 
     def _segment(self, keys: Sequence[str]) -> _Segment | None:
@@ -218,7 +229,9 @@ class SparseBM25:
         parts = []
         for seg in segments:
             out = np.zeros(seg.n_rows, dtype=np.float64)
-            for token in tokenize_vi(query):  # duplicates count, as in rank_bm25
+            # rank_bm25 scores a repeated query token once per occurrence; scoring
+            # it once and multiplying by the count is the same sum, half the work.
+            for token, times in Counter(tokenize_vi(query)).items():
                 term = self._vocab.get(token)
                 if term is None or term + 1 >= len(seg.indptr):
                     continue
@@ -226,10 +239,9 @@ class SparseBM25:
                 if lo == hi:
                     continue
                 rows = seg.rows[lo:hi]
-                tf = seg.tf[lo:hi].astype(np.float64)
-                length = seg.doc_len[rows].astype(np.float64)
-                norm = K1 * (1 - B + B * length / avgdl)
-                out[rows] += idf[term] * (tf * (K1 + 1) / (tf + norm))
+                tf = seg.tf[lo:hi]
+                norm = K1 * (1 - B + B * seg.doc_len[rows] / avgdl)
+                out[rows] += (times * idf[term]) * (tf * (K1 + 1) / (tf + norm))
             parts.append(out)
         return np.concatenate(parts)
 

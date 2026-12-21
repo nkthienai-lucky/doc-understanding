@@ -143,6 +143,14 @@ class HybridIndex:
         self._bm25 = SparseBM25()
         self._version: str | None = None
         self._allowed: dict[tuple[str, frozenset[str]], set[str]] = {}
+        # Soft deletion: a removed document disappears at once (its rows lose their
+        # ACL code) and is physically dropped by ``compact`` once enough has piled up.
+        self._block_of: dict[str, str] = {}
+        self._dead_blocks: list[tuple[str, int]] = []  # (block key, rows)
+        self._dead_rows = 0
+        self._generation = 0
+        self.compact_min_rows = 1000
+        self.compact_ratio = 0.2
 
     def add_document(
         self,
@@ -159,15 +167,20 @@ class HybridIndex:
         if len(chunks) and bool((norms == 0).any()):
             raise ValueError("zero vector")
         if record.doc_id in self._docs:
-            self.remove_document(record.doc_id)
+            self._soft_remove(record.doc_id)
         self._docs[record.doc_id] = record
-        code = self._code_of.setdefault(record.doc_id, self._next_code)
-        self._next_code = max(self._next_code, code + 1)
+        code = self._next_code
+        self._next_code += 1
+        self._code_of[record.doc_id] = code
         if len(chunks):
             self._append(rows / norms, code)
         self._chunks.extend(chunks)
-        self._bm25.add_block(record.doc_id, chunks)
+        self._generation += 1
+        block = f"{record.doc_id}#{self._generation}"
+        self._block_of[record.doc_id] = block
+        self._bm25.add_block(block, chunks)
         self._invalidate()
+        self._maybe_compact()
 
     def _append(self, rows: npt.NDArray[np.float32], code: int) -> None:
         n = len(self._chunks)
@@ -194,22 +207,44 @@ class HybridIndex:
         self._version = None
         self._allowed = {}
 
+    def _soft_remove(self, doc_id: str) -> None:
+        code = self._code_of.pop(doc_id)
+        rows = int((self._code_buffer[: len(self._chunks)] == code).sum())
+        del self._docs[doc_id]
+        self._dead_blocks.append((self._block_of.pop(doc_id), rows))
+        self._dead_rows += rows
+
     def remove_document(self, doc_id: str) -> None:
+        """Hide the document immediately; physical cleanup is amortised."""
         if doc_id not in self._docs:
             return
-        keep = np.fromiter(
-            (c.doc_id != doc_id for c in self._chunks),
-            dtype=bool,
-            count=len(self._chunks),
-        )
+        self._soft_remove(doc_id)
+        self._invalidate()
+        self._maybe_compact()
+
+    def _maybe_compact(self) -> None:
+        if self._dead_rows >= max(
+            self.compact_min_rows, self.compact_ratio * max(len(self._chunks), 1)
+        ):
+            self.compact()
+
+    def _live_rows(self) -> npt.NDArray[np.bool_]:
+        codes = self._code_buffer[: len(self._chunks)]
+        return np.isin(codes, np.fromiter(self._code_of.values(), dtype=np.int32))
+
+    def compact(self) -> None:
+        """Physically drop soft-deleted rows (one pass over the vectors and postings)."""
+        if not self._dead_blocks:
+            return
+        live = self._live_rows()
         if self._buffer is not None:
-            kept = int(keep.sum())
-            self._buffer[:kept] = self._buffer[: len(keep)][keep]
-            self._code_buffer[:kept] = self._code_buffer[: len(keep)][keep]
-        self._chunks = [c for c, k in zip(self._chunks, keep, strict=True) if k]
-        del self._docs[doc_id]
-        self._code_of.pop(doc_id, None)
-        self._bm25.remove_block(doc_id)
+            kept = int(live.sum())
+            self._buffer[:kept] = self._buffer[: len(live)][live]
+            self._code_buffer[:kept] = self._code_buffer[: len(live)][live]
+        self._chunks = [c for c, keep in zip(self._chunks, live, strict=True) if keep]
+        self._bm25.remove_blocks([key for key, _ in self._dead_blocks])
+        self._dead_blocks = []
+        self._dead_rows = 0
         self._invalidate()
 
     @property
@@ -240,10 +275,13 @@ class HybridIndex:
         return self._docs.get(doc_id)
 
     def all_chunks(self) -> list[Chunk]:
-        return list(self._chunks)
+        if not self._dead_rows:
+            return list(self._chunks)
+        live = self._live_rows()
+        return [c for c, keep in zip(self._chunks, live, strict=True) if keep]
 
     def __len__(self) -> int:
-        return len(self._chunks)
+        return len(self._chunks) - self._dead_rows
 
     def allowed_docs(self, principal: Principal) -> set[str]:
         key = (principal.tenant, principal.groups)
@@ -255,7 +293,7 @@ class HybridIndex:
 
     def chunk(self, chunk_id: str) -> Chunk:
         if self._id_map is None:
-            self._id_map = {c.chunk_id: c for c in self._chunks}
+            self._id_map = {c.chunk_id: c for c in self.all_chunks()}
         return self._id_map[chunk_id]
 
     def _row_mask(self, allowed: set[str]) -> npt.NDArray[np.bool_]:
@@ -307,13 +345,14 @@ class HybridIndex:
                 {**asdict(d), "acl_groups": sorted(d.acl_groups)}
                 for d in self._docs.values()
             ],
-            "chunks": [asdict(c) for c in self._chunks],
+            "chunks": [asdict(c) for c in self.all_chunks()],
         }
-        matrix = (
-            self._buffer[: len(self._chunks)]
-            if self._buffer is not None
-            else np.zeros((0, 0), dtype=np.float32)
-        )
+        if self._buffer is None:
+            matrix = np.zeros((0, 0), dtype=np.float32)
+        elif self._dead_rows:
+            matrix = self._buffer[: len(self._chunks)][self._live_rows()]
+        else:
+            matrix = self._buffer[: len(self._chunks)]
         for name, write in (
             (
                 "meta.json",
