@@ -301,3 +301,34 @@ def test_inference_runs_in_dedicated_thread(env):
 def test_cache_size_setting():
     assert settings_from_env({})["cache_size"] == 1024
     assert settings_from_env({"DOCU_CACHE_SIZE": "0"})["cache_size"] == 0
+
+
+def test_ingest_embeds_in_batches_through_the_executor(monkeypatch, tmp_path):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    import docu.parse
+    from docu.chunking import Block
+    from docu.serve import EMBED_BATCH, make_ingestor
+
+    blocks = [Block(f"muc {i} " + "tu " * 600, i + 1, f"Muc {i}") for i in range(20)]
+    monkeypatch.setattr(docu.parse, "parse_pdf", lambda *a, **k: blocks)
+    calls: list[tuple[str, int]] = []
+
+    class Spy:
+        def embed_documents(self, texts):
+            calls.append((threading.current_thread().name, len(texts)))
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_query(self, q):
+            return [1.0, 0.0]
+
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="infer")
+    ingest = make_ingestor(Spy(), lambda work: executor.submit(work).result())
+    chunks, vectors = ingest(b"%PDF-1", "a.pdf", "doc")
+    assert len(chunks) == len(vectors) > EMBED_BATCH
+    assert len(calls) > 1 and all(n <= EMBED_BATCH for _, n in calls)
+    assert {name for name, _ in calls} == {calls[0][0]} and calls[0][0].startswith(
+        "infer"
+    )
+    assert sum(n for _, n in calls) == len(chunks)

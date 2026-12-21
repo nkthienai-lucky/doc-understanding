@@ -11,9 +11,11 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from .chunking import Chunk, chunk_blocks
 from .generation import OpenAICompatibleGenerator
@@ -22,9 +24,27 @@ from .service import Ingestor, ServiceState, create_app, settings_from_env
 
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
+EMBED_BATCH = 8
+
+T = TypeVar("T")
 
 
-def make_ingestor(embedder: Embedder) -> Ingestor:
+def make_ingestor(
+    embedder: Embedder,
+    run: Callable[[Callable[[], Any]], Any] | None = None,
+) -> Ingestor:
+    """Parse, chunk and embed an uploaded PDF.
+
+    Embedding goes through ``run`` in small batches (the inference executor), so
+    queries queued meanwhile are served between batches instead of waiting for the
+    whole document.
+    """
+
+    def direct(work: Callable[[], Any]) -> Any:
+        return work()
+
+    submit: Callable[[Callable[[], Any]], Any] = run or direct
+
     def ingest(
         data: bytes, filename: str, doc_id: str
     ) -> tuple[list[Chunk], list[list[float]]]:
@@ -41,7 +61,11 @@ def make_ingestor(embedder: Embedder) -> Ingestor:
             overlap=CHUNK_OVERLAP,
             count_tokens=lambda text: len(text.split()),
         )
-        return chunks, embedder.embed_documents([c.text for c in chunks])
+        vectors: list[list[float]] = []
+        for start in range(0, len(chunks), EMBED_BATCH):
+            texts = [c.text for c in chunks[start : start + EMBED_BATCH]]
+            vectors.extend(submit(partial(embedder.embed_documents, texts)))
+        return chunks, vectors
 
     return ingest
 
@@ -84,7 +108,12 @@ def build_state(
         ),
         api_keys=settings["api_keys"],
         generator=generator,
-        ingestor=ingestor if ingestor is not None else make_ingestor(embedder),
+        ingestor=ingestor
+        if ingestor is not None
+        else make_ingestor(
+            embedder,
+            (lambda work: executor.submit(work).result()) if executor else None,
+        ),
         persist=lambda: index.save(data_dir),
         executor=executor,
     )
