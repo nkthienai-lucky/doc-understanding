@@ -55,4 +55,3 @@
 
 
 - `2026-12-21 [SUCCESS]` **Bộ lọc theo độ phủ (`filter_per_chunk`) loại bỏ tác hại của lọc toàn cục nhưng không thêm lợi ích; kênh ngân hàng nhúng câu hỏi hai lần.** What happened: giữ ≥ 2 câu/đoạn cho MRR@5 trung tính (dMRR −0,001 / +0,006, CI chứa 0), giữ 1 câu/đoạn hại (−0,084). Kênh ngân hàng thêm ~+210 ms vì nhúng câu hỏi hai lần (khóa nhớ dùng câu gốc, còn truy xuất vector nhúng câu đã bỏ dấu); sửa còn ~+100 ms. Why: độ dư thừa câu hỏi mỗi đoạn quan trọng hơn chất lượng từng câu; khóa nhớ phải dùng cùng dạng chuẩn hóa với nơi tiêu thụ. Next time: khi một chi phí "lạ" xuất hiện, in thử số lần gọi hàm đắt trước khi suy đoán nguyên nhân (suy đoán đầu tôi — vòng lặp Python — sai).
-\n
