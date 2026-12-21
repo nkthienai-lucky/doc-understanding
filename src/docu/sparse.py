@@ -13,6 +13,7 @@ chunk list in the same order. Zero-score rows are never returned.
 
 from __future__ import annotations
 
+import threading
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -82,6 +83,9 @@ class SparseBM25:
     ) -> None:
         self.k1 = k1
         self.b = b
+        self._build_lock = (
+            threading.RLock()
+        )  # queries build lazily, possibly in parallel
         self._vocab: dict[str, int] = {}
         self._blocks: dict[str, _Block] = {}
         self._main: _Segment | None = None
@@ -228,10 +232,11 @@ class SparseBM25:
 
     def scores(self, query: str) -> npt.NDArray[np.float64]:
         """Dense BM25 scores for every row (for tests and small corpora)."""
-        segments = self._segments()
-        if not segments:
-            return np.zeros(0)
-        avgdl, _, idf = self._global(segments)
+        with self._build_lock:
+            segments = self._segments()
+            if not segments:
+                return np.zeros(0)
+            avgdl, _, idf = self._global(segments)
         parts = []
         for seg in segments:
             out = np.zeros(seg.n_rows, dtype=np.float64)

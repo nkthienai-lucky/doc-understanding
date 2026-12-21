@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 LATENCY_BUCKETS_MS = (25, 50, 100, 200, 300, 500, 1000, 2000, 5000)
@@ -124,3 +125,46 @@ class Metrics:
                 f"docu_index_chunks {chunks}",
             ]
         return "\n".join(lines) + "\n"
+
+
+class RWLock:
+    """Many concurrent readers or one writer; waiting writers block new readers.
+
+    Searches only read the index, so they run in parallel; ingestion, deletion and
+    ACL changes take the write side. Not reentrant: do not nest ``read``/``write``.
+    """
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._readers = 0
+        self._writer = False
+        self._waiting_writers = 0
+
+    @contextlib.contextmanager
+    def read(self) -> Iterator[None]:
+        with self._cond:
+            while self._writer or self._waiting_writers:
+                self._cond.wait()
+            self._readers += 1
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._readers -= 1
+                if not self._readers:
+                    self._cond.notify_all()
+
+    @contextlib.contextmanager
+    def write(self) -> Iterator[None]:
+        with self._cond:
+            self._waiting_writers += 1
+            while self._writer or self._readers:
+                self._cond.wait()
+            self._waiting_writers -= 1
+            self._writer = True
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._writer = False
+                self._cond.notify_all()

@@ -56,3 +56,90 @@ def test_metrics_render():
     assert "docu_search_rerank_skipped_total 1" in text
     assert "docu_rate_limited_total 1" in text
     assert "docu_index_chunks 223" in text
+
+
+def test_rwlock_allows_parallel_readers_and_exclusive_writers():
+    import threading
+    import time
+
+    from docu.ops import RWLock
+
+    lock = RWLock()
+    inside = 0
+    peak = 0
+    guard = threading.Lock()
+
+    def reader() -> None:
+        nonlocal inside, peak
+        with lock.read():
+            with guard:
+                inside += 1
+                peak = max(peak, inside)
+            time.sleep(0.05)
+            with guard:
+                inside -= 1
+
+    threads = [threading.Thread(target=reader) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert peak == 4  # readers overlapped
+
+    log: list[str] = []
+
+    def writer() -> None:
+        with lock.write():
+            log.append("w-in")
+            time.sleep(0.05)
+            log.append("w-out")
+
+    def late_reader() -> None:
+        with lock.read():
+            log.append("r")
+
+    w = threading.Thread(target=writer)
+    w.start()
+    time.sleep(0.01)
+    r = threading.Thread(target=late_reader)
+    r.start()
+    w.join()
+    r.join()
+    assert log == ["w-in", "w-out", "r"]  # the reader waited for the writer
+
+
+def test_a_waiting_writer_is_not_starved_by_new_readers():
+    import threading
+    import time
+
+    from docu.ops import RWLock
+
+    lock = RWLock()
+    order: list[str] = []
+    gate = threading.Event()
+
+    def first_reader() -> None:
+        with lock.read():
+            gate.wait(2)
+
+    def writer() -> None:
+        with lock.write():
+            order.append("writer")
+
+    def second_reader() -> None:
+        with lock.read():
+            order.append("reader2")
+
+    a = threading.Thread(target=first_reader)
+    a.start()
+    time.sleep(0.05)
+    w = threading.Thread(target=writer)
+    w.start()
+    time.sleep(0.05)
+    b = threading.Thread(target=second_reader)
+    b.start()
+    time.sleep(0.05)
+    gate.set()
+    for t in (a, w, b):
+        t.join()
+    assert order == ["writer", "reader2"]

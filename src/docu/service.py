@@ -16,7 +16,6 @@ import hmac
 import json
 import logging
 import os
-import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +30,7 @@ from .chunking import Chunk
 from .corpus import fingerprint_bytes
 from .generation import ABSTAIN, build_messages, parse_answer
 from .jobs import JobRunner, QueueFullError
-from .ops import Metrics, RateLimiter
+from .ops import Metrics, RateLimiter, RWLock
 from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from .synth import Generator
 
@@ -83,7 +82,7 @@ class ServiceState:
     ingestor: Ingestor | None = None
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
     persist: Callable[[], None] | None = None
-    lock: threading.RLock = field(default_factory=threading.RLock)
+    rw: RWLock = field(default_factory=RWLock)
     # One long-lived inference thread: torch ran ~1.5-2x slower in short-lived
     # pool threads (each pays its own OpenMP warm-up), see docs/benchmarks.
     executor: ThreadPoolExecutor | None = None
@@ -192,6 +191,7 @@ Caller = Annotated[ApiKey, Depends(get_caller)]
 def create_app(state: ServiceState) -> FastAPI:
     app = FastAPI(title="doc-understanding", docs_url=None, redoc_url=None)
     app.state.docu = state
+    state.retriever.read_lock = state.rw.read
 
     @app.middleware("http")
     async def count_requests(request: Request, call_next: Callable[..., Any]) -> Any:
@@ -209,7 +209,7 @@ def create_app(state: ServiceState) -> FastAPI:
         supplied = header[7:] if header.lower().startswith("bearer ") else ""
         if not hmac.compare_digest(supplied, state.metrics_token):
             raise HTTPException(401, "invalid token")
-        with state.lock:
+        with state.rw.read():
             return state.metrics.render(len(state.index))
 
     @app.get("/healthz")
@@ -218,7 +218,7 @@ def create_app(state: ServiceState) -> FastAPI:
 
     @app.get("/readyz")
     def readyz() -> dict[str, Any]:
-        with state.lock:
+        with state.rw.read():
             return {
                 "status": "ready" if len(state.index) else "empty",
                 "chunks": len(state.index),
@@ -230,14 +230,9 @@ def create_app(state: ServiceState) -> FastAPI:
     def search(body: SearchRequest, who: Caller) -> SearchResponse:
         start = time.perf_counter()
 
-        def work() -> tuple[Any, str]:
-            with state.lock:
-                return (
-                    state.retriever.retrieve(body.query, who.principal),
-                    state.index.index_version,
-                )
-
-        result, version = state.run(work)
+        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
+        with state.rw.read():
+            version = state.index.index_version
         elapsed_ms = (time.perf_counter() - start) * 1000
         state.metrics.observe_search(elapsed_ms, result.cache_hit, result.reranked)
         log.info(
@@ -260,11 +255,7 @@ def create_app(state: ServiceState) -> FastAPI:
         if state.generator is None:
             raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
 
-        def work() -> Any:
-            with state.lock:
-                return state.retriever.retrieve(body.query, who.principal)
-
-        result = state.run(work)
+        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
         hits = result.hits[: state.answer_contexts]
         if not hits:
             return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
@@ -293,11 +284,7 @@ def create_app(state: ServiceState) -> FastAPI:
         if generator is None or not hasattr(generator, "stream"):
             raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
 
-        def work() -> Any:
-            with state.lock:
-                return state.retriever.retrieve(body.query, who.principal)
-
-        result = state.run(work)
+        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
         hits = result.hits[: state.answer_contexts]
 
         def events() -> Iterator[str]:
@@ -371,7 +358,7 @@ def create_app(state: ServiceState) -> FastAPI:
         def work() -> int:
             chunks, vectors = ingestor(data, filename, doc_id)
             record = DocumentRecord(doc_id, who.tenant, "v1", groups)
-            with state.lock:
+            with state.rw.write():
                 state.index.add_document(record, chunks, vectors)
                 if state.persist:
                     state.persist()
@@ -379,7 +366,7 @@ def create_app(state: ServiceState) -> FastAPI:
 
         if wait:  # synchronous: the caller can afford the minutes
             count = work()
-            with state.lock:
+            with state.rw.write():
                 version = state.index.index_version
             return DocumentOut(doc_id=doc_id, chunks=count, index_version=version)
         try:
@@ -393,7 +380,7 @@ def create_app(state: ServiceState) -> FastAPI:
     def _job_out(job: Any) -> JobOut:
         version = None
         if job.status == "done":
-            with state.lock:
+            with state.rw.read():
                 version = state.index.index_version
         return JobOut(
             job_id=job.job_id,
@@ -415,7 +402,7 @@ def create_app(state: ServiceState) -> FastAPI:
     def update_acl(doc_id: str, body: AclBody, who: Caller) -> DocumentOut:
         if not who.ingest:
             raise HTTPException(403, "this key may not change document access")
-        with state.lock:
+        with state.rw.write():
             record = state.index.record(doc_id)
             if record is None or record.tenant != who.tenant:
                 raise HTTPException(404, "unknown document")
@@ -432,7 +419,7 @@ def create_app(state: ServiceState) -> FastAPI:
     def delete_document(doc_id: str, who: Caller) -> None:
         if not who.ingest:
             raise HTTPException(403, "this key may not delete documents")
-        with state.lock:
+        with state.rw.write():
             record = state.index.record(doc_id)
             if record is None or record.tenant != who.tenant:
                 raise HTTPException(404, "unknown document")

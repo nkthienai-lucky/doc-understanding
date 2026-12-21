@@ -478,3 +478,73 @@ def test_unaccented_queries_use_their_own_bm25_weight():
     )
     off = Retriever(index, emb, None, lexical).retrieve("thu viec", ALICE)
     assert off.hits  # the unaccented weight (not bm25_weight=0) drove the ranking
+
+
+def test_concurrent_searches_while_documents_are_added_and_removed():
+    import threading
+
+    from docu.ops import RWLock
+
+    emb = BagEmbedder()
+    index = HybridIndex()
+    index.compact_min_rows = 5
+    rw = RWLock()
+    for n in range(6):
+        _add(index, emb, f"base{n}", _texts(6, f"base{n}"))
+    ret = Retriever(
+        index,
+        emb,
+        None,
+        RetrievalConfig(cache_size=8, candidates=40, top_k=10),
+        rw.read,
+    )
+    errors: list[BaseException] = []
+    stop = threading.Event()
+
+    def searcher(seed: int) -> None:
+        queries = ["nghi phep luong", "thu viec bao hiem", "doc3 luong"]
+        try:
+            i = seed
+            while not stop.is_set():
+                result = ret.retrieve(queries[i % 3], ALICE)
+                with rw.read():
+                    live = set(index.allowed_docs(ALICE))
+                # every hit must belong to a document that exists *now or a moment ago*
+                for hit in result.hits:
+                    assert hit.chunk.doc_id.startswith(("base", "tmp"))
+                assert len(result.hits) <= 10 and live
+                i += 1
+        except BaseException as error:  # noqa: BLE001 - surfaced by the main thread
+            errors.append(error)
+
+    def mutator() -> None:
+        try:
+            for n in range(25):
+                with rw.write():
+                    _add(index, emb, f"tmp{n}", _texts(5, f"tmp{n}"))
+                if n >= 3:
+                    with rw.write():
+                        index.remove_document(f"tmp{n - 3}")
+                if n % 7 == 0:
+                    with rw.write():
+                        index.set_acl(
+                            "base1", frozenset({"g"}) if n % 2 else frozenset()
+                        )
+        except BaseException as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=searcher, args=(i,)) for i in range(4)]
+    for t in threads:
+        t.start()
+    m = threading.Thread(target=mutator)
+    m.start()
+    m.join()
+    stop.set()
+    for t in threads:
+        t.join()
+    assert not errors, errors[0]
+    final = Retriever(
+        index, emb, None, RetrievalConfig(cache_size=0, candidates=200, top_k=200)
+    )
+    docs = {h.chunk.doc_id for h in final.retrieve("nghi phep luong", ALICE).hits}
+    assert not docs & {f"tmp{n}" for n in range(22)}  # removed documents are gone

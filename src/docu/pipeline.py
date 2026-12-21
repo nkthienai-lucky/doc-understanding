@@ -14,16 +14,19 @@ the models can be swapped or faked in tests:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import statistics
+import threading
 import time
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -34,6 +37,10 @@ from .chunking import Chunk
 from .corpus import normalize_text
 from .sparse import SparseBM25
 from .types import Hit
+
+
+def _run_here[T](work: Callable[[], T]) -> T:
+    return work()
 
 
 class Embedder(Protocol):
@@ -418,18 +425,31 @@ class HybridIndex:
 
 
 class Retriever:
+    """Hybrid retrieval over a :class:`HybridIndex`.
+
+    Thread-safety: ``retrieve`` may be called from many threads at once. Index
+    reads happen under ``read_lock`` (a reader/writer lock's read side in the
+    service); model work (query embedding, reranking) goes through ``run`` so the
+    caller can pin it to one inference thread without holding the index lock.
+    """
+
     def __init__(
         self,
         index: HybridIndex,
         embedder: Embedder,
         reranker: Reranker | None = None,
         config: RetrievalConfig | None = None,
+        read_lock: Callable[
+            [], contextlib.AbstractContextManager[Any]
+        ] = contextlib.nullcontext,
     ) -> None:
         self.index = index
         self.embedder = embedder
         self.reranker = reranker
         self.config = config or RetrievalConfig()
+        self.read_lock = read_lock
         self._cache: OrderedDict[tuple[str, str, str, str], list[Hit]] = OrderedDict()
+        self._cache_lock = threading.Lock()
 
     def _cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
         cfg = self.config
@@ -446,65 +466,87 @@ class Retriever:
             shape + (":r" if self.reranker else ":n"),
         )
 
-    def retrieve(self, query: str, principal: Principal) -> RetrievalResult:
+    def retrieve(
+        self,
+        query: str,
+        principal: Principal,
+        run: Callable[[Callable[[], Any]], Any] = _run_here,
+    ) -> RetrievalResult:
         cfg = self.config
         timings: dict[str, float] = {}
-        allowed = self.index.allowed_docs(principal)
-        key = self._cache_key(query, principal)
-        cached = self._cache.get(key) if cfg.cache_size else None
-        if cached is not None:
-            self._cache.move_to_end(key)
-            # ADR-005 §4: re-check every cited document on a hit.
-            hits = [h for h in cached if h.chunk.doc_id in allowed]
-            return RetrievalResult(hits=hits, cache_hit=True)
-
-        t0 = time.perf_counter()
         unaccented = cfg.restore_accents and is_unaccented(query)
-        dense_query = self.index.restorer.restore(query) if unaccented else query
-        qvec = self.embedder.embed_query(dense_query)
-        t1 = time.perf_counter()
-        vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
-        bm25_ids = self.index.search_bm25(query, cfg.candidates, allowed)
-        fused = [
-            cid
-            for cid, _ in reciprocal_rank_fusion(
-                [vector_ids, bm25_ids],
-                cfg.rrf_k,
-                [
-                    cfg.vector_weight,
-                    cfg.unaccented_bm25_weight if unaccented else cfg.bm25_weight,
-                ],
-            )
-        ]
-        t2 = time.perf_counter()
-        timings["embed_query"] = (t1 - t0) * 1000
-        timings["search"] = (t2 - t1) * 1000
 
-        agree = bool(vector_ids and bm25_ids and vector_ids[0] == bm25_ids[0])
-        rerank = (
-            self.reranker is not None
-            and cfg.rerank_n > 0
-            and len(fused) > 1
-            and not (cfg.skip_rerank_when_agree and agree)
-        )
-        if rerank and self.reranker is not None:
-            shortlist = fused[: cfg.rerank_n]
-            scores = self.reranker.score(
-                query, [self.index.chunk(c).text for c in shortlist]
+        # A: cache and the (accent-restored) dense query, under the read lock.
+        with self.read_lock():
+            allowed = self.index.allowed_docs(principal)
+            key = self._cache_key(query, principal)
+            with self._cache_lock:
+                cached = self._cache.get(key) if cfg.cache_size else None
+                if cached is not None:
+                    self._cache.move_to_end(key)
+            if cached is not None:
+                # ADR-005 §4: re-check every cited document on a hit.
+                hits = [h for h in cached if h.chunk.doc_id in allowed]
+                return RetrievalResult(hits=hits, cache_hit=True)
+            dense_query = self.index.restorer.restore(query) if unaccented else query
+
+        # B: model work, on the inference thread, without the index lock.
+        t0 = time.perf_counter()
+        qvec = run(partial(self.embedder.embed_query, dense_query))
+        t1 = time.perf_counter()
+
+        # C: index search; parallel with other queries' searches.
+        with self.read_lock():
+            allowed = self.index.allowed_docs(principal)  # may have changed during B
+            key = self._cache_key(query, principal)
+            vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
+            bm25_ids = self.index.search_bm25(query, cfg.candidates, allowed)
+            fused = [
+                cid
+                for cid, _ in reciprocal_rank_fusion(
+                    [vector_ids, bm25_ids],
+                    cfg.rrf_k,
+                    [
+                        cfg.vector_weight,
+                        cfg.unaccented_bm25_weight if unaccented else cfg.bm25_weight,
+                    ],
+                )
+            ]
+            agree = bool(vector_ids and bm25_ids and vector_ids[0] == bm25_ids[0])
+            rerank = (
+                self.reranker is not None
+                and cfg.rerank_n > 0
+                and len(fused) > 1
+                and not (cfg.skip_rerank_when_agree and agree)
             )
+            shortlist = fused[: cfg.rerank_n] if rerank else []
+            shortlist_texts = [self.index.chunk(c).text for c in shortlist]
+            t2 = time.perf_counter()
+            timings["embed_query"] = (t1 - t0) * 1000
+            timings["search"] = (t2 - t1) * 1000
+
+            if not rerank:
+                hits = [
+                    Hit(chunk=self.index.chunk(cid), score=1.0 / (rank + 1))
+                    for rank, cid in enumerate(fused[: cfg.top_k])
+                ]
+
+        if rerank and self.reranker is not None:
+            reranker = self.reranker
+            scores = run(partial(reranker.score, query, shortlist_texts))
             totals = combine_scores(scores, cfg.rank_prior_weight)
             order = sorted(range(len(shortlist)), key=lambda i: (-totals[i], i))
             ranked = [shortlist[i] for i in order] + fused[cfg.rerank_n :]
             timings["rerank"] = (time.perf_counter() - t2) * 1000
-        else:
-            ranked = fused
-        hits = [
-            Hit(chunk=self.index.chunk(cid), score=1.0 / (rank + 1))
-            for rank, cid in enumerate(ranked[: cfg.top_k])
-        ]
+            with self.read_lock():
+                hits = [
+                    Hit(chunk=self.index.chunk(cid), score=1.0 / (rank + 1))
+                    for rank, cid in enumerate(ranked[: cfg.top_k])
+                ]
         if cfg.cache_size:
-            self._cache[key] = hits
-            self._cache.move_to_end(key)
-            while len(self._cache) > cfg.cache_size:
-                self._cache.popitem(last=False)
+            with self._cache_lock:
+                self._cache[key] = hits
+                self._cache.move_to_end(key)
+                while len(self._cache) > cfg.cache_size:
+                    self._cache.popitem(last=False)
         return RetrievalResult(hits=hits, reranked=rerank, stage_ms=timings)
