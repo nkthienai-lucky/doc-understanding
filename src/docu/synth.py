@@ -77,18 +77,33 @@ def _norm(text: str) -> str:
 
 
 def parse_response(raw: str) -> list[dict[str, Any]]:
-    """Extract the JSON array of items; tolerate think blocks and code fences."""
+    """Extract JSON objects from a reply.
+
+    Accepts a JSON array, or a sequence of objects (one per line, which small
+    models often emit instead). Think blocks and code fences are ignored.
+    """
     text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
     start, end = text.find("["), text.rfind("]")
-    if start < 0 or end <= start:
-        return []
-    try:
-        value = json.loads(text[start : end + 1])
-    except json.JSONDecodeError:
-        return []
-    if not isinstance(value, list):
-        return []
-    return [item for item in value if isinstance(item, dict)]
+    if 0 <= start < end:
+        try:
+            value = json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            value = None
+        if isinstance(value, list):
+            return [item for item in value if isinstance(item, dict)]
+    decoder = json.JSONDecoder()
+    items: list[dict[str, Any]] = []
+    position = text.find("{")
+    while position >= 0:
+        try:
+            value, stop = decoder.raw_decode(text, position)
+        except json.JSONDecodeError:
+            position = text.find("{", position + 1)
+            continue
+        if isinstance(value, dict):
+            items.append(value)
+        position = text.find("{", stop)
+    return items
 
 
 def validate_item(item: dict[str, Any], chunk_text: str) -> tuple[bool, str]:

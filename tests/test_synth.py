@@ -58,6 +58,12 @@ def test_parse_response_tolerates_think_and_fences():
     assert parse_response("[{bad") == []
 
 
+def test_parse_response_accepts_one_object_per_line_and_skips_garbage():
+    a, b = item(), item("Thử việc có được làm lại không nhỉ?")
+    raw = json.dumps(a) + "\n\n" + json.dumps(b) + "\nghi chú thừa {hỏng"
+    assert parse_response(raw) == [a, b]
+
+
 @pytest.mark.parametrize(
     ("changes", "reason"),
     [
