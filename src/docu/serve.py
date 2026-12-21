@@ -20,7 +20,7 @@ from typing import Any, TypeVar
 from . import _env  # noqa: F401  (must run before numpy is imported)
 from .chunking import Chunk, chunk_blocks
 from .generation import OpenAICompatibleGenerator
-from .ops import RateLimiter
+from .ops import InferenceThread, RateLimiter
 from .pipeline import Embedder, HybridIndex, Reranker, RetrievalConfig, Retriever
 from .service import Ingestor, ServiceState, create_app, settings_from_env
 from .shards import ShardedIndex
@@ -75,12 +75,17 @@ def make_ingestor(
     return ingest
 
 
+def _background(executor: Any) -> Callable[[Callable[[], Any]], Any]:
+    """Low-priority submit when the executor has one (ingest yields to queries)."""
+    return getattr(executor, "submit_background", executor.submit)  # type: ignore[no-any-return]
+
+
 def build_state(
     env: dict[str, str],
     embedder: Embedder,
     reranker: Reranker | None,
     ingestor: Ingestor | None = None,
-    executor: ThreadPoolExecutor | None = None,
+    executor: ThreadPoolExecutor | InferenceThread | None = None,
     embedder_id: str = "",
     vector_matmul: Callable[..., Any] | None = None,
 ) -> ServiceState:
@@ -138,7 +143,7 @@ def build_state(
         if ingestor is not None
         else make_ingestor(
             embedder,
-            (lambda work: executor.submit(work).result()) if executor else None,
+            (lambda work: _background(executor)(work).result()) if executor else None,
         ),
         persist=lambda: index.save(data_dir, embedder_id),
         executor=executor,
@@ -166,7 +171,7 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
     def init_thread() -> None:
         torch.set_num_threads(threads)  # per-thread setting: do it where inference runs
 
-    executor = ThreadPoolExecutor(max_workers=1, initializer=init_thread)
+    executor = InferenceThread(initializer=init_thread)
 
     model_name = os.environ.get("DOCU_EMBED_MODEL", EMBED_MODEL)
 

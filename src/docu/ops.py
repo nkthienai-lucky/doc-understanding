@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import itertools
 import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future
 from dataclasses import dataclass, field
+from typing import Any
 
 LATENCY_BUCKETS_MS = (25, 50, 100, 200, 300, 500, 1000, 2000, 5000)
 
@@ -168,3 +171,49 @@ class RWLock:
             with self._cond:
                 self._writer = False
                 self._cond.notify_all()
+
+
+class InferenceThread:
+    """One long-lived worker with two priorities: queries first, ingest after.
+
+    ``submit`` (queries) always runs before ``submit_background`` (embedding for
+    document ingest), so a query waits at most for the batch already running, not for
+    the batches queued before it. Same ``submit(...).result()`` shape as
+    ``ThreadPoolExecutor(1)``, which it replaces in the service.
+    """
+
+    def __init__(self, initializer: Callable[[], None] | None = None) -> None:
+        import queue
+
+        self._queue: queue.PriorityQueue[
+            tuple[int, int, Future[Any], Callable[[], Any]]
+        ] = queue.PriorityQueue()
+        self._seq = itertools.count()
+        self._initializer = initializer
+        self._thread = threading.Thread(
+            target=self._loop, name="inference", daemon=True
+        )
+        self._thread.start()
+
+    def _loop(self) -> None:
+        if self._initializer is not None:
+            self._initializer()
+        while True:
+            _, _, future, work = self._queue.get()
+            if not future.set_running_or_notify_cancel():
+                continue
+            try:
+                future.set_result(work())
+            except BaseException as error:  # noqa: BLE001 - delivered via the future
+                future.set_exception(error)
+
+    def _put(self, priority: int, work: Callable[[], Any]) -> Future[Any]:
+        future: Future[Any] = Future()
+        self._queue.put((priority, next(self._seq), future, work))
+        return future
+
+    def submit(self, work: Callable[[], Any]) -> Future[Any]:
+        return self._put(0, work)
+
+    def submit_background(self, work: Callable[[], Any]) -> Future[Any]:
+        return self._put(1, work)

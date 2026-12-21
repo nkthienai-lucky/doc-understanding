@@ -1,3 +1,5 @@
+import pytest
+
 from docu.ops import Metrics, RateLimiter
 
 
@@ -143,3 +145,53 @@ def test_a_waiting_writer_is_not_starved_by_new_readers():
     for t in (a, w, b):
         t.join()
     assert order == ["writer", "reader2"]
+
+
+def test_inference_thread_runs_queries_before_queued_background_work():
+    import threading
+    from functools import partial
+
+    from docu.ops import InferenceThread
+
+    worker = InferenceThread()
+    gate = threading.Event()
+    order: list[str] = []
+
+    started = threading.Event()
+
+    def first_job() -> None:
+        started.set()
+        gate.wait(5)
+        order.append("running")
+
+    def record(label: str) -> str:
+        order.append(label)
+        return label
+
+    first = worker.submit_background(first_job)
+    assert started.wait(5)  # the first job is running, the rest queue behind it
+    background = [worker.submit_background(partial(record, f"bg{i}")) for i in range(3)]
+    query = worker.submit(lambda: record("query"))
+    gate.set()
+    assert query.result(timeout=5) == "query"
+    first.result(timeout=5)
+    for future in background:
+        future.result(timeout=5)
+    assert order[:2] == ["running", "query"]  # the query did not wait for bg0..bg2
+    assert order[2:] == ["bg0", "bg1", "bg2"]
+
+
+def test_inference_thread_delivers_errors_and_runs_initializer_in_its_thread():
+    import threading
+
+    from docu.ops import InferenceThread
+
+    seen: list[int] = []
+    worker = InferenceThread(initializer=lambda: seen.append(threading.get_ident()))
+
+    def boom() -> None:
+        raise ValueError("x")
+
+    with pytest.raises(ValueError, match="x"):
+        worker.submit(boom).result(timeout=5)
+    assert worker.submit(threading.get_ident).result(timeout=5) == seen[0]

@@ -30,7 +30,7 @@ from .chunking import Chunk
 from .corpus import fingerprint_bytes
 from .generation import ABSTAIN, build_messages, parse_answer
 from .jobs import JobRunner, QueueFullError
-from .ops import Metrics, RateLimiter, RWLock
+from .ops import InferenceThread, Metrics, RateLimiter, RWLock
 from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from .shards import ShardedIndex
 from .synth import Generator
@@ -86,7 +86,7 @@ class ServiceState:
     rw: RWLock = field(default_factory=RWLock)
     # One long-lived inference thread: torch ran ~1.5-2x slower in short-lived
     # pool threads (each pays its own OpenMP warm-up), see docs/benchmarks.
-    executor: ThreadPoolExecutor | None = None
+    executor: ThreadPoolExecutor | InferenceThread | None = None
     limiter: RateLimiter = field(default_factory=lambda: RateLimiter(0.0, 1))
     metrics: Metrics = field(default_factory=Metrics)
     metrics_token: str = ""
