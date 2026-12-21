@@ -108,6 +108,25 @@ Thông lượng bão hòa ~4–5 QPS: **mức khởi đầu 5 QPS (Q2) vượt s
 
 Luật đồng thuận cắt 28–38% công việc xếp hạng lại với mất mát không phân biệt được với 0 trên 96 câu (khoảng tin cậy rộng). Chưa đo tăng QPS thực tế; ước lượng ~+25–35% sức chứa.
 
+## Vòng 11 — pilot ADR-006: sinh câu hỏi lúc nạp bằng Qwen3-1.7B cục bộ (kết quả âm tính)
+
+Cách làm: `qwen3:1.7b` qua Ollama trên máy này (dữ liệu không rời máy, ADR-004 `strict`), 3 câu mỗi đoạn kèm câu trả lời và bằng chứng nguyên văn, kiểm bám nguồn bằng [`docu.synth`](../../src/docu/synth.py) (bằng chứng phải là chuỗi con nguyên văn của đoạn), khử trùng; ~29 s mỗi đoạn, 107 phút cho 223 đoạn. Kết quả: **292 câu, chỉ phủ 138/223 đoạn (62%)**; 85 đoạn không có câu nào qua kiểm (chủ yếu `evidence_not_verbatim`). Câu hỏi sinh nằm ngoài repo, không vào `dev`/`held-out`. Lọc doc2query--: bỏ 30% điểm cross-encoder thấp nhất (còn 205 câu). Đo cùng bộ `smoke` 96 câu, bootstrap ghép cặp so với cấu hình cơ sở cùng N:
+
+| Biến thể | N | Hit@5 | MRR@5 | dMRR so với cơ sở [CI 95%] |
+|---|---|---|---|---|
+| cơ sở (vector + BM25, RRF) | 0 | 0,875 | 0,706 | — |
+| BM25 mở rộng bằng câu hỏi sinh | 0 | 0,875 | 0,699 | −0,007 [−0,043, +0,025] |
+| kênh ngân hàng câu hỏi (danh sách RRF thứ ba) | 0 | 0,583 | 0,443 | **−0,263 [−0,354, −0,173]** |
+| mở rộng + kênh | 0 | 0,562 | 0,435 | **−0,271 [−0,364, −0,180]** |
+| mở rộng + kênh, đã lọc | 0 | 0,531 | 0,370 | **−0,336 [−0,430, −0,243]** |
+| cơ sở + xếp hạng lại | 6 | 0,885 | 0,781 | — |
+| BM25 mở rộng | 6 | 0,906 | 0,787 | +0,006 [−0,014, +0,032] |
+| kênh ngân hàng câu hỏi | 6 | 0,625 | 0,557 | **−0,224 [−0,323, −0,128]** |
+| mở rộng + kênh | 6 | 0,615 | 0,543 | **−0,238 [−0,337, −0,140]** |
+| mở rộng + kênh, đã lọc | 6 | 0,604 | 0,519 | **−0,262 [−0,357, −0,164]** |
+
+**Kết luận:** với model 1,7B, sinh câu hỏi lúc nạp **không giúp**: mở rộng BM25 trung tính, kênh ngân hàng câu hỏi **làm hại** (và làm chậm ~70–100 ms ở p95). Nguyên nhân khả dĩ, chưa kiểm: nhiều câu hỏi sinh quá chung ("Bộ luật Lao động điều chỉnh những lĩnh vực nào?") nên khớp với nhiều truy vấn và kéo đoạn sai lên; lọc theo điểm với đoạn nguồn không loại được loại câu này (điểm cao nhưng không phân biệt); chỉ phủ 62% đoạn nên kênh bỏ sót. Chưa thử: model lớn hơn qua gateway (ADR-004), bộ lọc tính đặc thù (loại câu khớp nhiều đoạn), sinh bằng bối cảnh điều luật, dùng câu sinh cho việc (c)–(e) của ADR-006 (tinh chỉnh, chưng cất, nhãn bộ định tuyến). **Cổng thử của ADR-006 (tăng ≥ +3 nDCG@10 trên câu hỏi thật của `dev`) không thể đánh giá ở đây** vì chưa có `dev` thật; ADR-006 giữ `Proposed`. Không dùng kết quả này để bác ADR-006 nói chung, chỉ bác cấu hình pilot này.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
