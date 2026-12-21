@@ -13,7 +13,7 @@ Dịch vụ thật (`python -m docu.serve`, `DOCU_CACHE_SIZE=0`, `DOCU_RATE_LIMI
 | 4 | 17–19 | 204–232 ms | 257–269 ms | 0 | 0,958 / 0,873 | 0,812 / 0,681 |
 | 8 | 17–19 | 423–473 ms | 485–557 ms | 0 | 0,958 / 0,873 | 0,812 / 0,681 |
 
-Thông lượng bão hòa **~17–19 QPS** (cấu hình cũ: ~5 QPS) và p95 một client `71 ms` (cũ: `274–315 ms`), do bỏ cross-encoder và dùng bộ nhúng nhanh hơn. Mức khởi đầu 5 QPS (Q2) có dư địa ~3,5 lần trên 4 vCPU (đo vòng kín; chưa đo vòng mở và độ trễ đuôi lâu dài). **Lần đo đầu bị `429` ở 137–189/192 yêu cầu** vì giới hạn tốc độ mặc định 10 yêu cầu/giây mỗi khóa (cơ chế đúng): đo năng lực phải đặt `DOCU_RATE_LIMIT_RPS=0`; số Hit@5 của lần đo đó (chỉ dựa trên vài yêu cầu thành công) bị loại. Chỉ mục lưu kèm tên mô hình nhúng và dịch vụ **từ chối nạp** chỉ mục không khớp (đã kiểm: chỉ mục cũ của Qwen bị từ chối với thông báo yêu cầu nạp lại).
+Thông lượng bão hòa **~17–19 QPS** (cấu hình cũ: ~5 QPS) và p95 một client `71 ms` (cũ: `274–315 ms`), do bỏ cross-encoder và dùng bộ nhúng nhanh hơn. Mức khởi đầu 5 QPS (Q2) có dư địa ~3,5 lần **chỉ với kho nhỏ này (223 đoạn)**: ở 500 nghìn đoạn thông lượng chỉ ~4,7 QPS (xem [scaling](./2026-12-21-scaling.md)). Đo vòng kín; chưa đo vòng mở và độ trễ đuôi lâu dài. **Lần đo đầu bị `429` ở 137–189/192 yêu cầu** vì giới hạn tốc độ mặc định 10 yêu cầu/giây mỗi khóa (cơ chế đúng): đo năng lực phải đặt `DOCU_RATE_LIMIT_RPS=0`; số Hit@5 của lần đo đó (chỉ dựa trên vài yêu cầu thành công) bị loại. Chỉ mục lưu kèm tên mô hình nhúng và dịch vụ **từ chối nạp** chỉ mục không khớp (đã kiểm: chỉ mục cũ của Qwen bị từ chối với thông báo yêu cầu nạp lại).
 
 ---
 
