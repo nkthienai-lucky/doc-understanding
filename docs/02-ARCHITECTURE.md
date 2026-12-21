@@ -124,7 +124,9 @@ Phần dưới đây ghi **cái đã chạy được** để tách khỏi thiế
 | Tìm lai + RRF | `docu.pipeline.HybridIndex`, `docu.sparse` (BM25 ngược), `docu.bm25` (tokenizer) | chạy; BM25 13 ms ở 60 nghìn đoạn (trước 1357 ms), vector chính xác 36 ms ở 500 nghìn đoạn ([docs/benchmarks](./benchmarks/2026-12-21-scaling.md)); mở rộng tới ~500 nghìn đoạn chưa đo trọn pipeline |
 | Xếp hạng lại | `docu.models.CrossEncoderReranker` (mMiniLMv2, bf16/AMX), tùy chọn `DOCU_RERANK=1` | **tắt mặc định**: với bộ nhúng đúng không đo được lợi ích (dMRR −0,006…+0,005, CI chứa 0) và tốn ~150 ms |
 | Lọc quyền (ADR-005) | lọc **trước** top-k trong cả vector lẫn BM25; khóa bộ đệm theo `tenant + acl_scope + index_version`, kiểm lại quyền khi trúng | chạy, có test rò rỉ quyền |
-| Dịch vụ HTTP | `docu.service`, `docu.serve` | chạy; khóa API → tenant/nhóm; một luồng suy luận chuyên dụng |
+| Dịch vụ HTTP | `docu.service`, `docu.serve` | chạy; khóa API → tenant/nhóm; một luồng suy luận chuyên dụng hai mức ưu tiên (`docu.ops.InferenceThread`: truy vấn trước, nhúng khi nạp sau, lô 2 đoạn) |
+| Chia mảnh theo tenant | `docu.shards.ShardedIndex` (`DOCU_SHARD_BY_TENANT=1`) | chạy, có test; 200 nghìn đoạn/10 tenant: 7,5 → 13,8 QPS; 500 nghìn đoạn: p99 183–272 ms so với 483–800 ms khi nạp liên tục |
+| Nạp nền | `docu.jobs`, bộ phân tích `nice 10` + 2 luồng (`DOCU_PARSE_*`) | chạy; **chưa cô lập hoàn toàn**: Docling thật + nhúng khi nạp trong cùng tiến trình đưa p99 truy vấn lên ~0,6 s (từ 0,15 s). Triển khai thật nên chạy nạp trên bản sao/vCPU riêng (ghim lõi trong cùng tiến trình đã đo: không giúp, vòng 21c) |
 | Tạo sinh | `docu.generation` + `docu.provider_http` qua gateway (ADR-004) | **chưa kiểm với gateway thật**; tắt mặc định |
 | Câu hỏi sinh lúc nạp (ADR-006) | `docu.synth` | pilot không có lợi ích có ý nghĩa; **không** nằm trong đường truy vấn |
 | Bộ định tuyến, bộ đệm câu trả lời gần nghĩa (M4), OCR/bản scan | — | chưa làm |
