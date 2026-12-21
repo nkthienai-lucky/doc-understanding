@@ -17,7 +17,7 @@ test = ["pytest>=8,<10"]
 # In-process embedder and reranker (bf16 on CPU). Install torch from the CPU index.
 models = ["sentence-transformers>=5,<7"]
 service = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1", "python-multipart>=0.0.9"]
-dev = ["pytest>=8,<10", "ruff>=0.15", "mypy>=2,<3", "fastapi>=0.115,<1", "httpx>=0.27", "python-multipart>=0.0.9"]
+dev = ["pytest>=8,<10", "ruff>=0.15", "mypy>=2,<3", "fastapi>=0.115,<1", "httpx>=0.27", "python-multipart>=0.0.9", "uvicorn>=0.34,<1"]
 
 [build-system]
 requires = ["hatchling"]
