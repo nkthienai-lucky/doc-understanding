@@ -383,6 +383,23 @@ Cấu hình `rerank_n=6`, bỏ qua khi hai nhánh đồng ý; cùng 96 + 96 câu
 - Sau sửa, xếp hạng lại có lợi ích có ý nghĩa thống kê cả ở câu gõ không dấu (+0,055…+0,062 MRR cho cửa sổ 160); cửa sổ 160 ngang cả đoạn nhưng nhanh hơn ~2,4 lần (259 / 458 ms so với 558 / 1098 ms). Đây là bằng chứng độc lập một phần với lựa chọn cấu hình ở vòng 24, vì câu hỏi gốc vẫn là cùng bộ.
 - Khuyến nghị cập nhật: nếu bật xếp hạng lại thì dùng cửa sổ 160 (`DOCU_RERANK_WINDOW=160`).
 
+### Vòng 24d — định tuyến xếp hạng lại theo truy vấn (kết quả âm)
+
+Mục tiêu: giữ lợi ích của xếp hạng lại (cửa sổ 160, `bge-reranker-v2-m3`) mà chỉ xếp hạng lại một phần truy vấn. Mô phỏng ngoại tuyến trên cả bốn bộ (gốc, diễn đạt lại, và hai bộ không dấu; 384 câu), mỗi câu có sẵn kết quả "không xếp hạng lại" và "luôn xếp hạng lại". Tín hiệu: hai nhánh đồng ý ở hạng 1 (`agree`); độ chênh cosin giữa hai vector gần nhất (`margin`); hạng 1 của vector có nằm trong top-5 BM25 không.
+
+| Chính sách | tỉ lệ xếp hạng lại | MRR@5 gộp | gốc | diễn đạt lại | không dấu | diễn đạt lại không dấu |
+|---|---|---|---|---|---|---|
+| không bao giờ | 0 | 0,693 | 0,880 | 0,698 | 0,808 | 0,386 |
+| luôn luôn | 1,00 | 0,743 | 0,913 | 0,742 | 0,863 | 0,454 |
+| **bỏ qua khi `agree` (mặc định)** | **0,65** | **0,742** | 0,913 | 0,744 | 0,863 | 0,449 |
+| `margin < 0,01` | 0,21 | 0,720 | 0,900 | 0,738 | 0,828 | 0,415 |
+| `margin < 0,02` | 0,41 | 0,725 | 0,905 | 0,727 | 0,839 | 0,428 |
+| `margin < 0,04` | 0,66 | 0,740 | 0,912 | 0,739 | 0,858 | 0,452 |
+| hạng 1 vector không nằm trong top-5 BM25 | 0,44 | 0,726 | 0,888 | 0,739 | 0,831 | 0,445 |
+
+- Chính sách mặc định (bỏ qua khi hai nhánh đồng ý) đã gần tối ưu: giữ 99% lợi ích (0,742 so với 0,743) cho 65% truy vấn. Tín hiệu chênh cosin không tốt hơn ở cùng tỉ lệ (0,740 ở 0,66) và các ngưỡng rẻ hơn mất lợi ích tỉ lệ thuận (0,725 ở 0,41). Không có tín hiệu rẻ nào tách được nhóm "xếp hạng lại không giúp" tốt hơn việc hai nhánh đồng ý.
+- Kết luận: giữ nguyên chính sách hiện tại; muốn giảm chi phí xếp hạng lại phải giảm đầu vào (cửa sổ) hoặc giảm `rerank_n`, không phải bỏ thêm truy vấn.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
