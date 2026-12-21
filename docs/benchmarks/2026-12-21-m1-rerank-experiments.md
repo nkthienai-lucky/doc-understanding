@@ -218,6 +218,53 @@ Mô phỏng offline trên danh sách xếp hạng đã cache (vector top-50, BM2
 
 **Xác nhận đầu-cuối** (`bench/pipeline_eval.py`, cấu hình mặc định mới): không xếp hạng lại **Hit@5 `0,938` / MRR@5 `0,812`, p50 98 ms / p95 111 ms**; có xếp hạng lại **`0,948 / 0,858`**, p50 256 ms / p95 281 ms, xếp hạng lại 72% truy vấn; dMRR **+0,046 [+0,002, +0,092]**. So với cấu hình trước vòng này (không xếp hạng lại `0,875 / 0,706`; có `0,906 / 0,826`) riêng bước tìm lai tăng MRR +0,106 mà không tốn thêm độ trễ.
 
+## Vòng 16 — đính chính: bộ nhúng, dấu và bộ câu hỏi diễn đạt lại (thay thế các kết luận của vòng 7, 14 và 15)
+
+> **Đính chính.** Kết luận ở vòng 7 ("bỏ dấu trước khi nhúng tốt hơn có dấu", dMRR −0,25) và các tham số của vòng 14–15 (BM25 gấp đôi vector, xếp hạng lại có ích) **sai**. Nguyên nhân: `VectorRetriever` của docs-qa bỏ dấu *câu hỏi* trước khi nhúng, nên các thí nghiệm "có dấu" nhúng tài liệu có dấu nhưng câu hỏi bỏ dấu (lệch). Trên cùng bộ nhúng, phép đo nhất quán cho kết quả ngược lại. Các vòng 7, 14, 15 được giữ ở trên làm lịch sử; **không dùng các tham số đó**.
+
+**Bộ câu hỏi diễn đạt lại.** Bộ `smoke` do model soạn từ chính văn bản nên trùng từ vựng nhiều (trùng từ nội dung trung bình 0,55–0,70 với `gold_spans`), thiên vị BM25. 96 câu in-scope được 4 chuyên gia viết lại để giữ nghĩa và bằng chứng vàng nhưng đổi từ ngữ (trùng từ nội dung trung bình còn 0,25–0,31; vài câu đến 0,45–0,56 vì buộc giữ con số/thuật ngữ). Đo trên **cả hai bộ** (orig = 96, para = 96; cả hai đều do model soạn, nên đều có thể lệch phong cách; câu thật vẫn cần `dev` thật).
+
+**Tìm kiếm vector đơn, giữ dấu nhất quán ở tài liệu và câu hỏi** (đoạn 512/64, `eval/` như các vòng trước; [`lab12.py`](../../bench/experiments/README.md)):
+
+| Mô hình (giấy phép) | Gốc Hit@5 / MRR@5 | Diễn đạt lại Hit@5 / MRR@5 |
+|---|---|---|
+| Qwen3-Embedding-0.6B, bỏ dấu (cấu hình cũ, Apache-2.0) | 0,677 / 0,456 | 0,177 / 0,073 |
+| Qwen3-Embedding-0.6B, **có dấu** | 0,854 / 0,724 | 0,740 / 0,555 |
+| `BAAI/bge-m3` (MIT) | 0,865 / 0,747 | 0,802 / 0,595 |
+| `intfloat/multilingual-e5-large` (MIT; cắt 512 token) | 0,896 / 0,763 | 0,792 / 0,608 |
+| **`AITeamVN/Vietnamese_Embedding`** (bge-m3 tinh chỉnh tiếng Việt, Apache-2.0) | **0,948 / 0,838** | **0,812 / 0,648** |
+
+Cảnh báo: model card của `Vietnamese_Embedding` nói huấn luyện trên ~300 nghìn bộ ba tiếng Việt, nguồn không công bố và không dùng Zalo Legal 2021; không loại trừ được việc đã thấy luật lao động. `bge-m3` gốc (MIT, chưa tinh chỉnh) cho 0,80 trên bộ diễn đạt lại nên lợi thế của họ bge-m3 không chỉ do rò rỉ. Mặc định chọn `Vietnamese_Embedding`, cấu hình bằng `DOCU_EMBED_MODEL`; nên A/B với `bge-m3` trên `dev` thật. Nhúng nhanh hơn Qwen (223 đoạn: ~40–50 s so với ~70 s) và truy vấn nhanh hơn (xem p50 bên dưới). Các giá trị kiểm tra sức khỏe: nhúng bf16 và fp32 cho cosine 0,9998, nhúng đơn và theo lô khớp.
+
+**Chia đoạn (đo lại bằng định nghĩa "liên quan" công bằng cho đoạn nhỏ: chứa phần đầu/cuối của bằng chứng).** Vector đơn Qwen bỏ dấu: đoạn 512/256/128 từ cho Hit@5 `0,688 / 0,635 / 0,635` (gốc) và `0,188 / 0,115 / 0,135` (diễn đạt lại): không phải kích thước đoạn gây ra điểm thấp (nguyên nhân là bỏ dấu); chưa đo lại kích thước đoạn với bộ nhúng đúng.
+
+**BM25 đơn**: Hit@5 `0,938` / MRR@5 `0,815` (gốc) nhưng chỉ `0,500 / 0,290` (diễn đạt lại); quét 30 cặp `(k1, b)` không tốt hơn mặc định `(1,5; 0,75)`.
+
+**Trọng số RRF với vector có dấu** (192 câu gộp; lưới 3×2×3 trọng số/`k`, xếp hạng lại 0–8 ứng viên, [`sim13.py`](../../bench/experiments/README.md)):
+
+| Cấu hình | Gốc Hit@5 / MRR@5 | Diễn đạt lại Hit@5 / MRR@5 |
+|---|---|---|
+| chỉ vector | 0,948 / 0,838 | 0,812 / 0,648 |
+| RRF 1 : 1, `k=60` | 0,958 / 0,872 | 0,760 / 0,549 |
+| RRF 1 : 2, `k=10` (mặc định cũ) | 0,948 / 0,856 | 0,667 / **0,466** |
+| RRF 2 : 1, `k=10` | 0,958 / 0,875 | 0,812 / 0,630 |
+| **RRF 2 : 0,5, `k=10`** (mặc định mới) | **0,958 / 0,873** | **0,812 / 0,680** |
+
+Nghiêng RRF về BM25 (cũ) làm hại bộ diễn đạt lại (MRR 0,466 so với 0,648 của riêng vector). Cấu hình mới hơn riêng vector +0,038 MRR [+0,010, +0,067] (trong mẫu); kiểm định chéo (chọn trên nửa, đo nửa kia, 60 lần) +0,016, dương 47/60: lợi ích nhỏ nhưng thật.
+
+**Xếp hạng lại không còn giá trị** (cùng fusion 2 : 0,5): `mMiniLM` bf16, 4–8 ứng viên, có/không bỏ qua, hợp nhất điểm w=2…4: dMRR so với không xếp hạng lại từ −0,006 đến +0,005, mọi CI chứa 0, cả hai bộ. Mặc định: **tắt** (`DOCU_RERANK=1` để bật).
+
+**Xác nhận đầu-cuối** (`bench/pipeline_eval.py`, mã của repo, cấu hình mặc định, 4 vCPU, p95 gồm nhúng câu hỏi + tìm lai):
+
+| Bộ | Cấu hình | Hit@5 | MRR@5 | p50 / p95 |
+|---|---|---|---|---|
+| gốc | mặc định (không xếp hạng lại) | **0,958** | **0,871** | **43 / 50 ms** |
+| gốc | + xếp hạng lại | 0,958 | 0,868 | 51 / 187 ms |
+| diễn đạt lại | mặc định | **0,802** | **0,679** | **38 / 44 ms** |
+| diễn đạt lại | + xếp hạng lại | 0,812 | 0,684 | 163 / 190 ms |
+
+So với cấu hình trước vòng này: gốc MRR@5 `0,858` (p95 281 ms) → `0,871` (p95 **50 ms**); diễn đạt lại `0,303` (lai BM25-nặng; `0,400` kèm xếp hạng lại) → **`0,679`**.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.

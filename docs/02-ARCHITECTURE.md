@@ -120,15 +120,15 @@ Phần dưới đây ghi **cái đã chạy được** để tách khỏi thiế
 | Thành phần | Mã | Trạng thái |
 |---|---|---|
 | Phân tích PDF + chia đoạn 512/64 từ | `docu.parse`, `docu.chunking` | chạy; Docling, ~2 phút cho 90 trang |
-| Nhúng | `docu.models.QwenEmbedder` (Qwen3-Embedding-0.6B, bf16, bỏ dấu trước khi nhúng) | chạy trong tiến trình; bỏ dấu tốt hơn có dấu (dMRR@5 +0,25 [+0,16, +0,33]) |
+| Nhúng | `docu.models.SentenceEmbedder` (mặc định `AITeamVN/Vietnamese_Embedding`, bge-m3 tinh chỉnh, bf16, **giữ dấu**; đổi bằng `DOCU_EMBED_MODEL`) | chạy trong tiến trình; giữ dấu nhất quán hơn hẳn bỏ dấu (Hit@5 bộ diễn đạt lại 0,74 so với 0,18 với cùng Qwen3), xem [vòng 16](./benchmarks/2026-12-21-m1-rerank-experiments.md) |
 | Tìm lai + RRF | `docu.pipeline.HybridIndex`, `docu.sparse` (BM25 ngược), `docu.bm25` (tokenizer) | chạy; BM25 13 ms ở 60 nghìn đoạn (trước 1357 ms), vector chính xác 36 ms ở 500 nghìn đoạn ([docs/benchmarks](./benchmarks/2026-12-21-scaling.md)); mở rộng tới ~500 nghìn đoạn chưa đo trọn pipeline |
-| Xếp hạng lại | `docu.models.CrossEncoderReranker` (mMiniLMv2, bf16/AMX), 6 ứng viên, bỏ qua khi vector và BM25 đồng thuận | chạy; xếp hạng lại ~130–185 ms |
+| Xếp hạng lại | `docu.models.CrossEncoderReranker` (mMiniLMv2, bf16/AMX), tùy chọn `DOCU_RERANK=1` | **tắt mặc định**: với bộ nhúng đúng không đo được lợi ích (dMRR −0,006…+0,005, CI chứa 0) và tốn ~150 ms |
 | Lọc quyền (ADR-005) | lọc **trước** top-k trong cả vector lẫn BM25; khóa bộ đệm theo `tenant + acl_scope + index_version`, kiểm lại quyền khi trúng | chạy, có test rò rỉ quyền |
 | Dịch vụ HTTP | `docu.service`, `docu.serve` | chạy; khóa API → tenant/nhóm; một luồng suy luận chuyên dụng |
 | Tạo sinh | `docu.generation` + `docu.provider_http` qua gateway (ADR-004) | **chưa kiểm với gateway thật**; tắt mặc định |
 | Câu hỏi sinh lúc nạp (ADR-006) | `docu.synth` | pilot không có lợi ích có ý nghĩa; **không** nằm trong đường truy vấn |
 | Bộ định tuyến, bộ đệm câu trả lời gần nghĩa (M4), OCR/bản scan | — | chưa làm |
 
-**Số thực đo trên đường HTTP** (4 vCPU, cache tắt): 1 client p50 `236 ms` / p95 `274 ms`; thông lượng bão hòa ~5 QPS. Mức khởi đầu 5 QPS (Q2) cần ≥ 8 vCPU hoặc hai bản sao để có dư địa.
+**Số thực đo của pipeline** (4 vCPU, `bench/pipeline_eval.py`, cấu hình mặc định, 192 câu gốc + diễn đạt lại): truy xuất p50 `38–43 ms` / p95 `44–50 ms`; Hit@5 / MRR@5 `0,958 / 0,871` (gốc) và `0,802 / 0,679` (diễn đạt lại). Số HTTP và thông lượng ở dòng sau là của cấu hình cũ (có cross-encoder), chưa đo lại:  Mức khởi đầu 5 QPS (Q2) cần ≥ 8 vCPU hoặc hai bản sao để có dư địa.
 
 **Giới hạn đã biết:** một worker (model trong tiến trình); nạp tài liệu chặn truy vấn khi đang nhúng; vector tìm chính xác O(số đoạn) (ổn tới ~500 nghìn đoạn, ANN/int8 cho hơn nữa); chưa có giới hạn tốc độ theo khóa (nên đặt ở gateway/ingress). `Dockerfile` đã build và chạy thử (`2026-12-21`): image 3,1 GB, chạy với uid 10001, nạp lại chỉ mục từ volume `/data` (cùng `index_version`, cùng Hit@5/MRR@5), ~1,9 GiB RAM, p50 249 ms / p95 360 ms ở 1 client; đã thêm job build vào CI nhưng job đó chưa chạy trên GitHub.
