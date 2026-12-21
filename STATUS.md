@@ -30,6 +30,7 @@ Last updated: `2026-12-20` (khởi tạo repo; sửa theo [audit 2026-12-20](./d
 | Toàn bộ chỉ số trên | `held-out` (chạy một lần) | `TBD` | `TBD` |
 
 > Số thử đầu tiên (chưa vào Ledger, câu hỏi do model soạn, máy 4 nhân): [docs/benchmarks/2026-12-21-m1-smoke-cpu4.md](./docs/benchmarks/2026-12-21-m1-smoke-cpu4.md).
+> Độ trễ xếp hạng lại theo số ứng viên: [docs/benchmarks/2026-12-21-m1-reranker-latency-cpu4.md](./docs/benchmarks/2026-12-21-m1-reranker-latency-cpu4.md).
 
 ### 2.2. Độ trễ (p50 / p95, tính từ lúc máy chủ nhận câu hỏi)
 
