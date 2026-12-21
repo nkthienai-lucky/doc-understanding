@@ -82,3 +82,8 @@
 - What happened: lần đo chất lượng trả lời với `qwen3:4b-instruct` bị OOM sau 21/40 câu; chỉ có kết quả một phần.
 - Why: nhúng `Vietnamese_Embedding` (~2,3 GB) + mô hình 4B và Ollama chia chung giới hạn bộ nhớ 15 GB của phiên.
 - Next time: dựng chỉ mục/truy xuất xong, lưu các đoạn đã truy xuất ra tệp rồi giải phóng bộ nhúng trước khi gọi LLM; ghi kết quả từng câu vào tệp khi chạy để lần chạy dở vẫn dùng được.
+
+2026-12-21 [WARNING]
+- What happened: phân tích PDF bằng Docling trong container (287 khối) khác venv phát triển (1169 khối) với cùng phiên bản `docling`; truy xuất trên khối của container thấp hơn (MRR@5 gốc 0,801 so với 0,880). Mọi benchmark trước đó đo bằng venv phát triển.
+- Why: chưa xác định; đã loại `transformers`/`huggingface-hub`/`pypdfium2`/`pydantic`/`pandas`; còn nghi bản dựng PyTorch (CUDA so với CPU) hoặc trọng số/bộ đệm mô hình Docling.
+- Next time: đo (hoặc ít nhất kiểm đếm khối trên một PDF mẫu) trong chính ảnh triển khai trước khi tin số benchmark; thêm kiểm tra hồi quy phân tích PDF vào CI.

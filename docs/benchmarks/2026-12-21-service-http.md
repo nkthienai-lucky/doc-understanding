@@ -67,3 +67,18 @@ Kho 223 đoạn thật (2 tài liệu luật), `Vietnamese_Embedding`, `Inferenc
 
 - Xếp hạng lại là việc nặng nhất của dịch vụ: thông lượng giảm **3,3–6,5 lần với cửa sổ 160** và **7–15 lần với cả đoạn**; p95 ở 1 client 0,6–0,7 s (cửa sổ) và 1,4 s (cả đoạn). Vượt mốc A (p95 `< 0,5 s`) và mức khởi đầu 5 QPS trên một tiến trình 4 vCPU.
 - Hệ quả vận hành: bật xếp hạng lại cần ~3–5 bản sao 4 vCPU cho mỗi 5 QPS (hoặc máy nhiều lõi hơn/phần cứng tăng tốc); nên để tùy chọn theo tenant hoặc cho truy vấn "chất lượng cao" thay vì mặc định. Cửa sổ 160 là cấu hình duy nhất có thể chấp nhận về độ trễ.
+
+## Container thật: cấu hình chạy được nhưng kết quả phân tích PDF khác máy phát triển (vòng 26)
+
+Ảnh `docker build` (từ `Dockerfile`, bản CPU) chạy dưới uid 10001 với `DOCU_SHARD_BY_TENANT=1`, `DOCU_EMBED_BATCH=2`, mô hình lấy từ bộ nhớ đệm HF gắn chỉ đọc: `/healthz` ok, nạp `41-2024-QH15.pdf` qua `POST /v1/documents?wait=true` (Docling thật trong container, 1 phút 44 s), `POST /v1/search` trả đoạn đúng về thai sản; dữ liệu ghi thành `shards.json` + `tenant-<băm>/`. Tức các biến cấu hình mới đi qua được `Dockerfile`.
+
+**Phát hiện:** cùng PDF, cùng phiên bản `docling` (2.159.1), kết quả phân tích **khác** giữa container và môi trường đã dùng để đo benchmark:
+
+| | khối (`Block`) | số từ | số đoạn 512/64 (2 văn bản) | gốc Hit@5 / MRR@5 | diễn đạt lại Hit@5 / MRR@5 |
+|---|---|---|---|---|---|
+| máy phát triển (venv dùng cho mọi số đo trước) | 1169 (văn bản QH15) | 40 464 | 223 | 0,958 / 0,880 | 0,833 / 0,698 |
+| container | 287 (văn bản QH15) | 41 293 | 209 | 0,927 / 0,801 | 0,802 / 0,652 |
+
+- Khối trong container thô hơn (ví dụ tiêu đề, số hiệu và phần mở đầu gộp thành một khối), chia đoạn theo mục kém chính xác nên **truy xuất giảm ~0,08 MRR ở bộ gốc và ~0,05 ở bộ diễn đạt lại** trên cùng 96 + 96 câu. Mọi số benchmark trong repo (vòng 1–25) đo bằng cách phân tích của máy phát triển, nên **chưa phải số của ảnh triển khai**.
+- Đã loại trừ làm nguyên nhân (thử đổi trong container, vẫn 287 khối): `transformers`/`huggingface-hub` (5.27.1/2.8.0 so với 5.24.1/1.33.0), `pypdfium2` (5.16.0 so với 5.15.2), `pydantic`/`pydantic-core`/`pandas`. Còn lại: bản dựng PyTorch (container CPU, máy phát triển bản CUDA chạy CPU), trọng số bố cục/bộ đệm mô hình Docling, hoặc tùy chọn gia tốc; **chưa xác định nguyên nhân**.
+- Hệ quả: trước khi đo bất kỳ số nào cho Ledger phải phân tích PDF trong đúng môi trường triển khai (container), không phải venv phát triển; và cần một kiểm tra hồi quy cho phân tích PDF (đếm khối/độ phủ `gold_spans` theo mục) trong CI/ảnh.
