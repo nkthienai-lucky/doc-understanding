@@ -37,20 +37,43 @@ class _Block:
 
 
 @dataclass
-class _Built:
-    indptr: npt.NDArray[np.int64]
-    rows: npt.NDArray[np.int32]
+class _Segment:
+    """Postings sorted by term for a contiguous run of blocks."""
+
+    keys: tuple[str, ...]
+    n_rows: int
+    indptr: npt.NDArray[np.int64]  # length = vocabulary size at build time + 1
+    rows: npt.NDArray[np.int32]  # local to the segment
     tf: npt.NDArray[np.float32]
     doc_len: npt.NDArray[np.float32]
-    idf: npt.NDArray[np.float64]
-    avgdl: float
+
+    def df(self, size: int) -> npt.NDArray[np.float64]:
+        counts = np.diff(self.indptr).astype(np.float64)
+        out = np.zeros(size)
+        out[: len(counts)] = counts
+        return out
 
 
 class SparseBM25:
-    def __init__(self) -> None:
+    """Segmented inverted index: one large main segment plus a small tail.
+
+    New blocks land in the tail (rebuilt per addition, cost proportional to the
+    tail); when the tail outgrows ``compact_ratio`` of the main segment (and at
+    least ``compact_min_rows`` rows) it is merged into main. Queries score both
+    segments with global statistics, so results equal a single-segment index.
+    Removing a block from main rebuilds main (rare).
+    """
+
+    def __init__(
+        self, compact_min_rows: int = 2000, compact_ratio: float = 0.1
+    ) -> None:
         self._vocab: dict[str, int] = {}
         self._blocks: dict[str, _Block] = {}
-        self._built: _Built | None = None
+        self._main: _Segment | None = None
+        self._tail: _Segment | None = None
+        self._stats: tuple[float, float, npt.NDArray[np.float64]] | None = None
+        self._compact_min_rows = compact_min_rows
+        self._compact_ratio = compact_ratio
 
     def __len__(self) -> int:
         return sum(len(b.doc_len) for b in self._blocks.values())
@@ -75,75 +98,103 @@ class SparseBM25:
             np.asarray(tfs, dtype=np.float32),
             np.asarray(lengths, dtype=np.float32),
         )
-        self._built = None
+        self._tail = None  # rebuilt lazily from the blocks not in main
+        self._stats = None
 
     def remove_block(self, key: str) -> None:
-        if self._blocks.pop(key, None) is not None:
-            self._built = None
+        if self._blocks.pop(key, None) is None:
+            return
+        if self._main is not None and key in self._main.keys:
+            self._main = None  # rebuilt lazily
+        self._tail = None
+        self._stats = None
 
-    def _build(self) -> _Built:
-        if self._built is not None:
-            return self._built
+    def _segment(self, keys: Sequence[str]) -> _Segment | None:
+        if not keys:
+            return None
         n_terms = len(self._vocab)
         offset = 0
         term_parts, row_parts, tf_parts, len_parts = [], [], [], []
-        for block in self._blocks.values():
+        for key in keys:
+            block = self._blocks[key]
             term_parts.append(block.term_ids)
             row_parts.append(block.rows + offset)
             tf_parts.append(block.tf)
             len_parts.append(block.doc_len)
             offset += len(block.doc_len)
-        if offset == 0:
-            empty = np.zeros(0, dtype=np.float32)
-            self._built = _Built(
-                np.zeros(n_terms + 1, dtype=np.int64),
-                np.zeros(0, dtype=np.int32),
-                empty,
-                empty,
-                np.zeros(n_terms),
-                1.0,
-            )
-            return self._built
         terms = np.concatenate(term_parts)
         order = np.argsort(terms, kind="stable")  # keeps rows ascending per term
         counts = np.bincount(terms, minlength=n_terms)
         indptr = np.zeros(n_terms + 1, dtype=np.int64)
         np.cumsum(counts, out=indptr[1:])
-        doc_len = np.concatenate(len_parts)
-        # IDF exactly as rank_bm25: df-based, negatives floored to eps * mean IDF.
-        df = counts.astype(np.float64)
-        idf = np.zeros(n_terms)
-        present = df > 0
-        idf[present] = np.log(offset - df[present] + 0.5) - np.log(df[present] + 0.5)
-        average_idf = float(idf[present].sum() / max(int(present.sum()), 1))
-        idf[present & (idf < 0)] = EPSILON * average_idf
-        self._built = _Built(
+        return _Segment(
+            tuple(keys),
+            offset,
             indptr,
             np.concatenate(row_parts)[order],
             np.concatenate(tf_parts)[order],
-            doc_len,
-            idf,
-            float(doc_len.mean()),
+            np.concatenate(len_parts),
         )
-        return self._built
+
+    def _segments(self) -> list[_Segment]:
+        main_keys = set(self._main.keys) if self._main else set()
+        rest = [k for k in self._blocks if k not in main_keys]
+        main_rows = self._main.n_rows if self._main else 0
+        tail_rows = sum(len(self._blocks[k].doc_len) for k in rest)
+        if self._main is None or (
+            tail_rows >= self._compact_min_rows
+            and tail_rows > self._compact_ratio * main_rows
+        ):
+            self._main = self._segment(list(self._blocks))  # compaction
+            self._tail = None
+            rest = []
+        if rest and (self._tail is None or self._tail.keys != tuple(rest)):
+            self._tail = self._segment(rest)
+        elif not rest:
+            self._tail = None
+        return [s for s in (self._main, self._tail) if s is not None]
+
+    def _global(
+        self, segments: list[_Segment]
+    ) -> tuple[float, float, npt.NDArray[np.float64]]:
+        """``(avgdl, average_idf, idf)`` over both segments, as one index would."""
+        if self._stats is not None:
+            return self._stats
+        size = len(self._vocab)
+        n = sum(seg.n_rows for seg in segments)
+        df = sum((seg.df(size) for seg in segments), np.zeros(size))
+        present = df > 0
+        idf = np.zeros(size)
+        idf[present] = np.log(n - df[present] + 0.5) - np.log(df[present] + 0.5)
+        average_idf = float(idf[present].sum() / max(int(present.sum()), 1))
+        idf[present & (idf < 0)] = EPSILON * average_idf
+        total_len = sum(float(seg.doc_len.sum()) for seg in segments)
+        self._stats = (total_len / max(n, 1), average_idf, idf)
+        return self._stats
 
     def scores(self, query: str) -> npt.NDArray[np.float64]:
         """Dense BM25 scores for every row (for tests and small corpora)."""
-        built = self._build()
-        out = np.zeros(len(built.doc_len), dtype=np.float64)
-        for token in tokenize_vi(query):  # duplicates count, as in rank_bm25
-            term = self._vocab.get(token)
-            if term is None:
-                continue
-            lo, hi = built.indptr[term], built.indptr[term + 1]
-            if lo == hi:
-                continue
-            rows = built.rows[lo:hi]
-            tf = built.tf[lo:hi].astype(np.float64)
-            length = built.doc_len[rows].astype(np.float64)
-            norm = K1 * (1 - B + B * length / built.avgdl)
-            out[rows] += built.idf[term] * (tf * (K1 + 1) / (tf + norm))
-        return out
+        segments = self._segments()
+        if not segments:
+            return np.zeros(0)
+        avgdl, _, idf = self._global(segments)
+        parts = []
+        for seg in segments:
+            out = np.zeros(seg.n_rows, dtype=np.float64)
+            for token in tokenize_vi(query):  # duplicates count, as in rank_bm25
+                term = self._vocab.get(token)
+                if term is None or term + 1 >= len(seg.indptr):
+                    continue
+                lo, hi = seg.indptr[term], seg.indptr[term + 1]
+                if lo == hi:
+                    continue
+                rows = seg.rows[lo:hi]
+                tf = seg.tf[lo:hi].astype(np.float64)
+                length = seg.doc_len[rows].astype(np.float64)
+                norm = K1 * (1 - B + B * length / avgdl)
+                out[rows] += idf[term] * (tf * (K1 + 1) / (tf + norm))
+            parts.append(out)
+        return np.concatenate(parts)
 
     def search(
         self,

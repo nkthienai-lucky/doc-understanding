@@ -135,3 +135,28 @@ def test_empty_and_duplicate_blocks():
     index.remove_block("missing")  # no error
     index.remove_block("a")
     assert index.search("thử việc", 5) == []
+
+
+def test_segmented_index_equals_single_index_through_adds_removals_and_compactions():
+    index = SparseBM25(compact_min_rows=10, compact_ratio=0.2)
+    live: dict[str, list[Chunk]] = {}
+    compactions = set()
+    rng = random.Random(7)
+    for step in range(14):
+        key = f"doc{step}"
+        live[key] = make_chunks(rng.randint(3, 12), seed=step, prefix=f"{key}-")
+        index.add_block(key, live[key])
+        if step in (4, 9):  # remove an old block (in main) and a recent one (in tail)
+            for victim in (f"doc{step - 4}", f"doc{step}"):
+                index.remove_block(victim)
+                live.pop(victim)
+        kept = [c for chunks in live.values() for c in chunks]
+        reference = BM25Okapi([tokenize_vi(c.text) for c in kept])
+        for query in ("thử việc tối đa", "của", "nghỉ phép năm"):
+            assert np.allclose(
+                index.scores(query), reference.get_scores(tokenize_vi(query)), atol=1e-5
+            ), (step, query)
+        compactions.add(len(index._main.keys) if index._main else 0)
+        assert len(index) == len(kept)
+    assert len(compactions) > 2  # main grew: compaction really happened
+    assert index._tail is None or index._tail.n_rows < 40

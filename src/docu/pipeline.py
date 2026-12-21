@@ -125,17 +125,24 @@ def combine_scores(scores: Sequence[float], rank_prior_weight: float) -> list[fl
 
 
 class HybridIndex:
-    """In-memory chunk store with exact vector search, BM25 and ACL masks."""
+    """In-memory chunk store with exact vector search, BM25 and ACL masks.
+
+    Vectors live in a capacity-doubling buffer, so adding a document only writes at
+    the end; removing one compacts the buffer (rare). Per-mutation caches keep the
+    per-query cost independent of the number of documents.
+    """
 
     def __init__(self) -> None:
         self._docs: dict[str, DocumentRecord] = {}
         self._chunks: list[Chunk] = []
-        self._vectors: list[npt.NDArray[np.float32]] = []
-        self._matrix: npt.NDArray[np.float32] | None = None
-        self._codes: npt.NDArray[np.int32] | None = None
+        self._buffer: npt.NDArray[np.float32] | None = None
+        self._code_buffer: npt.NDArray[np.int32] = np.zeros(0, dtype=np.int32)
         self._code_of: dict[str, int] = {}
+        self._next_code = 0
         self._id_map: dict[str, Chunk] | None = None
         self._bm25 = SparseBM25()
+        self._version: str | None = None
+        self._allowed: dict[tuple[str, frozenset[str]], set[str]] = {}
 
     def add_document(
         self,
@@ -145,40 +152,89 @@ class HybridIndex:
     ) -> None:
         if len(chunks) != len(vectors):
             raise ValueError("chunks and vectors must have the same length")
-        if record.doc_id in self._docs:
-            self.remove_document(record.doc_id)
         if any(chunk.doc_id != record.doc_id for chunk in chunks):
             raise ValueError("every chunk must belong to the document")
+        rows = np.asarray(vectors, dtype=np.float32).reshape(len(chunks), -1)
+        norms = np.linalg.norm(rows, axis=1, keepdims=True) if len(chunks) else rows
+        if len(chunks) and bool((norms == 0).any()):
+            raise ValueError("zero vector")
+        if record.doc_id in self._docs:
+            self.remove_document(record.doc_id)
         self._docs[record.doc_id] = record
-        for chunk, vector in zip(chunks, vectors, strict=True):
-            array = np.asarray(vector, dtype=np.float32)
-            norm = float(np.linalg.norm(array))
-            if norm == 0.0:
-                raise ValueError("zero vector")
-            self._chunks.append(chunk)
-            self._vectors.append(array / norm)
+        code = self._code_of.setdefault(record.doc_id, self._next_code)
+        self._next_code = max(self._next_code, code + 1)
+        if len(chunks):
+            self._append(rows / norms, code)
+        self._chunks.extend(chunks)
         self._bm25.add_block(record.doc_id, chunks)
         self._invalidate()
 
+    def _append(self, rows: npt.NDArray[np.float32], code: int) -> None:
+        n = len(self._chunks)
+        needed = n + len(rows)
+        if self._buffer is None:
+            capacity = max(1024, needed)
+            self._buffer = np.zeros((capacity, rows.shape[1]), dtype=np.float32)
+            self._code_buffer = np.zeros(capacity, dtype=np.int32)
+        elif needed > len(self._buffer):
+            capacity = max(needed, 2 * len(self._buffer))
+            grown = np.zeros((capacity, self._buffer.shape[1]), dtype=np.float32)
+            grown[:n] = self._buffer[:n]
+            self._buffer = grown
+            codes = np.zeros(capacity, dtype=np.int32)
+            codes[:n] = self._code_buffer[:n]
+            self._code_buffer = codes
+        elif rows.shape[1] != self._buffer.shape[1]:
+            raise ValueError("vector dimension differs from the index")
+        self._buffer[n:needed] = rows
+        self._code_buffer[n:needed] = code
+
     def _invalidate(self) -> None:
-        self._matrix = None
-        self._codes = None
         self._id_map = None
+        self._version = None
+        self._allowed = {}
 
     def remove_document(self, doc_id: str) -> None:
         if doc_id not in self._docs:
             return
-        keep = [i for i, c in enumerate(self._chunks) if c.doc_id != doc_id]
-        self._chunks = [self._chunks[i] for i in keep]
-        self._vectors = [self._vectors[i] for i in keep]
+        keep = np.fromiter(
+            (c.doc_id != doc_id for c in self._chunks),
+            dtype=bool,
+            count=len(self._chunks),
+        )
+        if self._buffer is not None:
+            kept = int(keep.sum())
+            self._buffer[:kept] = self._buffer[: len(keep)][keep]
+            self._code_buffer[:kept] = self._code_buffer[: len(keep)][keep]
+        self._chunks = [c for c, k in zip(self._chunks, keep, strict=True) if k]
         del self._docs[doc_id]
+        self._code_of.pop(doc_id, None)
         self._bm25.remove_block(doc_id)
         self._invalidate()
 
     @property
     def index_version(self) -> str:
-        parts = sorted(f"{d.doc_id}:{d.version}" for d in self._docs.values())
-        return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+        if self._version is None:
+            parts = sorted(
+                f"{d.doc_id}:{d.version}:{','.join(sorted(d.acl_groups))}"
+                for d in self._docs.values()
+            )
+            self._version = hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+        return self._version
+
+    def set_acl(self, doc_id: str, acl_groups: frozenset[str]) -> None:
+        """Change who may read a document without re-ingesting it.
+
+        The ACL is part of ``index_version``, so cached results of every scope are
+        invalidated together.
+        """
+        record = self._docs.get(doc_id)
+        if record is None:
+            raise KeyError(doc_id)
+        self._docs[doc_id] = DocumentRecord(
+            record.doc_id, record.tenant, record.version, acl_groups
+        )
+        self._invalidate()
 
     def record(self, doc_id: str) -> DocumentRecord | None:
         return self._docs.get(doc_id)
@@ -190,43 +246,47 @@ class HybridIndex:
         return len(self._chunks)
 
     def allowed_docs(self, principal: Principal) -> set[str]:
-        return {d.doc_id for d in self._docs.values() if d.readable_by(principal)}
+        key = (principal.tenant, principal.groups)
+        cached = self._allowed.get(key)
+        if cached is None:
+            cached = {d.doc_id for d in self._docs.values() if d.readable_by(principal)}
+            self._allowed[key] = cached
+        return cached
 
     def chunk(self, chunk_id: str) -> Chunk:
         if self._id_map is None:
             self._id_map = {c.chunk_id: c for c in self._chunks}
         return self._id_map[chunk_id]
 
-    def _prepare(self) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.int32]]:
-        if self._matrix is None or self._codes is None:
-            self._code_of = {d: i for i, d in enumerate(sorted(self._docs))}
-            self._matrix = np.vstack(self._vectors)
-            self._codes = np.fromiter(
-                (self._code_of[c.doc_id] for c in self._chunks),
-                dtype=np.int32,
-                count=len(self._chunks),
-            )
-        return self._matrix, self._codes
+    def _row_mask(self, allowed: set[str]) -> npt.NDArray[np.bool_]:
+        codes = self._code_buffer[: len(self._chunks)]
+        wanted = np.array([self._code_of[d] for d in allowed if d in self._code_of])
+        return np.isin(codes, wanted)
 
     def search_vector(
         self, query_vector: Sequence[float], k: int, allowed: set[str]
     ) -> list[str]:
-        if not self._chunks or not allowed:
+        if not self._chunks or not allowed or self._buffer is None:
             return []
-        matrix, _ = self._prepare()
-        rows = np.flatnonzero(self._row_mask(allowed))
-        if rows.size == 0:
+        n = len(self._chunks)
+        matrix = self._buffer[:n]
+        mask = self._row_mask(allowed)
+        count = int(mask.sum())
+        if count == 0:
             return []
         query = np.asarray(query_vector, dtype=np.float32)
         query = query / max(float(np.linalg.norm(query)), 1e-12)
-        scores = matrix[rows] @ query
-        order = np.argsort(-scores, kind="stable")[:k]
-        return [self._chunks[int(rows[i])].chunk_id for i in order]
-
-    def _row_mask(self, allowed: set[str]) -> npt.NDArray[np.bool_]:
-        _, codes = self._prepare()
-        wanted = np.array([self._code_of[d] for d in allowed if d in self._code_of])
-        return np.isin(codes, wanted)
+        if count * 4 < n:  # small readable subset: gather it, then multiply
+            rows = np.flatnonzero(mask)
+            scores = matrix[rows] @ query
+        else:  # large subset: one matmul over the whole matrix, no copy
+            rows = np.arange(n)
+            scores = np.where(mask, matrix @ query, -np.inf)
+        top = np.argpartition(-scores, min(k, len(scores)) - 1)[:k]
+        order = top[np.lexsort((rows[top], -scores[top]))]
+        return [
+            self._chunks[int(rows[i])].chunk_id for i in order if scores[i] > -np.inf
+        ]
 
     def search_bm25(self, query: str, k: int, allowed: set[str]) -> list[str]:
         if not self._chunks or not allowed:
@@ -250,8 +310,8 @@ class HybridIndex:
             "chunks": [asdict(c) for c in self._chunks],
         }
         matrix = (
-            np.vstack(self._vectors)
-            if self._vectors
+            self._buffer[: len(self._chunks)]
+            if self._buffer is not None
             else np.zeros((0, 0), dtype=np.float32)
         )
         for name, write in (

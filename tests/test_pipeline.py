@@ -150,7 +150,7 @@ def test_cache_hit_rechecks_permissions(setup):
     ret = Retriever(index, emb, None)
     ret.retrieve("tuoi nghi huu", HR)
     # same scope key but the document disappears from the allowed set afterwards
-    index._docs["hr"] = DocumentRecord("hr", "t1", "v1", frozenset({"nobody"}))
+    index.set_acl("hr", frozenset({"nobody"}))
     again = ret.retrieve("tuoi nghi huu", HR)
     assert all(h.chunk.doc_id != "hr" for h in again.hits)
 
@@ -285,3 +285,40 @@ def test_rank_prior_keeps_a_confident_first_hit(setup):
     ).retrieve("nghi phep luong", ALICE)
     assert ids(kept)[0] == ids(plain)[0]
     assert ids(flipped)[0] == ids(plain)[2]
+
+
+def test_set_acl_changes_visibility_and_invalidates_the_cache(setup):
+    emb, index = setup
+    ret = Retriever(index, emb, None)
+    assert all(
+        h.chunk.doc_id != "hr"
+        for h in ret.retrieve("luong giam doc bao mat", ALICE).hits
+    )
+    version = index.index_version
+    index.set_acl("hr", frozenset())  # now readable by the whole tenant
+    assert index.index_version != version
+    after = ret.retrieve("luong giam doc bao mat", ALICE)
+    assert not after.cache_hit and ids(after)[0] == "hr:0"
+    with pytest.raises(KeyError):
+        index.set_acl("missing", frozenset())
+
+
+def test_buffer_growth_and_removal_keep_search_correct():
+    emb = BagEmbedder()
+    index = HybridIndex()
+    for n in range(40):  # crosses the 1024-row initial buffer through many small adds
+        texts = [f"nghi phep {n} " + "luong " * (i % 5 + 1) for i in range(30)]
+        index.add_document(
+            DocumentRecord(f"d{n}", "t1", "v1"),
+            [chunk(f"d{n}", i, t) for i, t in enumerate(texts)],
+            emb.embed_documents(texts),
+        )
+    assert len(index) == 1200
+    index.remove_document("d3")
+    index.remove_document("d39")
+    assert len(index) == 1140
+    ret = Retriever(
+        index, emb, None, RetrievalConfig(cache_size=0, candidates=1200, top_k=1200)
+    )
+    got = {h.chunk.doc_id for h in ret.retrieve("nghi phep luong", ALICE).hits}
+    assert "d3" not in got and "d39" not in got and "d7" in got

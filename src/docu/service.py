@@ -125,6 +125,10 @@ class AnswerResponse(BaseModel):
     citations: list[HitOut]
 
 
+class AclBody(BaseModel):
+    acl_groups: list[str] = Field(max_length=100)
+
+
 class DocumentOut(BaseModel):
     doc_id: str
     chunks: int
@@ -351,6 +355,23 @@ def create_app(state: ServiceState) -> FastAPI:
             if state.persist:
                 state.persist()
         return DocumentOut(doc_id=doc_id, chunks=len(chunks), index_version=version)
+
+    @app.put("/v1/documents/{doc_id}/acl", response_model=DocumentOut)
+    def update_acl(doc_id: str, body: AclBody, who: Caller) -> DocumentOut:
+        if not who.ingest:
+            raise HTTPException(403, "this key may not change document access")
+        with state.lock:
+            record = state.index.record(doc_id)
+            if record is None or record.tenant != who.tenant:
+                raise HTTPException(404, "unknown document")
+            groups = frozenset(g.strip() for g in body.acl_groups if g.strip())
+            state.index.set_acl(doc_id, groups)
+            if state.persist:
+                state.persist()
+            chunks = sum(1 for c in state.index.all_chunks() if c.doc_id == doc_id)
+            return DocumentOut(
+                doc_id=doc_id, chunks=chunks, index_version=state.index.index_version
+            )
 
     @app.delete("/v1/documents/{doc_id}", status_code=204)
     def delete_document(doc_id: str, who: Caller) -> None:

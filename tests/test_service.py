@@ -480,3 +480,47 @@ def test_answer_contexts_limits_prompt_size(env):
     )
     assert seen[1] == 2  # the HR key can read two chunks
     assert settings_from_env({"DOCU_ANSWER_CONTEXTS": "3"})["answer_contexts"] == 3
+
+
+def test_update_acl_endpoint(env):
+    _, client = env
+    q = {"query": "luong giam doc bao mat"}
+    assert all(
+        h["doc_id"] != "hr"
+        for h in client.post("/v1/search", json=q, headers=auth(KEY_A)).json()["hits"]
+    )
+    assert (
+        client.put(
+            "/v1/documents/hr/acl", json={"acl_groups": []}, headers=auth(KEY_A)
+        ).status_code
+        == 403
+    )
+    assert (
+        client.put(
+            "/v1/documents/o/acl", json={"acl_groups": []}, headers=auth(KEY_ADMIN)
+        ).status_code
+        == 404
+    )
+    assert (
+        client.put(
+            "/v1/documents/nope/acl", json={"acl_groups": []}, headers=auth(KEY_ADMIN)
+        ).status_code
+        == 404
+    )
+    r = client.put(
+        "/v1/documents/hr/acl", json={"acl_groups": [" ", ""]}, headers=auth(KEY_ADMIN)
+    )
+    assert r.status_code == 200 and r.json()["chunks"] == 1
+    assert (
+        client.post("/v1/search", json=q, headers=auth(KEY_A)).json()["hits"][0][
+            "doc_id"
+        ]
+        == "hr"
+    )
+    client.put(
+        "/v1/documents/hr/acl", json={"acl_groups": ["hr"]}, headers=auth(KEY_ADMIN)
+    )
+    assert all(
+        h["doc_id"] != "hr"
+        for h in client.post("/v1/search", json=q, headers=auth(KEY_A)).json()["hits"]
+    )
