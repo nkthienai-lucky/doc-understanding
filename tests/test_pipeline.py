@@ -603,3 +603,28 @@ def test_windowed_reranker_scores_the_best_window_only():
     assert scores == [40.0, 2.0]
     with pytest.raises(ValueError):
         WindowedReranker(Spy(), words=0)
+
+
+def test_reranker_receives_the_accent_restored_query():
+    emb = BagEmbedder()
+    index = HybridIndex()
+    texts = ["thử việc tối đa 60 ngày", "nghỉ phép năm 12 ngày", "lương trả theo tháng"]
+    index.add_document(
+        DocumentRecord("d", "t1", "v1"),
+        [chunk("d", i, t) for i, t in enumerate(texts)],
+        emb.embed_documents(texts),
+    )
+    seen: list[str] = []
+
+    class Spy:
+        def score(self, query: str, passages: Sequence[str]) -> list[float]:
+            seen.append(query)
+            return [0.0] * len(passages)
+
+    cfg = RetrievalConfig(cache_size=0, skip_rerank_when_agree=False, rerank_n=3)
+    Retriever(index, emb, Spy(), cfg).retrieve(
+        "thu viec toi da", Principal("t1", frozenset())
+    )
+    assert (
+        seen and "thử" in seen[0]
+    )  # accents restored before the cross-encoder sees it

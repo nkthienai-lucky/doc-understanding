@@ -570,7 +570,7 @@ class Retriever:
 
         if rerank and self.reranker is not None:
             reranker = self.reranker
-            scores = run(partial(reranker.score, query, shortlist_texts))
+            scores = run(partial(reranker.score, dense_query, shortlist_texts))
             totals = combine_scores(scores, cfg.rank_prior_weight)
             order = sorted(range(len(shortlist)), key=lambda i: (-totals[i], i))
             ranked = [shortlist[i] for i in order] + fused[cfg.rerank_n :]

@@ -366,6 +366,23 @@ Cấu hình `rerank_n=6`, bỏ qua khi hai nhánh đồng ý; cùng 96 + 96 câu
 - Cài đặt: `docu.models.WindowedReranker`; bật bằng `DOCU_RERANK=1 DOCU_RERANK_MODEL=BAAI/bge-reranker-v2-m3 DOCU_RERANK_WINDOW=160` (mặc định tắt, 0 = chấm cả đoạn). Cấu hình khuyến nghị khi cần chất lượng: cửa sổ 160, `DOCU_RERANK_N=6`.
 - Hạn chế: bộ câu hỏi do model soạn, cấu hình chọn trên chính bộ này (chưa kiểm chéo thiên lệch chọn lọc); cửa sổ được chọn theo trùng từ nên có thể bỏ lỡ đáp án diễn đạt khác hẳn (dấu hiệu: bộ diễn đạt lại thấp hơn bộ gốc); độ trễ 0,2–0,4 s vẫn cộng thêm vào mốc A.
 
+### Vòng 24b — kiểm trên câu gõ không dấu và sửa lỗi truy vấn của bộ xếp hạng lại
+
+Để kiểm bớt thiên lệch chọn lọc (cấu hình vòng 23–24 chọn trên bộ gốc/diễn đạt lại), đo trên hai bộ **gõ không dấu** (cùng câu hỏi bỏ dấu; phong cách đầu vào khác, nhưng không phải câu hỏi độc lập) với `bge-reranker-v2-m3` bf16, `rerank_n=6`.
+
+**Lỗi tìm thấy:** `Retriever` đưa cho cross-encoder câu hỏi **gốc không dấu**, trong khi nhánh vector dùng câu đã khôi phục dấu; cross-encoder so câu không dấu với đoạn có dấu nên không có ích (và chọn cửa sổ theo từ trùng cũng lệch). Sửa: dùng câu đã khôi phục dấu (`dense_query`) cho cả xếp hạng lại (`pipeline.py`, có test `test_reranker_receives_the_accent_restored_query`).
+
+| Cấu hình | gõ không dấu MRR@5 | diễn đạt lại không dấu MRR@5 | dMRR so với không xếp hạng lại |
+|---|---|---|---|
+| không xếp hạng lại | 0,808 | 0,386 | — |
+| cả đoạn, **trước sửa** | 0,800 | 0,347 | −0,008 [−0,039; +0,023]; −0,039 [−0,081; +0,002] |
+| cửa sổ 160, **trước sửa** | 0,837 | 0,398 | +0,029 [−0,008; +0,067]; +0,012 [−0,033; +0,060] |
+| cả đoạn, sau sửa | 0,865 | 0,422 | **+0,057 [+0,024; +0,094]**; +0,036 [−0,007; +0,081] |
+| cửa sổ 160, sau sửa | 0,863 | 0,449 | **+0,055 [+0,024; +0,088]**; **+0,062 [+0,023; +0,105]** |
+
+- Sau sửa, xếp hạng lại có lợi ích có ý nghĩa thống kê cả ở câu gõ không dấu (+0,055…+0,062 MRR cho cửa sổ 160); cửa sổ 160 ngang cả đoạn nhưng nhanh hơn ~2,4 lần (259 / 458 ms so với 558 / 1098 ms). Đây là bằng chứng độc lập một phần với lựa chọn cấu hình ở vòng 24, vì câu hỏi gốc vẫn là cùng bộ.
+- Khuyến nghị cập nhật: nếu bật xếp hạng lại thì dùng cửa sổ 160 (`DOCU_RERANK_WINDOW=160`).
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
