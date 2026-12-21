@@ -15,6 +15,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 fontconfig fonts-liberation \
  && fc-cache -f \
+ && fc-match "Times New Roman" | grep -qi liberation \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
