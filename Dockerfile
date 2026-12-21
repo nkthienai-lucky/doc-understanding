@@ -9,8 +9,12 @@ ENV PYTHONUNBUFFERED=1 \
     DOCU_DATA_DIR=/data \
     PORT=8080
 
+# fonts-liberation: Vietnamese legal PDFs reference non-embedded Times New Roman. Without
+# any font the page images fed to Docling's layout model lose that text and the parse
+# collapses (287 instead of 1169 blocks, retrieval MRR@5 -0.08; docs/benchmarks, round 26).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 fontconfig fonts-liberation \
+ && fc-cache -f \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

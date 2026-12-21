@@ -85,5 +85,5 @@
 
 2026-12-21 [WARNING]
 - What happened: phân tích PDF bằng Docling trong container (287 khối) khác venv phát triển (1169 khối) với cùng phiên bản `docling`; truy xuất trên khối của container thấp hơn (MRR@5 gốc 0,801 so với 0,880). Mọi benchmark trước đó đo bằng venv phát triển.
-- Why: chưa xác định; đã loại `transformers`/`huggingface-hub`/`pypdfium2`/`pydantic`/`pandas`; còn nghi bản dựng PyTorch (CUDA so với CPU) hoặc trọng số/bộ đệm mô hình Docling.
-- Next time: đo (hoặc ít nhất kiểm đếm khối trên một PDF mẫu) trong chính ảnh triển khai trước khi tin số benchmark; thêm kiểm tra hồi quy phân tích PDF vào CI.
+- Why: ảnh container không có phông chữ; PDF luật dùng Times New Roman không nhúng nên trang dựng ảnh cho mô hình bố cục mất chữ (đã xác định: thêm `fonts-liberation` cho 1169 khối).
+- Next time: kiểm đếm khối trên một PDF mẫu trong chính ảnh triển khai trước khi tin số benchmark; cài phông trong ảnh (đã sửa ở `Dockerfile`); thêm kiểm tra hồi quy phân tích PDF vào CI.
