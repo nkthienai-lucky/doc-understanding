@@ -333,6 +333,22 @@ dMRR so với không xếp hạng lại: `n=6` bỏ qua-khi-đồng-ý **+0,020 
 - Giá: 10–20 lần độ trễ truy xuất (0,5–2 s trên 4 vCPU). Mốc A của dự án p95 `< 0,5 s` cho truy xuất chỉ giữ được khi không xếp hạng lại, hoặc trên máy có nhiều lõi hơn/tăng tốc phần cứng. Vì vậy **không bật mặc định**: là tùy chọn chất lượng (`DOCU_RERANK=1 DOCU_RERANK_MODEL=BAAI/bge-reranker-v2-m3`, cùng `DOCU_RERANK_N`, `DOCU_RERANK_ALWAYS=1`, `DOCU_RERANK_PRIOR`). Khuyến nghị thử `n=6` bỏ qua-khi-đồng-ý trước (rẻ nhất, vẫn có ý nghĩa).
 - Hạn chế: bộ câu hỏi do model soạn, cấu hình chọn trên chính bộ này (thiên lệch chọn lọc chưa kiểm chéo ở vòng này); xếp hạng lại tăng thêm ~2,3 GB RAM và tranh luồng suy luận với nhúng truy vấn nên thông lượng giảm tương ứng; chưa đo mô hình nhỏ hơn đã chưng cất hay lượng tử hóa int8 cho `bge-reranker-v2-m3`. Giấy phép đã kiểm trên model card, chưa ghi vào STATUS (Q10).
 
+### Vòng 23b — giảm độ trễ của `bge-reranker-v2-m3` (kết quả âm)
+
+Cấu hình `rerank_n=6`, bỏ qua khi hai nhánh đồng ý; cùng 96 + 96 câu; so với bf16, `max_length=512` (cấu hình vòng 23). `int8` = `torch.quantization.quantize_dynamic` các lớp `Linear` tại chỗ (fp32 → qint8; bản gán lại `model` làm hỏng bộ bọc của `sentence-transformers`, nên phải dùng `inplace=True`).
+
+| Biến thể | gốc MRR@5 | diễn đạt lại MRR@5 | độ trễ (gốc / diễn đạt lại) | dMRR so với bf16-512 (gốc; diễn đạt lại) |
+|---|---|---|---|---|
+| không xếp hạng lại | 0,880 | 0,698 | 60 / 55 ms | — |
+| bf16, 512 token | 0,899 | 0,752 | 499 / 927 ms | — |
+| bf16, 256 token | 0,859 | 0,726 | 244 / 435 ms | −0,040 [−0,070; −0,014]; −0,026 [−0,057; +0,005] |
+| int8, 512 token | 0,899 | 0,762 | 1118 / 2167 ms | +0,000; +0,010 [−0,010; +0,031] |
+| int8, 256 token | 0,863 | 0,724 | 449 / 820 ms | −0,037 [−0,068; −0,009]; −0,027 [−0,062; +0,003] |
+
+- `int8` **chậm hơn ~2,2 lần** bf16 mà chất lượng không đổi: trên CPU có AMX, bf16 nhanh hơn `qint8` động. Không dùng.
+- Cắt còn 256 token giảm một nửa độ trễ nhưng **mất hết lợi ích** (gốc −0,040, khoảng tin cậy loại trừ 0; MRR 0,859 thấp hơn cả không xếp hạng lại 0,880): nhiều đoạn dài 512 từ bị cắt mất phần chứa đáp án.
+- Kết luận: giữ bf16 + 512 token; độ trễ 0,5–1 s trên 4 vCPU là giá của lợi ích đo được. Hướng còn lại (chưa làm): xếp hạng lại trên đoạn con (cửa sổ quanh câu khớp nhất), ONNX/OpenVINO, hoặc máy nhiều lõi.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
