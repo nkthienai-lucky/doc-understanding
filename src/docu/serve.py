@@ -17,6 +17,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TypeVar
 
+from . import _env  # noqa: F401  (must run before numpy is imported)
 from .chunking import Chunk, chunk_blocks
 from .generation import OpenAICompatibleGenerator
 from .ops import RateLimiter
