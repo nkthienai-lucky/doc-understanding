@@ -31,16 +31,20 @@
 - Số đoạn trong prompt là một núm điều chỉnh: `DOCU_ANSWER_CONTEXTS` (mặc định 5). 2–3 đoạn giữ được đáp án ở mẫu nhỏ này nhưng mẫu 3 câu **không** đủ để chọn giá trị; cần đo trên `dev` thật với faithfulness và tỉ lệ từ chối đúng (M3).
 - Chưa đo: chất lượng/faithfulness LLM, gateway thật, đồng thời nhiều người dùng, giải mã suy đoán (ADR-009).
 
-## Chất lượng trả lời với LLM cục bộ (vòng 25, **một phần**)
+## Chất lượng trả lời với LLM cục bộ (vòng 25)
 
-Dịch vụ của repo (`build_messages` + `parse_answer`, 5 đoạn từ pipeline mặc định) gọi `qwen3:4b-instruct` qua Ollama trên cùng 4 vCPU, `num_ctx=4096`, `num_predict=200`; lấy mẫu 8 câu mỗi loại từ bộ smoke 112 câu (script ngoài repo `gen_eval.py`). Lần chạy **bị OOM sau 21/40 câu** (nhúng + mô hình 4B + Ollama cùng một giới hạn bộ nhớ 15 GB), nên chỉ có 3 trong 5 loại và số mẫu nhỏ: chỉ để định hướng, không kết luận.
+Dịch vụ của repo (`build_messages` + `parse_answer`, 5 đoạn từ pipeline mặc định, không xếp hạng lại) gọi `qwen3:4b-instruct` qua Ollama trên cùng 4 vCPU, `num_ctx=4096`, `num_predict=200`, không streaming; 8 câu mỗi loại lấy mẫu ngẫu nhiên (hạt 0) từ bộ smoke 112 câu, tổng 40. Chạy hai bước (truy xuất lưu ra tệp, giải phóng bộ nhúng, rồi mới sinh) sau khi lần thử gộp bị OOM (LESSONS); script ngoài repo `gen_step1.py`, `gen_step2.py`.
 
-| Loại | n | từ chối trả lời | có trích dẫn hợp lệ | độ phủ số liệu của đáp án vàng | giây mỗi câu |
-|---|---|---|---|---|---|
-| `fact` | 8 | 0,25 | 0,62 | 0,19 | 53 |
-| `multi_chunk` | 8 | 0,00 | 0,88 | 0,31 | 65 |
-| `out_of_scope` | 5 | **1,00** | 0,00 | — | 38 |
+| Loại | n | truy xuất có đoạn vàng | từ chối | có trích dẫn hợp lệ | độ phủ số liệu | giây mỗi câu |
+|---|---|---|---|---|---|---|
+| `fact` | 8 | 0,88 | 0,25 | 0,62 | 0,19 | 47 |
+| `multi_chunk` | 8 | 1,00 | 0,00 | 0,88 | 0,31 | 66 |
+| `rare_keyword` | 8 | 1,00 | 0,00 | 0,88 | 0,20 | 62 |
+| `reasoning` | 8 | 0,88 | 0,38 | 0,50 | 0,44 | 56 |
+| `out_of_scope` | 8 | — | **1,00** | 0,00 | — | 40 |
 
-- Câu ngoài phạm vi: 5/5 từ chối đúng (không bịa). Câu trong phạm vi: có trích dẫn hợp lệ ở 62–88%; 2/8 câu `fact` từ chối dù đã truy xuất (cần xem ngưỡng prompt). "Độ phủ số liệu" chỉ là chỉ báo thô (tỉ lệ số trong đáp án vàng xuất hiện trong câu trả lời); không thay được người chấm hoặc mô hình chấm.
-- Độ trễ 38–65 s mỗi câu (không streaming) trên 4 vCPU xác nhận lại: tạo sinh cần cổng LLM thật hoặc GPU; mô hình 4B tại chỗ chỉ dùng để thử.
-- Chưa đo: hai loại còn lại (`rare_keyword`, `reasoning`), chất lượng bằng người/mô hình chấm độc lập, LLM của cổng nội bộ. Số này **không** vào Ledger.
+- **Không bịa khi ngoài phạm vi:** 8/8 câu ngoài phạm vi từ chối đúng; không có trích dẫn sai chỉ số (0 câu có `[N]` ngoài khoảng).
+- **Từ chối thừa:** trong 30 câu trong phạm vi mà truy xuất đã có đoạn vàng, 3 câu (10%) vẫn từ chối; 2/2 câu truy xuất hụt đều từ chối (đúng hành vi). Từ chối thừa tập trung ở `reasoning` (3/8) và `fact` (2/8): mô hình 4B quá thận trọng với câu cần suy luận/diễn đạt lại.
+- "Độ phủ số liệu" (tỉ lệ số trong đáp án vàng có trong câu trả lời) chỉ là chỉ báo thô, thấp ở mọi loại vì đáp án vàng thường chứa số điều/khoản mà mô hình không lặp lại; **không thay được người chấm hoặc mô hình chấm độc lập**.
+- Độ trễ 38–66 s mỗi câu trên 4 vCPU xác nhận lại: tạo sinh cần cổng LLM thật hoặc GPU; mô hình 4B tại chỗ chỉ để thử.
+- Chưa đo: chất lượng bằng người/mô hình chấm độc lập, LLM của cổng nội bộ, ảnh hưởng của xếp hạng lại tới câu trả lời. Số này **không** vào Ledger.
