@@ -30,6 +30,7 @@ pythonpath = ["src", "."]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
+exclude = ["bench/experiments"]
 
 [[tool.mypy.overrides]]
 module = ["rank_bm25", "docsqa.*", "docling.*", "torch"]
@@ -38,6 +39,7 @@ ignore_missing_imports = true
 [tool.ruff]
 line-length = 88
 target-version = "py312"
+extend-exclude = ["bench/experiments"]
 
 # Tests use small untyped fakes; production code (src, bench) stays fully strict.
 [[tool.mypy.overrides]]
