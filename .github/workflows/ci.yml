@@ -27,3 +27,17 @@ jobs:
       # parse tests skip, the rest of the suite needs no models or network.
       - run: uv sync --extra dev
       - run: uv run ./ops/verify.sh
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t docu:ci .
+      - name: Container starts and answers /healthz
+        run: |
+          docker run -d --name docu -p 8080:8080 \
+            -e DOCU_API_KEYS='{"ci-key-0123456789abcd": {"tenant": "ci"}}' docu:ci
+          for i in $(seq 1 60); do curl -fs localhost:8080/healthz && exit 0; sleep 5; done
+          docker logs docu
+          exit 1

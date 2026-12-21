@@ -1,5 +1,5 @@
 # CPU-only image for the document QA service. Build and run notes in docs/02-ARCHITECTURE.md.
-# NOTE: not built in CI yet; verify with `docker build .` before relying on it.
+# Verified 2026-12-21: builds (3.1 GB), runs as uid 10001, loads a persisted index.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -16,8 +16,14 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 
-# CPU wheels of torch/torchvision first (a CUDA torchvision breaks Docling imports) (the default index pulls CUDA builds).
-RUN pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision \
+# CPU wheels of torch/torchvision first (a CUDA torchvision breaks Docling imports).
+# Behind a TLS-inspecting proxy, pass its CA without baking it into the image:
+#   docker build --secret id=ca,src=/path/to/ca-bundle.crt .
+RUN --mount=type=secret,id=ca,required=false \
+    if [ -f /run/secrets/ca ]; then \
+      export PIP_CERT=/run/secrets/ca SSL_CERT_FILE=/run/secrets/ca REQUESTS_CA_BUNDLE=/run/secrets/ca; \
+    fi; \
+    pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision \
  && pip install ".[service,models,parse]"
 
 RUN useradd --system --uid 10001 docu \

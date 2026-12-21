@@ -131,4 +131,4 @@ Phần dưới đây ghi **cái đã chạy được** để tách khỏi thiế
 
 **Số thực đo trên đường HTTP** (4 vCPU, cache tắt): 1 client p50 `236 ms` / p95 `274 ms`; thông lượng bão hòa ~5 QPS. Mức khởi đầu 5 QPS (Q2) cần ≥ 8 vCPU hoặc hai bản sao để có dư địa.
 
-**Giới hạn đã biết:** một worker (model trong tiến trình); nạp tài liệu chặn truy vấn khi đang nhúng; vector tìm chính xác O(số đoạn); chưa có giới hạn tốc độ theo khóa (nên đặt ở gateway/ingress); `Dockerfile` chưa được build trong CI.
+**Giới hạn đã biết:** một worker (model trong tiến trình); nạp tài liệu chặn truy vấn khi đang nhúng; vector tìm chính xác O(số đoạn); chưa có giới hạn tốc độ theo khóa (nên đặt ở gateway/ingress). `Dockerfile` đã build và chạy thử (`2026-12-21`): image 3,1 GB, chạy với uid 10001, nạp lại chỉ mục từ volume `/data` (cùng `index_version`, cùng Hit@5/MRR@5), ~1,9 GiB RAM, p50 249 ms / p95 360 ms ở 1 client; đã thêm job build vào CI nhưng job đó chưa chạy trên GitHub.

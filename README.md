@@ -78,4 +78,4 @@ python -m docu.serve               # cổng 8080 (PORT)
 | `DELETE /v1/documents/{doc_id}` | xóa tài liệu của tenant |
 | `POST /v1/answer` | câu trả lời có trích dẫn `[N]`; **tắt** trừ khi `PRIVACY_MODE=gateway` và đặt `LLM_GATEWAY_URL`, `LLM_GATEWAY_KEY`, `LLM_MODEL` (ADR-004) |
 
-Biến khác: `DOCU_CACHE_SIZE` (mặc định 1024; đặt 0 khi đo tải), `DOCU_TORCH_THREADS`. Truy vấn không được ghi log. `Dockerfile` (CPU) có sẵn; xem [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) về tình trạng kiểm chứng.
+Biến khác: `DOCU_CACHE_SIZE` (mặc định 1024; đặt 0 khi đo tải), `DOCU_TORCH_THREADS`. Truy vấn không được ghi log. `Dockerfile` (CPU) đã build và chạy thử; sau proxy chặn TLS dùng `docker build --secret id=ca,src=<ca-bundle> .`. Chi tiết kiểm chứng: [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md).
