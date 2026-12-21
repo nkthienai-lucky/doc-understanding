@@ -18,13 +18,13 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Annotated, Any, TypeVar
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .chunking import Chunk
@@ -259,6 +259,71 @@ def create_app(state: ServiceState) -> FastAPI:
             citations=[_hit_out(result.hits[i - 1], i) for i in parsed.cited],
         )
 
+    def sse(event: str, data: dict[str, Any]) -> str:
+        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    @app.post("/v1/answer/stream")
+    def answer_stream(body: SearchRequest, who: Caller) -> StreamingResponse:
+        """Two-beat answer: ``sources`` as soon as retrieval ends, then ``token``
+        deltas, then ``done`` with the validated answer and citations."""
+        generator = state.generator
+        if generator is None or not hasattr(generator, "stream"):
+            raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
+
+        def work() -> Any:
+            with state.lock:
+                return state.retriever.retrieve(body.query, who.principal)
+
+        result = state.run(work)
+        hits = result.hits
+
+        def events() -> Iterator[str]:
+            yield sse(
+                "sources",
+                {
+                    "hits": [
+                        _hit_out(h, i).model_dump() for i, h in enumerate(hits, 1)
+                    ],
+                    "stage_ms": {k: round(v, 1) for k, v in result.stage_ms.items()},
+                },
+            )
+            if not hits:
+                yield sse(
+                    "done", {"answer": ABSTAIN, "abstained": True, "citations": []}
+                )
+                return
+            parts: list[str] = []
+            try:
+                for delta in generator.stream(build_messages(body.query, hits)):
+                    parts.append(delta)
+                    yield sse("token", {"text": delta})
+            except Exception as error:  # noqa: BLE001 - never leak provider detail
+                log.warning("generation stream failed: %s", type(error).__name__)
+                yield sse("error", {"detail": "generation provider failed"})
+                return
+            parsed = parse_answer("".join(parts), len(hits))
+            if parsed.abstained or parsed.invalid_cited or not parsed.cited:
+                yield sse(
+                    "done", {"answer": ABSTAIN, "abstained": True, "citations": []}
+                )
+                return
+            yield sse(
+                "done",
+                {
+                    "answer": parsed.text,
+                    "abstained": False,
+                    "citations": [
+                        _hit_out(hits[i - 1], i).model_dump() for i in parsed.cited
+                    ],
+                },
+            )
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
     @app.post("/v1/documents", response_model=DocumentOut)
     def add_document(
         who: Caller,
@@ -316,6 +381,7 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         "rate_limit_rps": float(e.get("DOCU_RATE_LIMIT_RPS", "10")),
         "rate_limit_burst": int(e.get("DOCU_RATE_LIMIT_BURST", "20")),
         "metrics_token": e.get("DOCU_METRICS_TOKEN", ""),
+        "llm_timeout": float(e.get("DOCU_LLM_TIMEOUT", "60")),
     }
 
 

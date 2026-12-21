@@ -38,6 +38,13 @@ class FakeGen:
         self.reply = reply
         self.calls = 0
 
+    def stream(self, messages):
+        self.calls += 1
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        for word in self.reply.split(" "):
+            yield word + " "
+
     def generate(self, messages):
         self.calls += 1
         if isinstance(self.reply, Exception):
@@ -375,6 +382,78 @@ def test_metrics_endpoint_is_off_by_default_and_token_protected(env):
 def test_rate_limit_settings():
     s = settings_from_env({})
     assert s["rate_limit_rps"] == 10.0 and s["rate_limit_burst"] == 20
-    assert s["metrics_token"] == ""
+    assert s["metrics_token"] == "" and s["llm_timeout"] == 60.0
     s = settings_from_env({"DOCU_RATE_LIMIT_RPS": "0", "DOCU_METRICS_TOKEN": "t"})
     assert s["rate_limit_rps"] == 0.0 and s["metrics_token"] == "t"
+
+
+def parse_sse(text):
+    events = []
+    for block in text.strip().split("\n\n"):
+        name = data = None
+        for line in block.splitlines():
+            if line.startswith("event: "):
+                name = line[7:]
+            elif line.startswith("data: "):
+                data = json.loads(line[6:])
+        events.append((name, data))
+    return events
+
+
+def test_answer_stream_two_beats(env):
+    _, client = env
+    r = client.post(
+        "/v1/answer/stream", json={"query": "thu viec toi da"}, headers=auth(KEY_A)
+    )
+    assert r.status_code == 200 and r.headers["content-type"].startswith(
+        "text/event-stream"
+    )
+    assert r.headers["cache-control"] == "no-store"
+    events = parse_sse(r.text)
+    names = [n for n, _ in events]
+    assert names[0] == "sources" and names[-1] == "done" and "token" in names
+    assert events[0][1]["hits"][0]["doc_id"] == "pub"
+    done = events[-1][1]
+    assert not done["abstained"] and done["citations"][0]["doc_id"] == "pub"
+    streamed = "".join(d["text"] for n, d in events if n == "token")
+    assert streamed.strip() == done["answer"]
+
+
+def test_answer_stream_abstains_error_and_disabled(env):
+    state, client = env
+    state.generator = FakeGen("Không trích dẫn gì")
+    done = parse_sse(
+        client.post(
+            "/v1/answer/stream", json={"query": "thu viec"}, headers=auth(KEY_A)
+        ).text
+    )[-1]
+    assert done[0] == "done" and done[1]["abstained"] and done[1]["answer"] == ABSTAIN
+    state.generator = FakeGen(RuntimeError("secret-provider-detail"))
+    r = client.post(
+        "/v1/answer/stream", json={"query": "thu viec"}, headers=auth(KEY_A)
+    )
+    assert "secret-provider-detail" not in r.text
+    assert parse_sse(r.text)[-1][0] == "error"
+    state.generator = None
+    assert (
+        client.post(
+            "/v1/answer/stream", json={"query": "x"}, headers=auth(KEY_A)
+        ).status_code
+        == 503
+    )
+    assert (
+        client.post("/v1/answer/stream", json={"query": "x"}, headers={}).status_code
+        == 401
+    )
+
+
+def test_answer_stream_without_hits_skips_llm(env):
+    state, client = env
+    state.index.remove_document("pub")
+    events = parse_sse(
+        client.post(
+            "/v1/answer/stream", json={"query": "thu viec"}, headers=auth(KEY_A)
+        ).text
+    )
+    assert [n for n, _ in events] == ["sources", "done"] and events[1][1]["abstained"]
+    assert state.generator.calls == 0
