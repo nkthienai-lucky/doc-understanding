@@ -416,6 +416,21 @@ Cửa sổ 160, `bge-reranker-v2-m3`, bỏ qua khi đồng ý, 384 câu (4 bộ)
 - Lợi ích tăng đều theo `rerank_n` tới 6; từ 6 lên 8 thêm +0,009 (khoảng tin cậy chứa 0) trong khi chi phí tăng tuyến tính. Với `rerank_n ≤ 2` xếp hạng lại **không đổi được thứ tự nào** (độ lệch hạng `rank_prior_weight=4` áp đảo) nhưng vẫn tốn thời gian: không dùng.
 - Mỗi ứng viên bỏ đi mất ~0,015–0,03 MRR để đổi ~25–50 ms: `rerank_n=6` là điểm gập hợp lý; giữ làm mặc định khuyến nghị.
 
+### Vòng 24f — trọng số độ lệch hạng (`rank_prior_weight`) với cửa sổ 160
+
+Cửa sổ 160, `rerank_n=6`, bỏ qua khi đồng ý, 384 câu (4 bộ); `rank_prior_weight` là trọng số trừ độ lệch hạng khỏi điểm z của cross-encoder (`combine_scores`); dMRR so với mặc định 4.
+
+| `rank_prior_weight` | MRR@5 gộp | gốc | diễn đạt lại | không dấu | diễn đạt lại không dấu | dMRR so với 4 |
+|---|---|---|---|---|---|---|
+| 0,5 | 0,745 | 0,917 | 0,739 | 0,899 | 0,426 | +0,003 [−0,014; +0,020] |
+| 1 | 0,748 | 0,915 | 0,743 | 0,901 | 0,432 | +0,005 [−0,012; +0,022] |
+| 2 | 0,746 | 0,915 | 0,747 | 0,889 | 0,432 | +0,004 [−0,010; +0,018] |
+| **4 (mặc định)** | 0,742 | 0,913 | 0,744 | 0,863 | 0,449 | — |
+| 8 | 0,728 | 0,900 | 0,738 | 0,845 | 0,428 | −0,014 [−0,027; −0,003] |
+| 16 | 0,693 | 0,880 | 0,698 | 0,808 | 0,386 | −0,049 [−0,068; −0,030] |
+
+- Từ 0,5 đến 4 phẳng: chênh lệch ≤ 0,005 MRR, khoảng tin cậy chứa 0; từ 8 trở lên xấu đi có ý nghĩa (16 triệt tiêu hoàn toàn xếp hạng lại). Không có lý do đổi mặc định 4 (hoặc 2): giữ nguyên, tránh quá khớp 384 câu của chính bộ này. Bộ không dấu nghiêng về trọng số thấp, bộ diễn đạt lại không dấu nghiêng về 4: tín hiệu trái chiều nên càng không nên tinh chỉnh thêm.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
