@@ -74,7 +74,9 @@ python -m docu.serve               # cổng 8080 (PORT)
 |---|---|
 | `GET /healthz`, `GET /readyz` | sống / sẵn sàng (số đoạn, phiên bản chỉ mục) |
 | `POST /v1/search` `{"query": "..."}` | đoạn trích có trang nguồn; tenant và nhóm lấy từ **khóa API**, không từ nội dung yêu cầu |
-| `POST /v1/documents` (PDF) | nạp tài liệu, `acl_groups` tùy chọn; cần khóa có `ingest` |
+| `POST /v1/documents` (PDF) | nạp tài liệu (`acl_groups` tùy chọn; cần khóa có `ingest`). **Trả `202` kèm `job_id`** (hàng đợi nền, một worker); `?wait=true` để chờ đồng bộ. `doc_id` gồm cả tenant nên hai tenant tải cùng một tệp không đụng nhau |
+| `GET /v1/jobs/{job_id}` | trạng thái `queued/running/done/failed` (chỉ tenant sở hữu thấy; lỗi chỉ có mã `ingest_failed`) |
+| `PUT /v1/documents/{doc_id}/acl` | đổi nhóm được đọc, không cần nạp lại |
 | `DELETE /v1/documents/{doc_id}` | xóa tài liệu của tenant |
 | `POST /v1/answer`, `POST /v1/answer/stream` (SSE: `sources` → `token`… → `done`) | câu trả lời có trích dẫn `[N]`, từ chối khi không đủ thông tin; **tắt** trừ khi `PRIVACY_MODE=gateway` và đặt `LLM_GATEWAY_URL`, `LLM_GATEWAY_KEY`, `LLM_MODEL` (ADR-004) |
 

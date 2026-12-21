@@ -400,3 +400,14 @@ def test_automatic_compaction_and_persistence_skip_deleted_rows(tmp_path):
     a = Retriever(index, emb, None, cfg).retrieve("nghi phep luong", ALICE)
     b = Retriever(loaded, emb, None, cfg).retrieve("nghi phep luong", ALICE)
     assert {h.chunk.doc_id for h in a.hits} == {h.chunk.doc_id for h in b.hits}
+
+
+def test_a_document_id_cannot_be_taken_over_by_another_tenant(setup):
+    emb, index = setup
+    stolen = DocumentRecord("pub", "t2", "v1")  # "pub" belongs to tenant t1
+    with pytest.raises(ValueError):
+        index.add_document(
+            stolen, [chunk("pub", 9, "noi dung")], emb.embed_documents(["noi dung"])
+        )
+    assert index.record("pub") == DocumentRecord("pub", "t1", "v1")
+    assert len(Retriever(index, emb, None).retrieve("thu viec toi da", ALICE).hits) > 0

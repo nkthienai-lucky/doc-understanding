@@ -214,7 +214,11 @@ def test_ingest_search_and_delete(env):
     _, client = env
     pdf = {"file": ("a.pdf", b"%PDF-1 nghi phep dac biet", "application/pdf")}
     r = client.post(
-        "/v1/documents", files=pdf, data={"acl_groups": "hr"}, headers=auth(KEY_ADMIN)
+        "/v1/documents",
+        files=pdf,
+        data={"acl_groups": "hr"},
+        params={"wait": "true"},
+        headers=auth(KEY_ADMIN),
     )
     assert r.status_code == 200
     doc_id = r.json()["doc_id"]
@@ -269,7 +273,9 @@ def test_build_state_defaults_to_no_generation_and_persists(tmp_path):
     client = TestClient(create_app(state))
     pdf = {"file": ("a.pdf", b"%PDF-1 nghi phep nam", "application/pdf")}
     assert (
-        client.post("/v1/documents", files=pdf, headers=auth(KEY_ADMIN)).status_code
+        client.post(
+            "/v1/documents", files=pdf, params={"wait": "true"}, headers=auth(KEY_ADMIN)
+        ).status_code
         == 200
     )
     reloaded = build_state(env_vars, Bag(), None, ingestor=fake_ingestor)
@@ -524,3 +530,116 @@ def test_update_acl_endpoint(env):
         h["doc_id"] != "hr"
         for h in client.post("/v1/search", json=q, headers=auth(KEY_A)).json()["hits"]
     )
+
+
+def _pdf(text="nghi phep dac biet"):
+    return {"file": ("a.pdf", ("%PDF-1 " + text).encode(), "application/pdf")}
+
+
+def test_async_ingest_returns_202_and_a_pollable_job(env):
+    state, client = env
+    r = client.post("/v1/documents", files=_pdf(), headers=auth(KEY_ADMIN))
+    assert r.status_code == 202
+    body = r.json()
+    assert body["status"] in ("queued", "running", "done") and body["doc_id"]
+    assert state.jobs.wait_idle()
+    job = client.get(f"/v1/jobs/{body['job_id']}", headers=auth(KEY_ADMIN)).json()
+    assert job["status"] == "done" and job["chunks"] == 1 and job["index_version"]
+    hits = client.post(
+        "/v1/search", json={"query": "nghi phep dac biet"}, headers=auth(KEY_A)
+    )
+    assert hits.json()["hits"][0]["doc_id"] == body["doc_id"]
+
+
+def test_job_is_visible_only_to_its_tenant(env):
+    state, client = env
+    job_id = client.post("/v1/documents", files=_pdf(), headers=auth(KEY_ADMIN)).json()[
+        "job_id"
+    ]
+    assert state.jobs.wait_idle()
+    assert client.get(f"/v1/jobs/{job_id}", headers=auth(KEY_T2)).status_code == 404
+    assert client.get(f"/v1/jobs/{job_id}", headers={}).status_code == 401
+    assert client.get("/v1/jobs/nope", headers=auth(KEY_ADMIN)).status_code == 404
+
+
+def test_failed_job_reports_a_code_not_the_exception(env):
+    state, client = env
+
+    def broken(data, name, doc_id):
+        raise RuntimeError("contents of the secret document leaked here")
+
+    state.ingestor = broken
+    job_id = client.post("/v1/documents", files=_pdf(), headers=auth(KEY_ADMIN)).json()[
+        "job_id"
+    ]
+    assert state.jobs.wait_idle()
+    job = client.get(f"/v1/jobs/{job_id}", headers=auth(KEY_ADMIN))
+    assert job.json()["status"] == "failed" and job.json()["error"] == "ingest_failed"
+    assert "secret" not in job.text
+
+
+def test_full_queue_returns_429_and_duplicates_share_a_job(env):
+    import threading
+
+    from docu.jobs import JobRunner
+
+    state, client = env
+    gate = threading.Event()
+
+    def slow(data, name, doc_id):
+        gate.wait(5)
+        return fake_ingestor(data, name, doc_id)
+
+    state.ingestor = slow
+    state.jobs = JobRunner(max_queue=1)
+    first = client.post("/v1/documents", files=_pdf("uno"), headers=auth(KEY_ADMIN))
+    again = client.post("/v1/documents", files=_pdf("uno"), headers=auth(KEY_ADMIN))
+    assert first.status_code == again.status_code == 202
+    assert first.json()["job_id"] == again.json()["job_id"]  # same document, one job
+    # the worker is busy with "uno"; fill the single queue slot, then overflow it
+    import time
+
+    time.sleep(0.2)
+    assert (
+        client.post(
+            "/v1/documents", files=_pdf("dos"), headers=auth(KEY_ADMIN)
+        ).status_code
+        == 202
+    )
+    full = client.post("/v1/documents", files=_pdf("tres"), headers=auth(KEY_ADMIN))
+    assert full.status_code == 429 and full.headers["Retry-After"]
+    gate.set()
+    assert state.jobs.wait_idle()
+
+
+def test_same_file_in_two_tenants_never_collides(env):
+    _, client = env
+    wait = {"wait": "true"}
+    a = client.post(
+        "/v1/documents",
+        files=_pdf("noi dung chung"),
+        params=wait,
+        headers=auth(KEY_ADMIN),
+    )
+    b = client.post(
+        "/v1/documents", files=_pdf("noi dung chung"), params=wait, headers=auth(KEY_T2)
+    )
+    assert (
+        a.status_code == b.status_code == 200
+        and a.json()["doc_id"] != b.json()["doc_id"]
+    )
+    query = {"query": "noi dung chung"}
+    own_a = client.post("/v1/search", json=query, headers=auth(KEY_A)).json()["hits"]
+    own_b = client.post("/v1/search", json=query, headers=auth(KEY_T2)).json()["hits"]
+    assert a.json()["doc_id"] in {h["doc_id"] for h in own_a}
+    assert b.json()["doc_id"] in {h["doc_id"] for h in own_b}
+    assert b.json()["doc_id"] not in {h["doc_id"] for h in own_a}
+    # deleting one tenant's copy leaves the other's intact
+    assert (
+        client.delete(
+            f"/v1/documents/{a.json()['doc_id']}", headers=auth(KEY_ADMIN)
+        ).status_code
+        == 204
+    )
+    after = client.post("/v1/search", json=query, headers=auth(KEY_T2)).json()["hits"]
+    assert b.json()["doc_id"] in {h["doc_id"] for h in after}

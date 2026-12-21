@@ -166,7 +166,11 @@ class HybridIndex:
         norms = np.linalg.norm(rows, axis=1, keepdims=True) if len(chunks) else rows
         if len(chunks) and bool((norms == 0).any()):
             raise ValueError("zero vector")
-        if record.doc_id in self._docs:
+        existing = self._docs.get(record.doc_id)
+        if existing is not None and existing.tenant != record.tenant:
+            # Defence in depth: a document id must never move between tenants.
+            raise ValueError("document id belongs to another tenant")
+        if existing is not None:
             self._soft_remove(record.doc_id)
         self._docs[record.doc_id] = record
         code = self._next_code

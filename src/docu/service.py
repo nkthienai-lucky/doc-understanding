@@ -24,12 +24,13 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any, TypeVar
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .chunking import Chunk
-from .corpus import doc_id_from_bytes
+from .corpus import fingerprint_bytes
 from .generation import ABSTAIN, build_messages, parse_answer
+from .jobs import JobRunner, QueueFullError
 from .ops import Metrics, RateLimiter
 from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from .synth import Generator
@@ -90,6 +91,7 @@ class ServiceState:
     metrics: Metrics = field(default_factory=Metrics)
     metrics_token: str = ""
     answer_contexts: int = 5
+    jobs: JobRunner = field(default_factory=JobRunner)
 
     def run(self, work: Callable[[], T]) -> T:
         if self.executor is None:
@@ -123,6 +125,21 @@ class AnswerResponse(BaseModel):
     answer: str
     abstained: bool
     citations: list[HitOut]
+
+
+def doc_id_for(tenant: str, data: bytes) -> str:
+    """Content hash namespaced by tenant: two tenants uploading the same file must
+    never share (or overwrite) one document record."""
+    return fingerprint_bytes(tenant.encode() + b"\x00" + data)[:16]
+
+
+class JobOut(BaseModel):
+    job_id: str
+    doc_id: str
+    status: str
+    chunks: int | None = None
+    error: str | None = None
+    index_version: str | None = None
 
 
 class AclBody(BaseModel):
@@ -330,12 +347,13 @@ def create_app(state: ServiceState) -> FastAPI:
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
-    @app.post("/v1/documents", response_model=DocumentOut)
+    @app.post("/v1/documents", response_model=None)
     def add_document(
         who: Caller,
         file: Annotated[UploadFile, File()],
         acl_groups: Annotated[str, Form()] = "",
-    ) -> DocumentOut:
+        wait: bool = False,
+    ) -> Any:
         if not who.ingest:
             raise HTTPException(403, "this key may not ingest documents")
         if state.ingestor is None:
@@ -345,16 +363,53 @@ def create_app(state: ServiceState) -> FastAPI:
             raise HTTPException(413, "file too large")
         if not data.startswith(b"%PDF-"):
             raise HTTPException(422, "only PDF files are accepted")
-        doc_id = doc_id_from_bytes(data)
-        chunks, vectors = state.ingestor(data, file.filename or "document.pdf", doc_id)
+        doc_id = doc_id_for(who.tenant, data)
+        filename = file.filename or "document.pdf"
         groups = frozenset(g.strip() for g in acl_groups.split(",") if g.strip())
-        record = DocumentRecord(doc_id, who.tenant, "v1", groups)
-        with state.lock:
-            state.index.add_document(record, chunks, vectors)
-            version = state.index.index_version
-            if state.persist:
-                state.persist()
-        return DocumentOut(doc_id=doc_id, chunks=len(chunks), index_version=version)
+        ingestor = state.ingestor
+
+        def work() -> int:
+            chunks, vectors = ingestor(data, filename, doc_id)
+            record = DocumentRecord(doc_id, who.tenant, "v1", groups)
+            with state.lock:
+                state.index.add_document(record, chunks, vectors)
+                if state.persist:
+                    state.persist()
+            return len(chunks)
+
+        if wait:  # synchronous: the caller can afford the minutes
+            count = work()
+            with state.lock:
+                version = state.index.index_version
+            return DocumentOut(doc_id=doc_id, chunks=count, index_version=version)
+        try:
+            job = state.jobs.submit(who.tenant, doc_id, work)
+        except QueueFullError:
+            raise HTTPException(
+                429, "ingestion queue is full", headers={"Retry-After": "30"}
+            ) from None
+        return JSONResponse(_job_out(job).model_dump(), status_code=202)
+
+    def _job_out(job: Any) -> JobOut:
+        version = None
+        if job.status == "done":
+            with state.lock:
+                version = state.index.index_version
+        return JobOut(
+            job_id=job.job_id,
+            doc_id=job.doc_id,
+            status=job.status,
+            chunks=job.chunks,
+            error=job.error,
+            index_version=version,
+        )
+
+    @app.get("/v1/jobs/{job_id}", response_model=JobOut)
+    def get_job(job_id: str, who: Caller) -> JobOut:
+        job = state.jobs.get(job_id, who.tenant)
+        if job is None:
+            raise HTTPException(404, "unknown job")
+        return _job_out(job)
 
     @app.put("/v1/documents/{doc_id}/acl", response_model=DocumentOut)
     def update_acl(doc_id: str, body: AclBody, who: Caller) -> DocumentOut:
