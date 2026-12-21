@@ -5,8 +5,10 @@ import pytest
 
 from docu.generation import GeneratorError
 from docu.synth import (
+    SyntheticQuestion,
     build_messages,
     filter_lowest,
+    filter_per_chunk,
     generate_for_chunks,
     parse_response,
     validate_item,
@@ -121,3 +123,22 @@ def test_filter_lowest_drops_fraction_and_keeps_order():
     assert filter_lowest(qs, lambda q: 0.0, 0.0) == qs
     with pytest.raises(ValueError):
         filter_lowest(qs, lambda q: 0.0, 1.0)
+
+
+def test_filter_per_chunk_keeps_best_and_never_empties_a_chunk():
+    def q(chunk, text):
+        return SyntheticQuestion(chunk, "d", text, "a", "e" * 25, "m")
+
+    qs = [q("a", "a1"), q("a", "a2"), q("a", "a3"), q("b", "b1")]
+    rank = {"a1": 5.0, "a2": 1.0, "a3": 2.0, "b1": 99.0}
+    kept = filter_per_chunk(qs, lambda x: rank[x.question], 2)
+    assert [x.question for x in kept] == ["a2", "a3", "b1"]
+    assert [x.question for x in filter_per_chunk(qs, lambda x: 0.0, 9)] == [
+        "a1",
+        "a2",
+        "a3",
+        "b1",
+    ]
+    assert filter_per_chunk([], lambda x: 0.0, 1) == []
+    with pytest.raises(ValueError):
+        filter_per_chunk(qs, lambda x: 0.0, 0)

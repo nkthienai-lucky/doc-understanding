@@ -187,3 +187,27 @@ def filter_lowest(
     cut = int(len(ranked) * drop_fraction)
     dropped = {id(q) for q in ranked[:cut]}
     return [q for q in questions if id(q) not in dropped]
+
+
+def filter_per_chunk(
+    questions: Sequence[SyntheticQuestion],
+    score: Callable[[SyntheticQuestion], float],
+    keep_per_chunk: int,
+) -> list[SyntheticQuestion]:
+    """Keep the ``keep_per_chunk`` lowest-scoring questions of each chunk.
+
+    ``score`` is "lower is better" (for example the round-trip rank of the source
+    chunk). Unlike a global cut (``filter_lowest``), no chunk with at least one
+    question ever loses all of them, so hard passages stay covered. Original
+    order is kept.
+    """
+    if keep_per_chunk <= 0:
+        raise ValueError("keep_per_chunk must be positive")
+    by_chunk: dict[str, list[SyntheticQuestion]] = {}
+    for question in questions:
+        by_chunk.setdefault(question.chunk_id, []).append(question)
+    kept: set[int] = set()
+    for group in by_chunk.values():
+        best = sorted(group, key=score)[:keep_per_chunk]
+        kept.update(id(q) for q in best)
+    return [q for q in questions if id(q) in kept]
