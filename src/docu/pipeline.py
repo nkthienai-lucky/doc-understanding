@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import statistics
 import time
 from collections import OrderedDict
 from collections.abc import Sequence
@@ -46,7 +47,11 @@ class Reranker(Protocol):
 @dataclass(frozen=True)
 class RetrievalConfig:
     candidates: int = 50
-    rerank_n: int = 6
+    rerank_n: int = 8
+    # Weight of the fused (RRF) rank prior added to the z-scored reranker score:
+    # 0 = pure rerank order. Chosen by cross-validation on the smoke set
+    # (docs/benchmarks/2026-12-21-m1-rerank-experiments.md, round 14).
+    rank_prior_weight: float = 2.0
     top_k: int = 5
     rrf_k: int = 60
     skip_rerank_when_agree: bool = True
@@ -57,6 +62,8 @@ class RetrievalConfig:
             raise ValueError("candidates, top_k and rrf_k must be positive")
         if self.rerank_n < 0 or self.cache_size < 0:
             raise ValueError("rerank_n and cache_size must not be negative")
+        if self.rank_prior_weight < 0:
+            raise ValueError("rank_prior_weight must not be negative")
 
 
 @dataclass(frozen=True)
@@ -95,6 +102,25 @@ class RetrievalResult:
 
 def canonical_query(query: str) -> str:
     return strip_accents(normalize_text(query)).casefold()
+
+
+def combine_scores(scores: Sequence[float], rank_prior_weight: float) -> list[float]:
+    """z-score the reranker scores and subtract a prior that grows with fused rank.
+
+    ``total_i = z_i - weight * i / (n - 1)`` where ``i`` is the candidate's rank
+    in the fused list (0 = best). Pure reranker order at ``weight = 0``; a large
+    weight keeps the fused order.
+    """
+    n = len(scores)
+    if n == 0:
+        return []
+    mean = statistics.fmean(scores)
+    spread = statistics.pstdev(scores) or 1.0
+    denominator = max(1, n - 1)
+    return [
+        (float(score) - mean) / spread - rank_prior_weight * i / denominator
+        for i, score in enumerate(scores)
+    ]
 
 
 class HybridIndex:
@@ -274,7 +300,10 @@ class Retriever:
 
     def _cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
         cfg = self.config
-        shape = f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/{cfg.skip_rerank_when_agree}"
+        shape = (
+            f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
+            f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}"
+        )
         return (
             principal.tenant + ":" + principal.scope_hash,
             canonical_query(query),
@@ -318,7 +347,8 @@ class Retriever:
             scores = self.reranker.score(
                 query, [self.index.chunk(c).text for c in shortlist]
             )
-            order = sorted(range(len(shortlist)), key=lambda i: (-float(scores[i]), i))
+            totals = combine_scores(scores, cfg.rank_prior_weight)
+            order = sorted(range(len(shortlist)), key=lambda i: (-totals[i], i))
             ranked = [shortlist[i] for i in order] + fused[cfg.rerank_n :]
             timings["rerank"] = (time.perf_counter() - t2) * 1000
         else:

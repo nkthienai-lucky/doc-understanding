@@ -11,6 +11,7 @@ from docu.pipeline import (
     RetrievalConfig,
     Retriever,
     canonical_query,
+    combine_scores,
 )
 
 VOCAB = ["thu", "viec", "nghi", "phep", "luong", "bao", "hiem", "hop", "dong", "tuoi"]
@@ -248,3 +249,39 @@ def test_load_rejects_inconsistent_files(setup, tmp_path):
 def test_save_empty_index_roundtrip(tmp_path):
     HybridIndex().save(tmp_path)
     assert len(HybridIndex.load(tmp_path)) == 0
+
+
+def test_combine_scores_extremes_and_edge_cases():
+    scores = [0.0, 1.0, 5.0]
+    pure = combine_scores(scores, 0.0)
+    assert pure.index(max(pure)) == 2  # weight 0: reranker order
+    heavy = combine_scores(scores, 100.0)
+    assert heavy.index(max(heavy)) == 0  # large weight: fused order
+    assert combine_scores([], 2.0) == []
+    assert combine_scores([3.0], 2.0) == [0.0]
+    flat = combine_scores([1.0, 1.0, 1.0], 1.0)
+    assert flat[0] > flat[1] > flat[2]  # equal scores: the fused rank decides
+    with pytest.raises(ValueError):
+        RetrievalConfig(rank_prior_weight=-1)
+
+
+def test_rank_prior_keeps_a_confident_first_hit(setup):
+    emb, index = setup
+
+    class Mild:
+        # the third candidate is slightly ahead, the second slightly behind
+        def score(self, query, passages):
+            return [1.0, 0.9, 1.1][: len(passages)]
+
+    cfg = {"cache_size": 0, "skip_rerank_when_agree": False, "rerank_n": 3}
+    plain = Retriever(index, emb, None, RetrievalConfig(**cfg)).retrieve(
+        "nghi phep luong", ALICE
+    )
+    kept = Retriever(
+        index, emb, Mild(), RetrievalConfig(**cfg, rank_prior_weight=2.0)
+    ).retrieve("nghi phep luong", ALICE)
+    flipped = Retriever(
+        index, emb, Mild(), RetrievalConfig(**cfg, rank_prior_weight=0.0)
+    ).retrieve("nghi phep luong", ALICE)
+    assert ids(kept)[0] == ids(plain)[0]
+    assert ids(flipped)[0] == ids(plain)[2]

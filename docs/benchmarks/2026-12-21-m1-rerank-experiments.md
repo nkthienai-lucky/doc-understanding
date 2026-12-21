@@ -172,6 +172,24 @@ Lọc theo độ phủ không làm hại như lọc toàn cục ở vòng 12 khi
 
 **Độ trễ kênh ngân hàng.** Cài đặt đầu nhúng câu hỏi hai lần (một lần trong truy xuất vector — đã bỏ dấu — và một lần cho kênh, khóa nhớ khác nên trượt). Sau khi sửa khóa nhớ theo dạng đã chuẩn hóa: kênh ngân hàng thêm **~+95 ms (N=0) / ~+110 ms (N=6)** so với cơ sở (tổng p95 228 ms / 382 ms, so với 122 / 270 ms của cơ sở) thay vì ~+210 ms. Phần ~100 ms còn lại chưa tìm ra nguyên nhân (phép nhân ma trận 644×1024 và `np.maximum.at` đều nhỏ; nghi tranh chấp luồng giữa BLAS của `numpy` và `torch`, chưa kiểm).
 
+## Vòng 14 — hợp nhất điểm reranker với vị trí RRF (`rank_prior_weight`)
+
+Thay vì sắp xếp thuần theo điểm reranker, tổng điểm mỗi ứng viên là `z(điểm reranker) − w · i/(n−1)`, với `i` là hạng trong danh sách RRF (0 = tốt nhất). Cache điểm reranker của 12 ứng viên mỗi câu một lần rồi mô phỏng offline ([`bench/experiments/lab5.py`, `sim5.py`](../../bench/experiments/README.md)). Cơ sở: xếp hạng lại 6 ứng viên, có luật bỏ qua (Hit@5 `0,885`, MRR@5 `0,775`).
+
+| N | w | bỏ qua khi đồng thuận | Hit@5 | MRR@5 | dMRR so với cơ sở [CI 95%] |
+|---|---|---|---|---|---|
+| 8 | 2,0 | không | 0,906 | 0,833 | +0,059 [+0,021, +0,101] |
+| 12 | 4,0 | không | 0,906 | 0,833 | +0,058 [+0,014, +0,106] |
+| 10 | 1,0 | không | 0,927 | 0,828 | +0,053 [+0,016, +0,096] |
+| **8** | **2,0** | **có** | **0,906** | **0,826** | **+0,052 [+0,019, +0,091]** |
+| 10 | 2,0 | có | 0,906 | 0,824 | +0,049 [+0,011, +0,093] |
+
+**Độ lệch chọn lọc.** Đây là cấu hình tốt nhất trong 50 tổ hợp trên chính 96 câu, nên số trên lạc quan. Kiểm định chéo (chọn trên một nửa câu ngẫu nhiên, đo trên nửa còn lại, 40 lần × 2 chiều): dMRR trung bình trên nửa chưa thấy **+0,033** (5%–95% [+0,006, +0,062]), dương ở 78/80 lần. Vùng ổn định là `w ≈ 2`, 8–12 ứng viên (cấu hình được chọn nhiều nhất: (10, 2,0), (8, 2,0)). Chọn `N=8, w=2,0, có bỏ qua` để giữ lợi thế tốc độ của luật bỏ qua.
+
+**Xác nhận đầu-cuối** bằng `bench/pipeline_eval.py` (mã của repo, cấu hình mặc định mới `rerank_n=8`, `rank_prior_weight=2.0`): không xếp hạng lại Hit@5 `0,875` / MRR@5 `0,706` (p95 121 ms); có xếp hạng lại **Hit@5 `0,906` / MRR@5 `0,826`** (p50 278 ms, p95 300 ms, xếp hạng lại 72% truy vấn); dMRR **+0,120 [+0,069, +0,172]**. Khớp mô phỏng offline.
+
+Cảnh báo: chuẩn hóa z phóng đại mọi chênh lệch, kể cả khi điểm gần như phẳng; chưa kiểm với reranker khác. Cấu hình vẫn chọn trên bộ `smoke` do model soạn, cần xác nhận trên `dev` thật.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
