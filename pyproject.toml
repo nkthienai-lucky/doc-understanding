@@ -14,6 +14,8 @@ dependencies = [
 # on first use; it is only needed to parse PDFs.
 parse = ["docling>=2.0,<3"]
 test = ["pytest>=8,<10"]
+# In-process embedder and reranker (bf16 on CPU). Install torch from the CPU index.
+models = ["sentence-transformers>=5,<7"]
 dev = ["pytest>=8,<10", "ruff>=0.15", "mypy>=2,<3"]
 
 [build-system]
@@ -34,7 +36,7 @@ mypy_path = "src"
 exclude = ["bench/experiments"]
 
 [[tool.mypy.overrides]]
-module = ["rank_bm25", "docsqa.*", "docling.*", "torch"]
+module = ["rank_bm25", "docsqa.*", "docling.*", "torch", "sentence_transformers"]
 ignore_missing_imports = true
 
 [tool.ruff]

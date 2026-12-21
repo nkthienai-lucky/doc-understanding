@@ -149,6 +149,9 @@ class HybridIndex:
         parts = sorted(f"{d.doc_id}:{d.version}" for d in self._docs.values())
         return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
+    def all_chunks(self) -> list[Chunk]:
+        return list(self._chunks)
+
     def __len__(self) -> int:
         return len(self._chunks)
 
