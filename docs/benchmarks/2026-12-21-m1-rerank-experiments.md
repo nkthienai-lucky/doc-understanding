@@ -265,6 +265,39 @@ Nghiêng RRF về BM25 (cũ) làm hại bộ diễn đạt lại (MRR 0,466 so v
 
 So với cấu hình trước vòng này: gốc MRR@5 `0,858` (p95 281 ms) → `0,871` (p95 **50 ms**); diễn đạt lại `0,303` (lai BM25-nặng; `0,400` kèm xếp hạng lại) → **`0,679`**.
 
+## Vòng 17 — câu hỏi gõ không dấu (ADR-007) và khôi phục dấu
+
+Với vector có dấu (vòng 16), câu gõ không dấu là một điểm mù: bản không dấu của hai bộ câu hỏi (`strip_accents` + chữ thường), qua pipeline của repo với cấu hình vòng 16 (đoạn có dấu, câu hỏi không dấu):
+
+| | Bộ gốc không dấu Hit@5 / MRR@5 | Bộ diễn đạt lại không dấu Hit@5 / MRR@5 |
+|---|---|---|
+| Pipeline vòng 16 (trước khi sửa) | 0,292 / 0,159 | 0,073 / 0,031 |
+
+Các phương án đo ([`lab14.py`, `lab15.py`, `lab16.py`](../../bench/experiments/README.md), `Vietnamese_Embedding`):
+
+| Phương án | Gốc Hit@5 / MRR@5 | Diễn đạt lại Hit@5 / MRR@5 |
+|---|---|---|
+| BM25 đơn, câu có dấu | 0,938 / 0,815 | 0,500 / 0,290 |
+| BM25 đơn, **câu không dấu** | 0,938 / 0,798 | 0,354 / 0,215 |
+| vector, câu không dấu vs tài liệu có dấu | 0,188 / 0,111 | 0,042 / 0,031 |
+| vector, **cả tài liệu và câu không dấu** (chỉ mục vector thứ hai) | 0,635 / 0,488 | 0,167 / 0,097 |
+| vector, **câu không dấu được khôi phục dấu** | 0,875 / 0,731 | 0,490 / 0,321 |
+
+Chỉ mục vector thứ hai không đáng. **Khôi phục dấu** ([`docu.accents`](../../src/docu/accents.py)): với mỗi từ, chọn dạng có dấu từng thấy trong tài liệu theo điểm đơn từ + cặp từ (Viterbi); từ đã có dấu giữ nguyên; từ chưa từng thấy giữ nguyên; thống kê cập nhật tăng dần khi nạp tài liệu (không giảm khi xóa), bảng cặp từ có giới hạn. Độ chính xác khôi phục theo từ: 0,80 (bộ gốc), 0,59 (diễn đạt lại); lỗi điển hình là từ mơ hồ trong kho nhỏ ("bao nhiêu" thành "bạo nhiều").
+
+Trọng số lai riêng cho câu không dấu (BM25 vẫn mạnh ở đó): lưới 36 tổ hợp cho `vector 2 : BM25 1`, `k=10` (bộ gốc 0,958 / 0,813; diễn đạt lại 0,552 / 0,368) so với mặc định `2 : 0,5` (0,906 / 0,774; 0,500 / 0,371). Triển khai: câu không có chữ cái ngoài ASCII được khôi phục dấu trước khi nhúng và dùng `unaccented_bm25_weight=1,0`.
+
+**Xác nhận đầu-cuối** (pipeline của repo, cấu hình mặc định mới, 4 vCPU):
+
+| Bộ | Hit@5 | MRR@5 | p50 / p95 |
+|---|---|---|---|
+| gốc không dấu | **0,958** | **0,798** | 49 / 57 ms |
+| diễn đạt lại không dấu | **0,562** | **0,375** | 45 / 51 ms |
+
+(từ 0,292 / 0,159 và 0,073 / 0,031). Bộ gốc không dấu gần bằng có dấu (0,958 / 0,871); bộ diễn đạt lại không dấu vẫn thấp hơn rõ (0,375 so với 0,679) vì khôi phục dấu kém hơn ở câu ít trùng từ vựng. Khôi phục dấu dựa vào từ vựng của chính kho nên chất lượng phụ thuộc kho đủ lớn; với kho rất nhỏ hoặc chuyên ngành lạ nó kém hơn. Cải thiện có thể: từ điển tiếng Việt chung, hoặc mô hình khôi phục dấu thần kinh (chưa thử).
+
+**Mở rộng ở 500 nghìn đoạn / 1024 chiều với cấu hình này** (kho tổng hợp; [`scale_pipeline_1024.py`](../../bench/experiments/README.md); chưa tính nhúng câu hỏi ~40 ms): tìm lai p50 `115–126 ms`; thêm/xóa/thay một tài liệu rồi truy vấn đầu tiên `130–170 ms`; dọn vật lý 3 tài liệu `3,6 s`; dựng chỉ mục 500 nghìn đoạn `185 s`.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
