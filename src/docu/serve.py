@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,7 @@ def build_state(
     embedder: Embedder,
     reranker: Reranker | None,
     ingestor: Ingestor | None = None,
+    executor: ThreadPoolExecutor | None = None,
 ) -> ServiceState:
     settings = settings_from_env(env)
     if not settings["api_keys"]:
@@ -74,11 +76,17 @@ def build_state(
         )
     return ServiceState(
         index=index,
-        retriever=Retriever(index, embedder, reranker, RetrievalConfig()),
+        retriever=Retriever(
+            index,
+            embedder,
+            reranker,
+            RetrievalConfig(cache_size=settings["cache_size"]),
+        ),
         api_keys=settings["api_keys"],
         generator=generator,
         ingestor=ingestor if ingestor is not None else make_ingestor(embedder),
         persist=lambda: index.save(data_dir),
+        executor=executor,
     )
 
 
@@ -88,8 +96,23 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
     from .models import CrossEncoderReranker, QwenEmbedder
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    embedder = QwenEmbedder()
-    state = build_state(dict(os.environ), embedder, CrossEncoderReranker())
+    import torch
+
+    threads = int(os.environ.get("DOCU_TORCH_THREADS", str(os.cpu_count() or 4)))
+
+    def init_thread() -> None:
+        torch.set_num_threads(threads)  # per-thread setting: do it where inference runs
+
+    executor = ThreadPoolExecutor(max_workers=1, initializer=init_thread)
+
+    def build() -> ServiceState:
+        embedder = QwenEmbedder()
+        return build_state(
+            dict(os.environ), embedder, CrossEncoderReranker(), executor=executor
+        )
+
+    # Load and warm the models in the inference thread itself.
+    state = executor.submit(build).result()
     uvicorn.run(
         create_app(state),
         host="0.0.0.0",

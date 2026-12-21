@@ -19,8 +19,9 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
@@ -67,6 +68,9 @@ def load_api_keys(raw: str | None) -> dict[str, ApiKey]:
     return keys
 
 
+T = TypeVar("T")
+
+
 @dataclass
 class ServiceState:
     index: HybridIndex
@@ -77,6 +81,14 @@ class ServiceState:
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
     persist: Callable[[], None] | None = None
     lock: threading.RLock = field(default_factory=threading.RLock)
+    # One long-lived inference thread: torch ran ~1.5-2x slower in short-lived
+    # pool threads (each pays its own OpenMP warm-up), see docs/benchmarks.
+    executor: ThreadPoolExecutor | None = None
+
+    def run(self, work: Callable[[], T]) -> T:
+        if self.executor is None:
+            return work()
+        return self.executor.submit(work).result()
 
 
 class SearchRequest(BaseModel):
@@ -163,9 +175,15 @@ def create_app(state: ServiceState) -> FastAPI:
     @app.post("/v1/search", response_model=SearchResponse)
     def search(body: SearchRequest, who: Caller) -> SearchResponse:
         start = time.perf_counter()
-        with state.lock:
-            result = state.retriever.retrieve(body.query, who.principal)
-            version = state.index.index_version
+
+        def work() -> tuple[Any, str]:
+            with state.lock:
+                return (
+                    state.retriever.retrieve(body.query, who.principal),
+                    state.index.index_version,
+                )
+
+        result, version = state.run(work)
         log.info(
             "search tenant=%s hits=%d cache=%s ms=%.0f",
             who.tenant,
@@ -185,8 +203,12 @@ def create_app(state: ServiceState) -> FastAPI:
     def answer(body: SearchRequest, who: Caller) -> AnswerResponse:
         if state.generator is None:
             raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
-        with state.lock:
-            result = state.retriever.retrieve(body.query, who.principal)
+
+        def work() -> Any:
+            with state.lock:
+                return state.retriever.retrieve(body.query, who.principal)
+
+        result = state.run(work)
         if not result.hits:
             return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
         try:
@@ -256,6 +278,7 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         "gateway_url": e.get("LLM_GATEWAY_URL", ""),
         "gateway_key": e.get("LLM_GATEWAY_KEY", ""),
         "llm_model": e.get("LLM_MODEL", ""),
+        "cache_size": int(e.get("DOCU_CACHE_SIZE", "1024")),
     }
 
 

@@ -273,3 +273,31 @@ def test_build_state_defaults_to_no_generation_and_persists(tmp_path):
         build_state(
             {**env_vars, "PRIVACY_MODE": "gateway"}, Bag(), None, ingestor=fake_ingestor
         )
+
+
+def test_inference_runs_in_dedicated_thread(env):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    state, _ = env
+    names: list[str] = []
+
+    class Spy(Bag):
+        def embed_query(self, query):
+            names.append(threading.current_thread().name)
+            return super().embed_query(query)
+
+    state.retriever.embedder = Spy()
+    state.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="infer")
+    client = TestClient(create_app(state))
+    for _ in range(3):
+        r = client.post(
+            "/v1/search", json={"query": f"thu viec {_}"}, headers=auth(KEY_A)
+        )
+        assert r.status_code == 200
+    assert names and set(names) == {names[0]} and names[0].startswith("infer")
+
+
+def test_cache_size_setting():
+    assert settings_from_env({})["cache_size"] == 1024
+    assert settings_from_env({"DOCU_CACHE_SIZE": "0"})["cache_size"] == 0
