@@ -79,6 +79,7 @@ def build_state(
     ingestor: Ingestor | None = None,
     executor: ThreadPoolExecutor | None = None,
     embedder_id: str = "",
+    vector_matmul: Callable[..., Any] | None = None,
 ) -> ServiceState:
     settings = settings_from_env(env)
     if not settings["api_keys"]:
@@ -115,6 +116,7 @@ def build_state(
             embedder,
             reranker,
             RetrievalConfig(cache_size=settings["cache_size"]),
+            vector_matmul=vector_matmul,
         ),
         api_keys=settings["api_keys"],
         generator=generator,
@@ -135,7 +137,12 @@ def build_state(
 def main() -> None:  # pragma: no cover - loads models and starts a server
     import uvicorn
 
-    from .models import EMBED_MODEL, CrossEncoderReranker, SentenceEmbedder
+    from .models import (
+        EMBED_MODEL,
+        CrossEncoderReranker,
+        SentenceEmbedder,
+        torch_matmul,
+    )
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     import torch
@@ -159,6 +166,9 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
             CrossEncoderReranker() if os.environ.get("DOCU_RERANK") == "1" else None,
             executor=executor,
             embedder_id=model_name,
+            # The vector product runs on the inference thread with PyTorch: NumPy's
+            # BLAS threads would fight the embedder for cores (round 18).
+            vector_matmul=torch_matmul,
         )
 
     # Load and warm the models in the inference thread itself.

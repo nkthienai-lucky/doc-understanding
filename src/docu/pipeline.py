@@ -39,6 +39,12 @@ from .sparse import SparseBM25
 from .types import Hit
 
 
+def _numpy_matmul(
+    matrix: npt.NDArray[np.float32], query: npt.NDArray[np.float32]
+) -> npt.NDArray[np.float32]:
+    return matrix @ query
+
+
 def _run_here[T](work: Callable[[], T]) -> T:
     return work()
 
@@ -334,7 +340,14 @@ class HybridIndex:
         return np.isin(codes, wanted)
 
     def search_vector(
-        self, query_vector: Sequence[float], k: int, allowed: set[str]
+        self,
+        query_vector: Sequence[float],
+        k: int,
+        allowed: set[str],
+        matmul: Callable[
+            [npt.NDArray[np.float32], npt.NDArray[np.float32]], npt.NDArray[np.float32]
+        ]
+        | None = None,
     ) -> list[str]:
         if not self._chunks or not allowed or self._buffer is None:
             return []
@@ -348,10 +361,10 @@ class HybridIndex:
         query = query / max(float(np.linalg.norm(query)), 1e-12)
         if count * 4 < n:  # small readable subset: gather it, then multiply
             rows = np.flatnonzero(mask)
-            scores = matrix[rows] @ query
+            scores = (matmul or _numpy_matmul)(matrix[rows], query)
         else:  # large subset: one matmul over the whole matrix, no copy
             rows = np.arange(n)
-            scores = np.where(mask, matrix @ query, -np.inf)
+            scores = np.where(mask, (matmul or _numpy_matmul)(matrix, query), -np.inf)
         top = np.argpartition(-scores, min(k, len(scores)) - 1)[:k]
         order = top[np.lexsort((rows[top], -scores[top]))]
         return [
@@ -442,7 +455,11 @@ class Retriever:
         read_lock: Callable[
             [], contextlib.AbstractContextManager[Any]
         ] = contextlib.nullcontext,
+        vector_matmul: Callable[..., Any] | None = None,
     ) -> None:
+        # When set, the vector product runs on the inference thread (via ``run``) so it
+        # shares one thread pool with the embedder instead of competing with it.
+        self.vector_matmul = vector_matmul
         self.index = index
         self.embedder = embedder
         self.reranker = reranker
@@ -499,7 +516,18 @@ class Retriever:
         with self.read_lock():
             allowed = self.index.allowed_docs(principal)  # may have changed during B
             key = self._cache_key(query, principal)
-            vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
+            if self.vector_matmul is not None:
+                vector_ids = run(
+                    partial(
+                        self.index.search_vector,
+                        qvec,
+                        cfg.candidates,
+                        allowed,
+                        self.vector_matmul,
+                    )
+                )
+            else:
+                vector_ids = self.index.search_vector(qvec, cfg.candidates, allowed)
             bm25_ids = self.index.search_bm25(query, cfg.candidates, allowed)
             fused = [
                 cid

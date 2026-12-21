@@ -102,3 +102,14 @@ class CrossEncoderReranker:
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
         scores = self._model.predict([(query, p) for p in passages], batch_size=16)
         return [float(s) for s in scores]
+
+
+def torch_matmul(matrix: Any, query: Any) -> Any:
+    """``matrix @ query`` with PyTorch (zero-copy views), for the inference thread.
+
+    Shares PyTorch's OpenMP pool with the embedder; NumPy/OpenBLAS threads spin
+    after a large product and slow the embedder ~3x (docs/benchmarks, round 18).
+    """
+    import torch
+
+    return torch.from_numpy(matrix).mv(torch.from_numpy(query)).numpy()

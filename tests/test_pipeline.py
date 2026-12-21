@@ -548,3 +548,35 @@ def test_concurrent_searches_while_documents_are_added_and_removed():
     )
     docs = {h.chunk.doc_id for h in final.retrieve("nghi phep luong", ALICE).hits}
     assert not docs & {f"tmp{n}" for n in range(22)}  # removed documents are gone
+
+
+def test_vector_matmul_hook_runs_through_run_and_matches_numpy():
+    import threading
+
+    import numpy as np
+
+    emb = BagEmbedder()
+    index = HybridIndex()
+    for n in range(4):
+        _add(index, emb, f"d{n}", _texts(6, f"doc{n}"))
+    calls: list[tuple[int, int]] = []
+
+    def spy_matmul(matrix, query):
+        calls.append(matrix.shape)
+        return matrix @ query
+
+    runs: list[str] = []
+
+    def run(work):
+        runs.append(threading.current_thread().name)
+        return work()
+
+    cfg = RetrievalConfig(cache_size=0)
+    plain = Retriever(index, emb, None, cfg).retrieve("nghi phep luong", ALICE)
+    hooked = Retriever(index, emb, None, cfg, vector_matmul=spy_matmul).retrieve(
+        "nghi phep luong", ALICE, run
+    )
+    assert ids(hooked) == ids(plain)
+    assert calls and calls[0][1] == len(VOCAB)
+    assert len(runs) == 2  # the embedding and the vector product both went through run
+    assert np.isfinite(calls[0][0])
