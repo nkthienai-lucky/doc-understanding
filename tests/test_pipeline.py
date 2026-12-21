@@ -214,3 +214,37 @@ def test_add_remove_document_and_version(setup):
 
 def test_canonical_query():
     assert canonical_query("  Thử   VIỆC ") == "thu viec"
+
+
+def test_save_load_roundtrip_preserves_results_and_acl(setup, tmp_path):
+    emb, index = setup
+    index.save(tmp_path / "idx")
+    loaded = HybridIndex.load(tmp_path / "idx")
+    assert loaded.index_version == index.index_version
+    assert len(loaded) == len(index)
+    for principal in (ALICE, HR):
+        for q in ("luong giam doc bao mat", "nghi phep nam"):
+            a = Retriever(index, emb, None, RetrievalConfig(cache_size=0)).retrieve(
+                q, principal
+            )
+            b = Retriever(loaded, emb, None, RetrievalConfig(cache_size=0)).retrieve(
+                q, principal
+            )
+            assert ids(a) == ids(b)
+    record = loaded.record("hr")
+    assert record is not None and record.acl_groups == frozenset({"hr"})
+
+
+def test_load_rejects_inconsistent_files(setup, tmp_path):
+    _, index = setup
+    index.save(tmp_path)
+    import numpy as np
+
+    np.save(tmp_path / "vectors.npy", np.zeros((1, 10), dtype=np.float32))
+    with pytest.raises(ValueError):
+        HybridIndex.load(tmp_path)
+
+
+def test_save_empty_index_roundtrip(tmp_path):
+    HybridIndex().save(tmp_path)
+    assert len(HybridIndex.load(tmp_path)) == 0

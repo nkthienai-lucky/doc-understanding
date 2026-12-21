@@ -247,3 +247,29 @@ def test_load_api_keys_and_settings():
     assert s["gateway_enabled"]
     s = settings_from_env({"PRIVACY_MODE": "gateway"})
     assert not s["gateway_enabled"]
+
+
+def test_build_state_defaults_to_no_generation_and_persists(tmp_path):
+    from docu.serve import build_state
+
+    env_vars = {
+        "DOCU_API_KEYS": json.dumps({KEY_ADMIN: {"tenant": "t1", "ingest": True}}),
+        "DOCU_DATA_DIR": str(tmp_path / "data"),
+        "LLM_GATEWAY_URL": "https://gateway.invalid",
+    }
+    state = build_state(env_vars, Bag(), None, ingestor=fake_ingestor)
+    assert state.generator is None  # PRIVACY_MODE defaults to strict
+    client = TestClient(create_app(state))
+    pdf = {"file": ("a.pdf", b"%PDF-1 nghi phep nam", "application/pdf")}
+    assert (
+        client.post("/v1/documents", files=pdf, headers=auth(KEY_ADMIN)).status_code
+        == 200
+    )
+    reloaded = build_state(env_vars, Bag(), None, ingestor=fake_ingestor)
+    assert len(reloaded.index) == len(state.index) == 1
+    with pytest.raises(SystemExit):
+        build_state({"DOCU_DATA_DIR": str(tmp_path)}, Bag(), None)
+    with pytest.raises(SystemExit):
+        build_state(
+            {**env_vars, "PRIVACY_MODE": "gateway"}, Bag(), None, ingestor=fake_ingestor
+        )

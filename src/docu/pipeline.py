@@ -15,10 +15,13 @@ the models can be swapped or faked in tests:
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import time
 from collections import OrderedDict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
@@ -111,7 +114,7 @@ class HybridIndex:
         self,
         record: DocumentRecord,
         chunks: Sequence[Chunk],
-        vectors: Sequence[Sequence[float]],
+        vectors: Sequence[Sequence[float] | npt.NDArray[np.float32]],
     ) -> None:
         if len(chunks) != len(vectors):
             raise ValueError("chunks and vectors must have the same length")
@@ -199,6 +202,60 @@ class HybridIndex:
         if self._bm25 is None:
             self._bm25 = BM25Index.build(self._chunks)
         return [cid for cid, _ in self._bm25.search_filtered(query, k, sorted(allowed))]
+
+    # -- persistence -----------------------------------------------------------
+    # Vectors go to a plain ``.npy`` and everything else to JSON: no pickle, so a
+    # tampered data directory cannot execute code when loaded.
+
+    def save(self, directory: Path) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        meta = {
+            "docs": [
+                {**asdict(d), "acl_groups": sorted(d.acl_groups)}
+                for d in self._docs.values()
+            ],
+            "chunks": [asdict(c) for c in self._chunks],
+        }
+        matrix = (
+            np.vstack(self._vectors)
+            if self._vectors
+            else np.zeros((0, 0), dtype=np.float32)
+        )
+        for name, write in (
+            (
+                "meta.json",
+                lambda f: f.write(json.dumps(meta, ensure_ascii=False).encode()),
+            ),
+            ("vectors.npy", lambda f: np.save(f, matrix, allow_pickle=False)),
+        ):
+            tmp = directory / (name + ".tmp")
+            with tmp.open("wb") as handle:
+                write(handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+            tmp.replace(directory / name)  # atomic: readers never see a partial file
+
+    @classmethod
+    def load(cls, directory: Path) -> HybridIndex:
+        meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
+        matrix = np.load(directory / "vectors.npy", allow_pickle=False)
+        if matrix.shape[0] != len(meta["chunks"]):
+            raise ValueError("index files are inconsistent")
+        index = cls()
+        by_doc: dict[str, list[tuple[Chunk, npt.NDArray[np.float32]]]] = {}
+        for chunk_data, row in zip(meta["chunks"], matrix, strict=True):
+            chunk = Chunk(**chunk_data)
+            by_doc.setdefault(chunk.doc_id, []).append((chunk, row))
+        for doc in meta["docs"]:
+            record = DocumentRecord(
+                doc["doc_id"],
+                doc["tenant"],
+                doc["version"],
+                frozenset(doc["acl_groups"]),
+            )
+            pairs = by_doc.get(record.doc_id, [])
+            index.add_document(record, [c for c, _ in pairs], [r for _, r in pairs])
+        return index
 
 
 class Retriever:

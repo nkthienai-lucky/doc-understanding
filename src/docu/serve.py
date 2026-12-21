@@ -1,0 +1,104 @@
+"""Process entry point: ``python -m docu.serve`` (extras ``service``, ``models``, ``parse``).
+
+Environment (see ``docu.service``): ``DOCU_API_KEYS`` (required), ``DOCU_DATA_DIR``
+(index directory, default ``./data``), ``PORT`` (default 8080), ``PRIVACY_MODE``,
+``LLM_GATEWAY_URL``, ``LLM_GATEWAY_KEY``, ``LLM_MODEL``. One worker only: the
+models live in this process and the index is guarded by a single lock.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from .chunking import Chunk, chunk_blocks
+from .generation import OpenAICompatibleGenerator
+from .pipeline import Embedder, HybridIndex, Reranker, RetrievalConfig, Retriever
+from .service import Ingestor, ServiceState, create_app, settings_from_env
+
+CHUNK_SIZE = 512
+CHUNK_OVERLAP = 64
+
+
+def make_ingestor(embedder: Embedder) -> Ingestor:
+    def ingest(
+        data: bytes, filename: str, doc_id: str
+    ) -> tuple[list[Chunk], list[list[float]]]:
+        from .parse import parse_pdf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "upload.pdf"
+            path.write_bytes(data)
+            blocks = parse_pdf(path, max_pages=1000, timeout_s=3600)
+        chunks = chunk_blocks(
+            blocks,
+            doc_id=doc_id,
+            size=CHUNK_SIZE,
+            overlap=CHUNK_OVERLAP,
+            count_tokens=lambda text: len(text.split()),
+        )
+        return chunks, embedder.embed_documents([c.text for c in chunks])
+
+    return ingest
+
+
+def build_state(
+    env: dict[str, str],
+    embedder: Embedder,
+    reranker: Reranker | None,
+    ingestor: Ingestor | None = None,
+) -> ServiceState:
+    settings = settings_from_env(env)
+    if not settings["api_keys"]:
+        raise SystemExit("DOCU_API_KEYS is required")
+    data_dir = Path(env.get("DOCU_DATA_DIR", "data"))
+    index = (
+        HybridIndex.load(data_dir)
+        if (data_dir / "meta.json").exists()
+        else HybridIndex()
+    )
+    generator: Any = None
+    if settings["gateway_enabled"]:
+        if not settings["gateway_key"] or not settings["llm_model"]:
+            raise SystemExit(
+                "LLM_GATEWAY_KEY and LLM_MODEL are required with the gateway"
+            )
+        generator = OpenAICompatibleGenerator(
+            settings["gateway_url"],
+            settings["llm_model"],
+            settings["gateway_key"],
+            timeout=60.0,
+        )
+    return ServiceState(
+        index=index,
+        retriever=Retriever(index, embedder, reranker, RetrievalConfig()),
+        api_keys=settings["api_keys"],
+        generator=generator,
+        ingestor=ingestor if ingestor is not None else make_ingestor(embedder),
+        persist=lambda: index.save(data_dir),
+    )
+
+
+def main() -> None:  # pragma: no cover - loads models and starts a server
+    import uvicorn
+
+    from .models import CrossEncoderReranker, QwenEmbedder
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    embedder = QwenEmbedder()
+    state = build_state(dict(os.environ), embedder, CrossEncoderReranker())
+    uvicorn.run(
+        create_app(state),
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "8080")),
+        workers=1,
+        log_level="info",
+        access_log=False,  # access logs would carry nothing sensitive, but keep it quiet
+    )
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

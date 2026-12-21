@@ -75,6 +75,7 @@ class ServiceState:
     generator: Generator | None = None
     ingestor: Ingestor | None = None
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
+    persist: Callable[[], None] | None = None
     lock: threading.RLock = field(default_factory=threading.RLock)
 
 
@@ -224,6 +225,8 @@ def create_app(state: ServiceState) -> FastAPI:
         with state.lock:
             state.index.add_document(record, chunks, vectors)
             version = state.index.index_version
+            if state.persist:
+                state.persist()
         return DocumentOut(doc_id=doc_id, chunks=len(chunks), index_version=version)
 
     @app.delete("/v1/documents/{doc_id}", status_code=204)
@@ -235,6 +238,8 @@ def create_app(state: ServiceState) -> FastAPI:
             if record is None or record.tenant != who.tenant:
                 raise HTTPException(404, "unknown document")
             state.index.remove_document(doc_id)
+            if state.persist:
+                state.persist()
 
     return app
 
