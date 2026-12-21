@@ -62,6 +62,52 @@ Cả đoạn lẫn câu hỏi nhúng lại bằng mô hình này (cùng không g
 | Không xếp hạng lại | 0,875 | 0,706 | 95 ms | — | 95 ms |
 | **Xếp hạng lại N=6** | **0,885** | **0,781** | 107 ms | **161 ms** | **267 ms** |
 
+## Vòng 6 — kích thước đoạn (nhúng trong tiến trình, bỏ dấu; so với 512/64 không xếp hạng lại bằng bootstrap ghép cặp 4000 lần)
+
+| Đoạn (từ) | Số đoạn | Span nguyên vẹn | N | Hit@5 | MRR@5 | dMRR so với 512 không xếp hạng lại |
+|---|---|---|---|---|---|---|
+| 512/64 | 223 | 125/125 | 0 | 0,875 | 0,706 | — |
+| 512/64 | 223 | 125/125 | 6 | 0,885 | 0,781 | **+0,074 [+0,015, +0,136]** |
+| 256/32 | 442 | 123/125 | 0 | 0,781 | 0,637 | −0,069 [−0,145, +0,008] |
+| 256/32 | 442 | 123/125 | 6 | 0,812 | 0,767 | +0,061 [−0,022, +0,139] |
+| 128/24 | 879 | 112/125 | 0 | 0,708 | 0,553 | **−0,153 [−0,245, −0,063]** |
+| 128/24 | 879 | 112/125 | 6 | 0,698 | 0,628 | −0,078 [−0,177, +0,017] |
+
+Đoạn nhỏ hơn **không giúp** (một phần do span bị cắt đôi giữa hai đoạn, nên chỉ số bị thấp giả; nhưng Hit@5 cũng giảm). Giữ 512/64. Xếp hạng lại trên 512/64 cải thiện MRR@5 có ý nghĩa thống kê (CI không chứa 0).
+
+## Vòng 7 — nhúng có dấu hay bỏ dấu (ADR-007)
+
+| | Hit@5 | MRR@5 | dMRR so với bỏ dấu cùng N |
+|---|---|---|---|
+| Có dấu, không xếp hạng lại | 0,656 | 0,460 | **−0,246 [−0,334, −0,155]** |
+| Có dấu, xếp hạng lại N=6 | 0,708 | 0,628 | **−0,152 [−0,251, −0,054]** |
+
+Không phải do cắt cụt (đoạn có dấu ~509 token, bỏ dấu ~671, cả hai dưới giới hạn 1024). Với `Qwen3-Embedding-0.6B` bf16 trong tiến trình, **bỏ dấu trước khi nhúng tốt hơn rõ rệt** trên bộ này; chưa rõ cơ chế và chưa thử mô hình nhúng khác. Ủng hộ hướng bỏ dấu của ADR-007.
+
+## Vòng 8 — phân tích 11 câu sai (xếp hạng lại N=6)
+
+Theo loại: `fact` 4, `reasoning` 4, `rare_keyword` 2, `multi_chunk` 1 (trên 32/24/16/24 câu). Hạng của đoạn đúng trong RRF top-50: 4, 7, 7, 8, 10, 17, 19, 20, 25, 39 và một câu **không có** trong top-50. 7/11 câu có đoạn đúng ở hạng 7–25, tức ngoài 6 ứng viên được xếp hạng lại; số còn lại là lời hỏi đời thường lệch khỏi văn bản luật (ví dụ "kỳ kinh nguyệt", "đủ 22 năm"). Tăng N lên 10–20 không cải thiện ở vòng 2–3 (MRR phẳng), nên trần nằm ở khoảng cách ngữ nghĩa, không ở độ sâu xếp hạng lại; hướng đáng thử là sinh câu hỏi tại lúc nạp (ADR-006) hoặc viết lại câu hỏi.
+
+## Vòng 9 — tải đồng thời (closed-loop 45 s, truy vấn đầy đủ, N=6)
+
+| Song song | Luồng `torch` mỗi yêu cầu | QPS | p50 | p95 |
+|---|---|---|---|---|
+| 1 | 4 | 4,1 | 238 ms | 283 ms |
+| 2 | 2 | 3,7 | 533 ms | 651 ms |
+| 4 | 1 | 4,8 | 842 ms | 1014 ms |
+
+Thông lượng bão hòa ~4–5 QPS: **mức khởi đầu 5 QPS (Q2) vượt sức máy 4 vCPU**; p95 `< 0,5 s` chỉ giữ được khi ≲ 50% công suất (~2 QPS). Cần ≥ 8 vCPU (hoặc hai máy) cho 5 QPS có dư địa; chưa đo máy lớn hơn. (Lần đo đầu cho p50 533 ms ở 1 luồng vì chạy trong luồng Python phụ; chạy ở luồng chính cho 238 ms.)
+
+## Vòng 10 — bỏ qua xếp hạng lại khi chắc chắn (tái dùng kết quả đã có, không chấm lại)
+
+| Luật bỏ qua | Bỏ qua | Hit@5 | MRR@5 | dMRR so với luôn xếp hạng lại |
+|---|---|---|---|---|
+| vector#1 = BM25#1 | 27/96 (28%) | 0,885 | 0,775 | −0,006 [−0,028, +0,012] |
+| vector#1 = BM25#1 hoặc ≥ 2/3 đầu trùng | 36/96 (38%) | 0,896 | 0,774 | −0,007 [−0,039, +0,024] |
+| biên điểm RRF (0,15 / 0,25) | 0/96 | — | — | luật không kích hoạt |
+
+Luật đồng thuận cắt 28–38% công việc xếp hạng lại với mất mát không phân biệt được với 0 trên 96 câu (khoảng tin cậy rộng). Chưa đo tăng QPS thực tế; ước lượng ~+25–35% sức chứa.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
@@ -72,4 +118,4 @@ Hạn chế khi diễn giải:
 3. Số đo trên VM 4 vCPU dùng chung, nhiễu lớn; p95 từ 96 mẫu (2 lần đo mỗi câu, lấy nhanh nhất).
 4. Đổi bộ nhúng từ `qwen3-embedding:0.6b` (Ollama, lượng tử hóa GGUF) sang bản bf16 trong tiến trình làm thay đổi cả baseline; so sánh chặt với docs-qa phải nêu rõ.
 5. Giấy phép: `mmarco-mMiniLMv2` và `Qwen3-Embedding-0.6B` cần xác nhận trên model card trước khi dùng thương mại (Q10); chưa kiểm.
-6. Chưa thử: ONNX/OpenVINO, bf16+int8 kết hợp, chia đoạn nhỏ hơn, bộ định tuyến bỏ qua xếp hạng lại khi RRF chắc chắn (M4).
+6. Chưa thử: ONNX/OpenVINO, bf16+int8 kết hợp, trộn trọng số RRF, viết lại câu hỏi, sinh câu hỏi lúc nạp (ADR-006), mô hình nhúng khác, máy nhiều nhân hơn.
