@@ -123,14 +123,16 @@ def test_cache_never_leaks_across_scopes(setup):
     assert all(h.chunk.doc_id != "hr" for h in public.hits)
 
 
-def test_cache_hit_and_accent_insensitive_key(setup):
+def test_cache_hit_ignores_case_and_spacing_but_not_diacritics(setup):
     emb, index = setup
     ret = Retriever(index, emb, None)
     first = ret.retrieve("Nghỉ phép năm", ALICE)
-    second = ret.retrieve("nghi phep nam", ALICE)
-    assert not first.cache_hit and second.cache_hit
-    assert ids(first) == ids(second)
-    assert emb.query_calls == 1
+    again = ret.retrieve("  nghỉ   PHÉP năm ", ALICE)
+    assert not first.cache_hit and again.cache_hit and emb.query_calls == 1
+    unaccented = ret.retrieve(
+        "nghi phep nam", ALICE
+    )  # dense retrieval is accent-sensitive
+    assert not unaccented.cache_hit and emb.query_calls == 2
 
 
 def test_cache_invalidated_when_index_changes(setup):
@@ -175,7 +177,9 @@ def test_reranker_can_reorder(setup):
         def score(self, query, passages):
             return list(range(len(passages)))
 
-    cfg = RetrievalConfig(cache_size=0, skip_rerank_when_agree=False, rerank_n=3)
+    cfg = RetrievalConfig(
+        cache_size=0, skip_rerank_when_agree=False, rerank_n=3, rank_prior_weight=0.0
+    )
     plain = Retriever(index, emb, None, cfg).retrieve("nghi phep luong", ALICE)
     boosted = Retriever(index, emb, Last(), cfg).retrieve("nghi phep luong", ALICE)
     assert ids(boosted)[0] == ids(plain)[2]
@@ -214,7 +218,8 @@ def test_add_remove_document_and_version(setup):
 
 
 def test_canonical_query():
-    assert canonical_query("  Thử   VIỆC ") == "thu viec"
+    assert canonical_query("  Thử   VIỆC ") == "thử việc"
+    assert canonical_query("Thu viec") == "thu viec"
 
 
 def test_save_load_roundtrip_preserves_results_and_acl(setup, tmp_path):

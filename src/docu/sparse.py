@@ -74,8 +74,14 @@ class SparseBM25:
     """
 
     def __init__(
-        self, compact_min_rows: int = 2000, compact_ratio: float = 0.1
+        self,
+        compact_min_rows: int = 2000,
+        compact_ratio: float = 0.1,
+        k1: float = K1,
+        b: float = B,
     ) -> None:
+        self.k1 = k1
+        self.b = b
         self._vocab: dict[str, int] = {}
         self._blocks: dict[str, _Block] = {}
         self._main: _Segment | None = None
@@ -240,8 +246,8 @@ class SparseBM25:
                     continue
                 rows = seg.rows[lo:hi]
                 tf = seg.tf[lo:hi]
-                norm = K1 * (1 - B + B * seg.doc_len[rows] / avgdl)
-                out[rows] += (times * idf[term]) * (tf * (K1 + 1) / (tf + norm))
+                norm = self.k1 * (1 - self.b + self.b * seg.doc_len[rows] / avgdl)
+                out[rows] += (times * idf[term]) * (tf * (self.k1 + 1) / (tf + norm))
             parts.append(out)
         return np.concatenate(parts)
 

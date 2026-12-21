@@ -12,11 +12,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from .corpus import normalize_text, strip_accents
+from .corpus import normalize_text
 
-EMBED_MODEL = "Qwen/Qwen3-Embedding-0.6B"
+# Vector model chosen on the smoke + paraphrased sets (docs/benchmarks, round 16):
+# fine-tuned bge-m3, Apache-2.0. Its training data is not published, so leakage of
+# the evaluation corpus cannot be excluded; the plain bge-m3 base (MIT) is the
+# conservative alternative. Override with ``DOCU_EMBED_MODEL``.
+EMBED_MODEL = "AITeamVN/Vietnamese_Embedding"
 RERANK_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
-QUERY_INSTRUCTION = (
+QWEN_QUERY_INSTRUCTION = (
     "Instruct: Given a web search query, retrieve relevant passages\nQuery:"
 )
 
@@ -28,39 +32,61 @@ def _bf16() -> Any:
 
 
 def prepare_text(text: str) -> str:
-    """Accent-stripped, whitespace-normalized form fed to the embedder.
+    """NFC + collapsed whitespace; diacritics are **kept**.
 
-    Stripping accents beat accented input by a wide margin on the smoke set
-    (dMRR@5 -0.25, docs/benchmarks) and also makes unaccented queries match.
+    Dense retrieval on the paraphrased question set: Hit@5 0.74 with diacritics
+    kept on both sides, 0.18 with them stripped (docs/benchmarks, round 16). An
+    earlier "strip is better" result was an artefact of a retriever that stripped
+    only the query. Unaccented queries are still served by BM25, whose tokens
+    include the accent-stripped form.
     """
-    return strip_accents(normalize_text(text))
+    return normalize_text(text)
 
 
-class QwenEmbedder:
-    """``Embedder`` backed by Qwen3-Embedding in bf16, L2-normalized."""
+class SentenceEmbedder:
+    """``Embedder`` backed by any sentence-transformers model in bf16, L2-normalized.
 
-    def __init__(self, model: str = EMBED_MODEL, max_seq_length: int = 1024) -> None:
+    ``query_prefix`` / ``document_prefix`` cover models that need them (e5 uses
+    ``query: `` / ``passage: ``; Qwen3-Embedding uses an instruction on queries).
+    """
+
+    def __init__(
+        self,
+        model: str = EMBED_MODEL,
+        max_seq_length: int = 1024,
+        query_prefix: str = "",
+        document_prefix: str = "",
+    ) -> None:
         from sentence_transformers import SentenceTransformer
 
         self._model = SentenceTransformer(
             model, device="cpu", model_kwargs={"torch_dtype": _bf16()}
         )
         self._model.max_seq_length = max_seq_length
+        self._query_prefix = query_prefix
+        self._document_prefix = document_prefix
 
     def _encode(self, texts: list[str], batch_size: int) -> list[list[float]]:
         vectors = self._model.encode(
             texts, batch_size=batch_size, convert_to_tensor=True
         )
         array = vectors.float().numpy()
-        array = array / abs(array).max(axis=1, keepdims=True)
         array = array / ((array**2).sum(axis=1, keepdims=True) ** 0.5)
         return [row.tolist() for row in array]
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return self._encode([prepare_text(t) for t in texts], batch_size=8)
+        return self._encode(
+            [self._document_prefix + prepare_text(t) for t in texts], batch_size=4
+        )
 
     def embed_query(self, query: str) -> list[float]:
-        return self._encode([f"{QUERY_INSTRUCTION}{prepare_text(query)}"], 1)[0]
+        return self._encode([self._query_prefix + prepare_text(query)], 1)[0]
+
+
+def QwenEmbedder(
+    model: str = "Qwen/Qwen3-Embedding-0.6B", max_seq_length: int = 1024
+) -> SentenceEmbedder:
+    return SentenceEmbedder(model, max_seq_length, query_prefix=QWEN_QUERY_INSTRUCTION)
 
 
 class CrossEncoderReranker:

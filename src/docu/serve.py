@@ -126,7 +126,7 @@ def build_state(
 def main() -> None:  # pragma: no cover - loads models and starts a server
     import uvicorn
 
-    from .models import CrossEncoderReranker, QwenEmbedder
+    from .models import EMBED_MODEL, CrossEncoderReranker, SentenceEmbedder
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     import torch
@@ -139,9 +139,14 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
     executor = ThreadPoolExecutor(max_workers=1, initializer=init_thread)
 
     def build() -> ServiceState:
-        embedder = QwenEmbedder()
+        embedder = SentenceEmbedder(os.environ.get("DOCU_EMBED_MODEL", EMBED_MODEL))
         return build_state(
-            dict(os.environ), embedder, CrossEncoderReranker(), executor=executor
+            dict(os.environ),
+            embedder,
+            # Opt-in: with the dense model the cross-encoder measured no gain
+            # (docs/benchmarks, round 16) and costs ~150 ms per query.
+            CrossEncoderReranker() if os.environ.get("DOCU_RERANK") == "1" else None,
+            executor=executor,
         )
 
     # Load and warm the models in the inference thread itself.

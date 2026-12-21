@@ -30,7 +30,7 @@ import numpy.typing as npt
 
 from .bm25 import reciprocal_rank_fusion
 from .chunking import Chunk
-from .corpus import normalize_text, strip_accents
+from .corpus import normalize_text
 from .sparse import SparseBM25
 from .types import Hit
 
@@ -48,19 +48,18 @@ class Reranker(Protocol):
 @dataclass(frozen=True)
 class RetrievalConfig:
     candidates: int = 50
-    rerank_n: int = 8
+    rerank_n: int = 6
     # Weight of the fused (RRF) rank prior added to the z-scored reranker score:
     # 0 = pure rerank order. Chosen by cross-validation on the smoke set
     # (docs/benchmarks/2026-12-21-m1-rerank-experiments.md, round 14).
-    rank_prior_weight: float = 2.0
+    rank_prior_weight: float = 4.0
     top_k: int = 5
-    # Fusion tuned on the smoke set by cross-validation (round 15): lexical evidence
-    # outweighs semantic evidence on legal text, and a small k favours the top ranks.
-    # The smoke questions were written from the text and overlap it lexically, so the
-    # 1:2 ratio is deliberately milder than the 1:3 the data preferred.
+    # Fusion chosen on 192 questions (smoke + paraphrased) with the dense model
+    # that wins there (docs/benchmarks, round 16). Dense-led: with a good embedder
+    # the BM25-heavy weights of round 15 *hurt* paraphrased questions.
     rrf_k: int = 10
-    vector_weight: float = 1.0
-    bm25_weight: float = 2.0
+    vector_weight: float = 2.0
+    bm25_weight: float = 0.5
     skip_rerank_when_agree: bool = True
     cache_size: int = 1024
 
@@ -108,7 +107,11 @@ class RetrievalResult:
 
 
 def canonical_query(query: str) -> str:
-    return strip_accents(normalize_text(query)).casefold()
+    """Cache key form: NFC, collapsed whitespace, case-folded, diacritics kept.
+
+    Dense retrieval depends on diacritics, so "thu viec" and "thử việc" must not
+    share a cached result."""
+    return normalize_text(query).casefold()
 
 
 def combine_scores(scores: Sequence[float], rank_prior_weight: float) -> list[float]:

@@ -137,6 +137,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--questions", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--blocks-cache", type=Path, default=None)
+    parser.add_argument(
+        "--embed-model", default=None, help="default: docu.models.EMBED_MODEL"
+    )
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--min-hit", type=float, default=0.0)
@@ -151,9 +154,11 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
 
     torch.set_num_threads(args.threads)
     from docu.eval.dataset import load_questions
-    from docu.models import CrossEncoderReranker, QwenEmbedder
+    from docu.models import CrossEncoderReranker, SentenceEmbedder
 
-    embedder = QwenEmbedder()
+    embedder = (
+        SentenceEmbedder(args.embed_model) if args.embed_model else SentenceEmbedder()
+    )
     reranker: Reranker = CrossEncoderReranker()
     index, info = build_index(args.pdf_dir, embedder, args.blocks_cache)
     questions = [
