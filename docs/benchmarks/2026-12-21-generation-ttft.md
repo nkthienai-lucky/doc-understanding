@@ -48,3 +48,10 @@ Dịch vụ của repo (`build_messages` + `parse_answer`, 5 đoạn từ pipeli
 - "Độ phủ số liệu" (tỉ lệ số trong đáp án vàng có trong câu trả lời) chỉ là chỉ báo thô, thấp ở mọi loại vì đáp án vàng thường chứa số điều/khoản mà mô hình không lặp lại; **không thay được người chấm hoặc mô hình chấm độc lập**.
 - Độ trễ 38–66 s mỗi câu trên 4 vCPU xác nhận lại: tạo sinh cần cổng LLM thật hoặc GPU; mô hình 4B tại chỗ chỉ để thử.
 - Chưa đo: chất lượng bằng người/mô hình chấm độc lập, LLM của cổng nội bộ, ảnh hưởng của xếp hạng lại tới câu trả lời. Số này **không** vào Ledger.
+
+### Vòng 25b — nới prompt để giảm từ chối thừa (kết quả âm)
+
+Thêm vào system prompt: "nếu các đoạn chỉ chứa một phần thông tin, hãy trả lời phần có (kèm trích dẫn) và nêu rõ phần còn thiếu thay vì từ chối toàn bộ; chỉ dùng câu từ chối khi không có đoạn nào liên quan". Chạy lại đúng 13 câu: 5 câu trong phạm vi bị từ chối thừa ở vòng 25 (2 `fact`, 3 `reasoning`) và 8 câu ngoài phạm vi, cùng các đoạn đã truy xuất.
+
+- **5/5 câu vẫn từ chối** (không đổi) và 8/8 câu ngoài phạm vi vẫn từ chối đúng; không câu nào đổi hành vi. Từ chối của `qwen3:4b-instruct` ở các câu này không nhạy với cách diễn đạt; nguyên nhân nằm ở năng lực suy luận của mô hình (hoặc đoạn truy xuất không đủ trực tiếp), không phải ở prompt.
+- Giữ nguyên prompt hiện tại (đã được tinh chỉnh ở các vòng trước và có test). Hướng còn lại: mô hình lớn hơn qua cổng nội bộ, hoặc đưa thêm đoạn kề (`rerank_n`/`top_k` lớn hơn) cho câu `reasoning`; chưa đo.
