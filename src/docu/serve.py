@@ -27,7 +27,9 @@ from .shards import ShardedIndex
 
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
-EMBED_BATCH = 8
+EMBED_BATCH = (
+    2  # ~0.2 s per 512-word chunk at any batch size, so small batches are free
+)
 
 T = TypeVar("T")
 
