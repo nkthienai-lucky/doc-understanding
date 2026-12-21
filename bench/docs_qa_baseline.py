@@ -224,6 +224,34 @@ def percentile(values: Sequence[float], q: float) -> float:
     return ordered[int(rank) - 1]
 
 
+def span_coverage(
+    questions: Iterable[Any], chunk_texts: Iterable[str]
+) -> tuple[int, int, list[str]]:
+    """Ceiling check: how many gold spans exist inside some chunk.
+
+    Uses the metric's own rule (casefolded span contained in casefolded chunk).
+    A span that is in no chunk can never score, so coverage below 100% means the
+    reported Hit/Recall are capped by the data, not the retrieval.
+    Returns ``(total_spans, covered_spans, question_ids_with_uncovered_spans)``.
+    """
+    texts = [t.casefold() for t in chunk_texts]
+    total = covered = 0
+    uncovered: list[str] = []
+    for question in questions:
+        missed = False
+        for span in question.gold_spans:
+            if not span:
+                continue
+            total += 1
+            if any(span.casefold() in text for text in texts):
+                covered += 1
+            else:
+                missed = True
+        if missed:
+            uncovered.append(question.id)
+    return total, covered, uncovered
+
+
 def run_questions(
     questions: Iterable[Any],
     retrievers: dict[str, Any],
@@ -389,6 +417,11 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--threads", type=int, default=None, help="torch CPU threads")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument(
+        "--allow-uncovered",
+        action="store_true",
+        help="measure even if some gold spans are in no chunk (results are then capped)",
+    )
+    parser.add_argument(
         "--rerank-sample",
         type=int,
         default=0,
@@ -533,6 +566,16 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     # measured at M3 with the generator, so they are excluded here and counted.
     questions = [q for q in dev_questions if q.category != "out_of_scope"]
     skipped_out_of_scope = len(dev_questions) - len(questions)
+    span_total, span_covered, uncovered_ids = span_coverage(
+        questions, (c.text for c in store.all_chunks())
+    )
+    print(f"gold span coverage: {span_covered}/{span_total}", flush=True)
+    if span_covered < span_total and not args.allow_uncovered:
+        parser.error(
+            f"{span_total - span_covered} gold spans are in no chunk "
+            f"(questions: {', '.join(uncovered_ids[:10])}); fix the spans or pass "
+            "--allow-uncovered"
+        )
     configs = [c for c in args.configs.split(",") if c]
     full_configs = [c for c in configs if c == "v2b_norerank" or not args.rerank_sample]
     sampled_configs = [c for c in configs if c not in full_configs]
@@ -564,6 +607,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         "docs_qa_commit": docs_qa_commit,
         "skipped_out_of_scope": skipped_out_of_scope,
         "rerank_sample_ids": sample_ids,
+        "span_coverage": {"total": span_total, "covered": span_covered},
         "machine": machine_info(args.threads),
         "corpus": {
             "documents": len(ingest_rows),

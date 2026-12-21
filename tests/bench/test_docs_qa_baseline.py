@@ -15,6 +15,7 @@ from bench.docs_qa_baseline import (
     percentile,
     render_markdown,
     run_questions,
+    span_coverage,
     summarize,
 )
 from docu.bm25 import BM25Index
@@ -222,3 +223,28 @@ def test_timed_bm25_proxies_and_times(store: InMemoryStore) -> None:
     assert "bm25" in timer.current
     info = machine_info(4)
     assert info["torch_threads"] == 4 and isinstance(info["cpu"], str) and info["cpu"]
+
+
+def _q(qid: str, spans: list[str]) -> Question:
+    return Question(
+        id=qid,
+        text="q",
+        ground_truth="a",
+        category="fact",
+        gold_pages=[1],
+        gold_spans=spans,
+        author_date="2026-12-21",
+        split="dev",
+    )
+
+
+def test_span_coverage_counts_spans_in_chunks() -> None:
+    total, covered, missed = span_coverage(
+        [_q("a", ["Nghỉ Phép"]), _q("b", ["không có", "lương"]), _q("c", [""])],
+        ["Quy định nghỉ phép năm", "tiền lương tháng"],
+    )
+    assert (total, covered, missed) == (3, 2, ["b"])
+
+
+def test_span_coverage_full_when_all_present() -> None:
+    assert span_coverage([_q("a", ["abc"])], ["xxABCxx"]) == (1, 1, [])
