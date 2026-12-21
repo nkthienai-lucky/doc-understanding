@@ -19,6 +19,7 @@ from typing import Any, TypeVar
 
 from .chunking import Chunk, chunk_blocks
 from .generation import OpenAICompatibleGenerator
+from .ops import RateLimiter
 from .pipeline import Embedder, HybridIndex, Reranker, RetrievalConfig, Retriever
 from .service import Ingestor, ServiceState, create_app, settings_from_env
 
@@ -116,6 +117,8 @@ def build_state(
         ),
         persist=lambda: index.save(data_dir),
         executor=executor,
+        limiter=RateLimiter(settings["rate_limit_rps"], settings["rate_limit_burst"]),
+        metrics_token=settings["metrics_token"],
     )
 
 

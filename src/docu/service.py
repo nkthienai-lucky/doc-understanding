@@ -24,11 +24,13 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any, TypeVar
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .chunking import Chunk
 from .corpus import doc_id_from_bytes
 from .generation import ABSTAIN, build_messages, parse_answer
+from .ops import Metrics, RateLimiter
 from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from .synth import Generator
 
@@ -84,6 +86,9 @@ class ServiceState:
     # One long-lived inference thread: torch ran ~1.5-2x slower in short-lived
     # pool threads (each pays its own OpenMP warm-up), see docs/benchmarks.
     executor: ThreadPoolExecutor | None = None
+    limiter: RateLimiter = field(default_factory=lambda: RateLimiter(0.0, 1))
+    metrics: Metrics = field(default_factory=Metrics)
+    metrics_token: str = ""
 
     def run(self, work: Callable[[], T]) -> T:
         if self.executor is None:
@@ -147,6 +152,14 @@ def get_caller(request: Request) -> ApiKey:
     digest = hashlib.sha256(token.encode()).hexdigest()
     for known, key in state.api_keys.items():
         if hmac.compare_digest(known, digest):
+            allowed, retry = state.limiter.allow(known)
+            if not allowed:
+                state.metrics.observe_rate_limited()
+                raise HTTPException(
+                    429,
+                    "rate limit exceeded",
+                    headers={"Retry-After": str(max(1, round(retry)))},
+                )
             return key
     raise HTTPException(401, "invalid API key")
 
@@ -157,6 +170,25 @@ Caller = Annotated[ApiKey, Depends(get_caller)]
 def create_app(state: ServiceState) -> FastAPI:
     app = FastAPI(title="doc-understanding", docs_url=None, redoc_url=None)
     app.state.docu = state
+
+    @app.middleware("http")
+    async def count_requests(request: Request, call_next: Callable[..., Any]) -> Any:
+        response = await call_next(request)
+        route = request.scope.get("route")
+        path = getattr(route, "path", "unmatched")  # template, never the raw URL
+        state.metrics.observe_request(f"{request.method} {path}", response.status_code)
+        return response
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    def metrics(request: Request) -> str:
+        if not state.metrics_token:
+            raise HTTPException(404, "not found")
+        header = request.headers.get("authorization", "")
+        supplied = header[7:] if header.lower().startswith("bearer ") else ""
+        if not hmac.compare_digest(supplied, state.metrics_token):
+            raise HTTPException(401, "invalid token")
+        with state.lock:
+            return state.metrics.render(len(state.index))
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -184,12 +216,14 @@ def create_app(state: ServiceState) -> FastAPI:
                 )
 
         result, version = state.run(work)
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        state.metrics.observe_search(elapsed_ms, result.cache_hit, result.reranked)
         log.info(
             "search tenant=%s hits=%d cache=%s ms=%.0f",
             who.tenant,
             len(result.hits),
             result.cache_hit,
-            (time.perf_counter() - start) * 1000,
+            elapsed_ms,
         )
         return SearchResponse(
             hits=[_hit_out(h, i) for i, h in enumerate(result.hits, 1)],
@@ -279,6 +313,9 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         "gateway_key": e.get("LLM_GATEWAY_KEY", ""),
         "llm_model": e.get("LLM_MODEL", ""),
         "cache_size": int(e.get("DOCU_CACHE_SIZE", "1024")),
+        "rate_limit_rps": float(e.get("DOCU_RATE_LIMIT_RPS", "10")),
+        "rate_limit_burst": int(e.get("DOCU_RATE_LIMIT_BURST", "20")),
+        "metrics_token": e.get("DOCU_METRICS_TOKEN", ""),
     }
 
 

@@ -332,3 +332,48 @@ def test_ingest_embeds_in_batches_through_the_executor(monkeypatch, tmp_path):
         "infer"
     )
     assert sum(n for _, n in calls) == len(chunks)
+
+
+def test_rate_limit_returns_429_with_retry_after(env):
+    from docu.ops import RateLimiter
+
+    state, client = env
+    state.limiter = RateLimiter(rate=0.5, burst=2)
+    codes = [
+        client.post("/v1/search", json={"query": "thu viec"}, headers=auth(KEY_A))
+        for _ in range(3)
+    ]
+    assert [r.status_code for r in codes] == [200, 200, 429]
+    assert int(codes[2].headers["Retry-After"]) >= 1
+    # another key has its own bucket
+    assert (
+        client.post(
+            "/v1/search", json={"query": "thu viec"}, headers=auth(KEY_HR)
+        ).status_code
+        == 200
+    )
+    assert state.metrics.rate_limited == 1
+
+
+def test_metrics_endpoint_is_off_by_default_and_token_protected(env):
+    state, client = env
+    assert client.get("/metrics").status_code == 404
+    state.metrics_token = "metrics-token-123456"
+    assert client.get("/metrics").status_code == 401
+    assert client.get("/metrics", headers=auth("wrong")).status_code == 401
+    secret = "bi-mat-luong-giam-doc-xyz"
+    client.post("/v1/search", json={"query": secret}, headers=auth(KEY_A))
+    client.get("/v1/documents/abc123-raw-id")  # unmatched route: no cardinality blowup
+    r = client.get("/metrics", headers=auth("metrics-token-123456"))
+    assert r.status_code == 200
+    assert secret not in r.text and "abc123" not in r.text
+    assert 'route="POST /v1/search",status="200"' in r.text
+    assert "docu_index_chunks 3" in r.text
+
+
+def test_rate_limit_settings():
+    s = settings_from_env({})
+    assert s["rate_limit_rps"] == 10.0 and s["rate_limit_burst"] == 20
+    assert s["metrics_token"] == ""
+    s = settings_from_env({"DOCU_RATE_LIMIT_RPS": "0", "DOCU_METRICS_TOKEN": "t"})
+    assert s["rate_limit_rps"] == 0.0 and s["metrics_token"] == "t"
