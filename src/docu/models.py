@@ -12,7 +12,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from .bm25 import tokenize_vi
 from .corpus import normalize_text
+from .pipeline import Reranker
 
 # Vector model chosen on the smoke + paraphrased sets (docs/benchmarks, round 16):
 # fine-tuned bge-m3, Apache-2.0. Its training data is not published, so leakage of
@@ -102,6 +104,35 @@ class CrossEncoderReranker:
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
         scores = self._model.predict([(query, p) for p in passages], batch_size=16)
         return [float(s) for s in scores]
+
+
+class WindowedReranker:
+    """Score only the best window of each passage (round 24).
+
+    Cross-encoder cost grows with the passage length, and most of a 512-word chunk is
+    irrelevant to a question. The window with the most query-term overlap is scored
+    instead of the whole chunk: ~2.3x faster with a quality difference to the full
+    chunk inside the noise (docs/benchmarks, round 24).
+    """
+
+    def __init__(self, inner: Reranker, words: int = 160, stride: int | None = None):
+        if words <= 0:
+            raise ValueError("window must be positive")
+        self.inner = inner
+        self.words = words
+        self.stride = stride or max(1, words // 2)
+
+    def best_window(self, query_terms: set[str], text: str) -> str:
+        words = text.split()
+        if len(words) <= self.words:
+            return text
+        starts = range(0, len(words) - self.words + self.stride, self.stride)
+        windows = [" ".join(words[i : i + self.words]) for i in starts]
+        return max(windows, key=lambda w: len(query_terms & set(tokenize_vi(w))))
+
+    def score(self, query: str, passages: Sequence[str]) -> Sequence[float]:
+        terms = set(tokenize_vi(query))
+        return self.inner.score(query, [self.best_window(terms, p) for p in passages])
 
 
 def torch_matmul(matrix: Any, query: Any) -> Any:

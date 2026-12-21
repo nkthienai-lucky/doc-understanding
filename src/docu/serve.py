@@ -158,13 +158,25 @@ def build_state(
     )
 
 
+def make_reranker(
+    env: dict[str, str] | os._Environ[str],
+) -> Reranker | None:  # pragma: no cover - loads a model
+    if env.get("DOCU_RERANK") != "1":
+        return None
+    from .models import RERANK_MODEL, CrossEncoderReranker, WindowedReranker
+
+    reranker: Reranker = CrossEncoderReranker(
+        env.get("DOCU_RERANK_MODEL") or RERANK_MODEL
+    )
+    window = int(env.get("DOCU_RERANK_WINDOW", "0"))
+    return WindowedReranker(reranker, window) if window > 0 else reranker
+
+
 def main() -> None:  # pragma: no cover - loads models and starts a server
     import uvicorn
 
     from .models import (
         EMBED_MODEL,
-        RERANK_MODEL,
-        CrossEncoderReranker,
         SentenceEmbedder,
         torch_matmul,
     )
@@ -188,9 +200,7 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
             embedder,
             # Opt-in: with the dense model the cross-encoder measured no gain
             # (docs/benchmarks, round 16) and costs ~150 ms per query.
-            CrossEncoderReranker(os.environ.get("DOCU_RERANK_MODEL") or RERANK_MODEL)
-            if os.environ.get("DOCU_RERANK") == "1"
-            else None,
+            make_reranker(os.environ),
             executor=executor,
             embedder_id=model_name,
             # The vector product runs on the inference thread with PyTorch: NumPy's

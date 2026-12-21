@@ -349,6 +349,23 @@ Cấu hình `rerank_n=6`, bỏ qua khi hai nhánh đồng ý; cùng 96 + 96 câu
 - Cắt còn 256 token giảm một nửa độ trễ nhưng **mất hết lợi ích** (gốc −0,040, khoảng tin cậy loại trừ 0; MRR 0,859 thấp hơn cả không xếp hạng lại 0,880): nhiều đoạn dài 512 từ bị cắt mất phần chứa đáp án.
 - Kết luận: giữ bf16 + 512 token; độ trễ 0,5–1 s trên 4 vCPU là giá của lợi ích đo được. Hướng còn lại (chưa làm): xếp hạng lại trên đoạn con (cửa sổ quanh câu khớp nhất), ONNX/OpenVINO, hoặc máy nhiều lõi.
 
+## Vòng 24 — xếp hạng lại theo cửa sổ tốt nhất của đoạn (`WindowedReranker`)
+
+Ý tưởng: chi phí cross-encoder tăng theo độ dài đầu vào, mà phần lớn đoạn 512 từ không liên quan tới câu hỏi. Với mỗi đoạn trong danh sách rút gọn, chọn cửa sổ (`words` từ, bước `words/2`) có nhiều thuật ngữ truy vấn trùng nhất (token hóa `tokenize_vi`) và chỉ chấm cửa sổ đó. Cùng thiết lập vòng 23 (`bge-reranker-v2-m3` bf16, `rerank_n=6`, bỏ qua khi đồng ý, 96 + 96 câu); dMRR là so với chấm cả đoạn (`full-512`), bootstrap ghép cặp 5000 lần.
+
+| Cấu hình | gốc MRR@5 | diễn đạt lại MRR@5 | độ trễ (gốc / diễn đạt lại) | dMRR so với `full-512` (gốc; diễn đạt lại) |
+|---|---|---|---|---|
+| không xếp hạng lại | 0,880 | 0,698 | 58 / 48 ms | — |
+| `full-512` (cả đoạn) | 0,899 | 0,752 | 543 / 1023 ms | — |
+| cửa sổ 120 từ, `max_length` 384 | 0,915 | 0,728 | 213 / 342 ms | +0,016 [−0,005; +0,040]; −0,023 [−0,060; +0,010] |
+| cửa sổ 200 từ, `max_length` 384 | 0,918 | 0,736 | 249 / 439 ms | +0,019 [−0,003; +0,045]; −0,015 [−0,045; +0,013] |
+| cửa sổ 160 từ, `max_length` 512 | 0,913 | 0,744 | 232 / 414 ms | +0,014 [−0,007; +0,038]; −0,008 [−0,040; +0,023] |
+
+- Mọi khoảng tin cậy so với `full-512` chứa 0: chất lượng **không phân biệt được** với chấm cả đoạn (điểm ước lượng cao hơn ở bộ gốc, thấp hơn một chút ở bộ diễn đạt lại), trong khi độ trễ giảm **2,3–2,5 lần** (0,21–0,25 s và 0,34–0,44 s mỗi truy vấn trên 4 vCPU). So với không xếp hạng lại, ước lượng điểm là +0,03…+0,04 MRR ở cả hai bộ (khoảng tin cậy riêng so với "không xếp hạng lại" chưa tính cho các cửa sổ).
+- Khác cắt cứng 256 token (vòng 23b, mất lợi ích): ở đây cửa sổ được **chọn** theo truy vấn nên giữ phần chứa đáp án.
+- Cài đặt: `docu.models.WindowedReranker`; bật bằng `DOCU_RERANK=1 DOCU_RERANK_MODEL=BAAI/bge-reranker-v2-m3 DOCU_RERANK_WINDOW=160` (mặc định tắt, 0 = chấm cả đoạn). Cấu hình khuyến nghị khi cần chất lượng: cửa sổ 160, `DOCU_RERANK_N=6`.
+- Hạn chế: bộ câu hỏi do model soạn, cấu hình chọn trên chính bộ này (chưa kiểm chéo thiên lệch chọn lọc); cửa sổ được chọn theo trùng từ nên có thể bỏ lỡ đáp án diễn đạt khác hẳn (dấu hiệu: bộ diễn đạt lại thấp hơn bộ gốc); độ trễ 0,2–0,4 s vẫn cộng thêm vào mốc A.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.

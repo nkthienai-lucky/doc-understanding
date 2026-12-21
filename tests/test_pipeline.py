@@ -580,3 +580,26 @@ def test_vector_matmul_hook_runs_through_run_and_matches_numpy():
     assert calls and calls[0][1] == len(VOCAB)
     assert len(runs) == 2  # the embedding and the vector product both went through run
     assert np.isfinite(calls[0][0])
+
+
+def test_windowed_reranker_scores_the_best_window_only():
+    from docu.models import WindowedReranker
+
+    seen: list[tuple[str, list[str]]] = []
+
+    class Spy:
+        def score(self, query, passages):
+            seen.append((query, list(passages)))
+            return [float(len(p.split())) for p in passages]
+
+    filler = " ".join(f"w{i}" for i in range(300))
+    text = f"{filler} thử việc tối đa 60 ngày {filler}"
+    short = "ngắn thôi"
+    windowed = WindowedReranker(Spy(), words=40)
+    scores = windowed.score("thử việc tối đa", [text, short])
+    passages = seen[0][1]
+    assert "thử việc tối đa 60 ngày" in passages[0] and len(passages[0].split()) == 40
+    assert passages[1] == short  # shorter than a window: untouched
+    assert scores == [40.0, 2.0]
+    with pytest.raises(ValueError):
+        WindowedReranker(Spy(), words=0)
