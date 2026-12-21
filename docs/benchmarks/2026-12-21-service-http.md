@@ -51,3 +51,19 @@ Nhúng theo lô 8 đoạn qua luồng suy luận nên truy vấn không bị ch�
 - Máy dùng chung, nhiễu ±20–70% giữa các lần đo; một lần chạy mỗi mức, p95 từ 96 mẫu.
 - Mọi truy vấn là câu `smoke` do model soạn; không có truy vấn người dùng thật (Q12), không đo bộ đệm trúng thật.
 - `/v1/answer` chưa đo với gateway thật.
+
+## Xếp hạng lại qua HTTP (`bge-reranker-v2-m3`, vòng 24c)
+
+Kho 223 đoạn thật (2 tài liệu luật), `Vietnamese_Embedding`, `InferenceThread`, cache và giới hạn tốc độ tắt, 4 vCPU dùng chung, 96 truy vấn mỗi lần đo, `rerank_n=6`, bỏ qua khi hai nhánh đồng ý, 0 lỗi (script `svc_rerank.py` ngoài repo). Bộ gốc ~50% truy vấn được bỏ qua xếp hạng lại; bộ diễn đạt lại không dấu gần như luôn xếp hạng lại.
+
+| Cấu hình | bộ | 1 client | 2 client | 4 client |
+|---|---|---|---|---|
+| không xếp hạng lại | gốc | 12,1 QPS, p95 105 ms | 12,6 QPS, p95 195 ms | 12,8 QPS, p95 364 ms |
+| không xếp hạng lại | diễn đạt lại không dấu | 12,9 QPS, p95 94 ms | 11,7 QPS, p95 200 ms | 12,2 QPS, p95 390 ms |
+| cửa sổ 160 | gốc | 3,3 QPS, p95 683 ms | 3,8 QPS, p95 1201 ms | 3,8 QPS, p95 2086 ms |
+| cửa sổ 160 | diễn đạt lại không dấu | 2,0 QPS, p95 633 ms | 1,8 QPS, p95 1616 ms | 1,8 QPS, p95 2570 ms |
+| cả đoạn | gốc | 1,8 QPS, p95 1335 ms | 1,7 QPS, p95 2883 ms | 1,8 QPS, p95 5358 ms |
+| cả đoạn | diễn đạt lại không dấu | 0,8 QPS, p95 1380 ms | — | 0,8 QPS, p95 6654 ms |
+
+- Xếp hạng lại là việc nặng nhất của dịch vụ: thông lượng giảm **3,3–6,5 lần với cửa sổ 160** và **7–15 lần với cả đoạn**; p95 ở 1 client 0,6–0,7 s (cửa sổ) và 1,4 s (cả đoạn). Vượt mốc A (p95 `< 0,5 s`) và mức khởi đầu 5 QPS trên một tiến trình 4 vCPU.
+- Hệ quả vận hành: bật xếp hạng lại cần ~3–5 bản sao 4 vCPU cho mỗi 5 QPS (hoặc máy nhiều lõi hơn/phần cứng tăng tốc); nên để tùy chọn theo tenant hoặc cho truy vấn "chất lượng cao" thay vì mặc định. Cửa sổ 160 là cấu hình duy nhất có thể chấp nhận về độ trễ.
