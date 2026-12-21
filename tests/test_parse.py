@@ -150,3 +150,20 @@ def test_encrypt_marker_in_trailer_is_detected(tmp_path: Path) -> None:
     )
     with pytest.raises(IngestError, match="encrypted"):
         parse_pdf(pdf)
+
+
+def test_parse_worker_lowers_its_priority_and_thread_count(monkeypatch):
+    import os
+
+    from docu import parse
+
+    niceness = []
+    monkeypatch.setattr(os, "nice", lambda n: niceness.append(n))
+    monkeypatch.setenv("DOCU_PARSE_NICE", "7")
+    monkeypatch.setenv("DOCU_PARSE_THREADS", "3")
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    parse._lower_priority()
+    assert niceness == [7]
+    assert os.environ["OMP_NUM_THREADS"] == "3"
+    monkeypatch.setattr(os, "nice", lambda n: (_ for _ in ()).throw(OSError()))
+    parse._lower_priority()  # best effort: never raises

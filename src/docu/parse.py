@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import time
 from pathlib import Path
 from queue import Empty
@@ -143,7 +144,24 @@ def _convert_to_blocks(
     return _blocks_from_items(items), len(getattr(document, "pages", {}))
 
 
+def _lower_priority() -> None:
+    """Make the parse worker yield CPU to query serving (it is background work).
+
+    Without this, a Docling parse on the same cores pushed p99 query latency from
+    ~0.15 s to ~3.3 s (docs/benchmarks, round 21). ``DOCU_PARSE_NICE`` (default 10)
+    sets the niceness; ``DOCU_PARSE_THREADS`` (default 2) caps the parser's threads.
+    """
+    threads = os.environ.get("DOCU_PARSE_THREADS", "2")
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        os.environ[name] = threads
+    try:
+        os.nice(int(os.environ.get("DOCU_PARSE_NICE", "10")))
+    except (OSError, ValueError, AttributeError):  # best effort: never block parsing
+        pass
+
+
 def _parse_worker(path_str: str, queue: Any) -> None:
+    _lower_priority()
     errors = _worker_errors()
     try:
         blocks, page_count = _convert_to_blocks(path_str)
