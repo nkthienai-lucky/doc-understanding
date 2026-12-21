@@ -23,8 +23,12 @@ Thông lượng bão hòa ở **~5 QPS** (CPU là điểm nghẽn); ở mức kh
 1. **Bộ đệm làm số tải vô nghĩa.** Lần đo đầu cho `460–520 QPS` ở 2–4 client vì mọi truy vấn trùng nên trúng bộ đệm của chính dịch vụ (p50 4 ms). Đo năng lực phải tắt bộ đệm (`DOCU_CACHE_SIZE=0`) hoặc dùng truy vấn không lặp.
 2. **PyTorch chậm hơn ở luồng phụ.** Điểm vào ban đầu chạy suy luận trong luồng của thread pool FastAPI: p50 `369 ms`, p95 `526 ms` với 1 client (nhúng câu hỏi 130–163 ms, xếp hạng lại 156–185 ms). Chuyển sang **một luồng suy luận chuyên dụng** sống lâu (đặt `torch.set_num_threads` trong chính luồng đó, tải và làm nóng model ở đó): p50 `236 ms`, p95 `274 ms`. Chưa rõ cơ chế (nghi mỗi luồng ngắn hạn tự dựng nhóm luồng OpenMP và nguội bộ nhớ đệm).
 
+## Nạp tài liệu đồng thời với truy vấn
+
+Nhúng theo lô 8 đoạn qua luồng suy luận nên truy vấn không bị chặn. Nạp lại Bộ luật Lao động (94 trang) trong khi 1 client truy vấn: truy vấn p50 `867 ms` / p95 `1841 ms` (khi rảnh: `267 / 319 ms`), 0 lỗi, Hit@5/MRR@5 không đổi `0,885 / 0,775`; việc nạp mất `235 s` (khi rảnh: `131 s`) và cho cùng `doc_id`, `index_version`. Phần lớn độ chậm là do Docling chiếm cả 4 nhân khi phân tích PDF (tiến trình riêng), không do khóa.
+
 ## Hạn chế
 
 - Máy dùng chung, nhiễu ±20–70% giữa các lần đo; một lần chạy mỗi mức, p95 từ 96 mẫu.
 - Mọi truy vấn là câu `smoke` do model soạn; không có truy vấn người dùng thật (Q12), không đo bộ đệm trúng thật.
-- `/v1/answer` chưa đo (cần gateway); chưa đo nạp tài liệu đồng thời với truy vấn.
+- `/v1/answer` chưa đo với gateway thật.
