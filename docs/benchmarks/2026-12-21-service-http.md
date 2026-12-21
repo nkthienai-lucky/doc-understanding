@@ -1,5 +1,24 @@
 # Dịch vụ HTTP đầy đủ trên CPU 4 vCPU — bộ `smoke` (`2026-12-21`)
 
+> **Cập nhật (vòng 16).** Các bảng *bên dưới tiêu đề này* mô tả cấu hình cũ (Qwen3 bỏ dấu + cross-encoder) và đã bị thay thế; số của cấu hình hiện tại ở mục "Cấu hình hiện tại" ngay sau đây.
+
+## Cấu hình hiện tại (`Vietnamese_Embedding`, giữ dấu, lai nghiêng vector, không xếp hạng lại)
+
+Dịch vụ thật (`python -m docu.serve`, `DOCU_CACHE_SIZE=0`, `DOCU_RATE_LIMIT_RPS=0`), nạp hai PDF qua `POST /v1/documents` (bất đồng bộ, 223 đoạn), `bench/service_load.py` vòng kín, 3 vòng mỗi mức (576 yêu cầu). Hai bộ câu hỏi đều do model soạn (gốc, diễn đạt lại); chất lượng qua HTTP **trùng khít** đo offline.
+
+| Client song song | QPS | p50 | p95 | lỗi | Hit@5 / MRR@5 gốc | Hit@5 / MRR@5 diễn đạt lại |
+|---|---|---|---|---|---|---|
+| 1 | 16–17 | 58–61 ms | 71 ms | 0 | 0,958 / 0,873 | 0,812 / 0,681 |
+| 2 | 18 | 108–110 ms | 132–134 ms | 0 | 0,958 / 0,873 | 0,812 / 0,681 |
+| 4 | 17–19 | 204–232 ms | 257–269 ms | 0 | 0,958 / 0,873 | 0,812 / 0,681 |
+| 8 | 17–19 | 423–473 ms | 485–557 ms | 0 | 0,958 / 0,873 | 0,812 / 0,681 |
+
+Thông lượng bão hòa **~17–19 QPS** (cấu hình cũ: ~5 QPS) và p95 một client `71 ms` (cũ: `274–315 ms`), do bỏ cross-encoder và dùng bộ nhúng nhanh hơn. Mức khởi đầu 5 QPS (Q2) có dư địa ~3,5 lần trên 4 vCPU (đo vòng kín; chưa đo vòng mở và độ trễ đuôi lâu dài). **Lần đo đầu bị `429` ở 137–189/192 yêu cầu** vì giới hạn tốc độ mặc định 10 yêu cầu/giây mỗi khóa (cơ chế đúng): đo năng lực phải đặt `DOCU_RATE_LIMIT_RPS=0`; số Hit@5 của lần đo đó (chỉ dựa trên vài yêu cầu thành công) bị loại. Chỉ mục lưu kèm tên mô hình nhúng và dịch vụ **từ chối nạp** chỉ mục không khớp (đã kiểm: chỉ mục cũ của Qwen bị từ chối với thông báo yêu cầu nạp lại).
+
+---
+
+## Cấu hình cũ (đã thay thế)
+
 > **Không phải số của Ledger.** Câu hỏi `smoke` do model soạn ([LESSONS §2](../../LESSONS.md)); máy 4 vCPU dùng chung (có AMX), không phải máy mục tiêu (Q9); chỉ số Hit@5/MRR@5 chứ không phải Recall@20/nDCG@10. Đây là đo **qua HTTP** trên tiến trình `python -m docu.serve` với model thật (Qwen3-Embedding-0.6B bf16 + mMiniLMv2 bf16, 6 ứng viên, bỏ qua xếp hạng lại khi vector và BM25 đồng thuận). Harness: [`bench/service_load.py`](../../bench/service_load.py); tiến trình khởi động bằng `DOCU_CACHE_SIZE=0` để đo tính toán chứ không đo bộ đệm.
 
 **Nạp tài liệu qua `POST /v1/documents`** (Docling + chia đoạn 512/64 + nhúng, chỉ mục lưu xuống đĩa): Bộ luật Lao động (94 trang, 110 đoạn) `131 s`; Luật BHXH (88 trang, 113 đoạn) `150 s`. Nạp chặn truy vấn khi đang nhúng (một luồng suy luận); chưa đo mức chặn.
