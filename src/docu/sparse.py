@@ -46,6 +46,15 @@ class _Segment:
     rows: npt.NDArray[np.int32]  # local to the segment
     tf: npt.NDArray[np.float32]
     doc_len: npt.NDArray[np.float32]
+    sizes: tuple[int, ...] = ()  # rows per block, aligned with ``keys``
+
+    @property
+    def offsets(self) -> list[int]:
+        out, total = [], 0
+        for size in self.sizes:
+            out.append(total)
+            total += size
+        return out
 
     def df(self, size: int) -> npt.NDArray[np.float64]:
         counts = np.diff(self.indptr).astype(np.float64)
@@ -92,22 +101,49 @@ class SparseBM25:
                 term_ids.append(self._vocab.setdefault(token, len(self._vocab)))
                 rows.append(row)
                 tfs.append(float(count))
+        terms_arr = np.asarray(term_ids, dtype=np.int32)
+        order = np.argsort(terms_arr, kind="stable")  # sorted runs make the merge cheap
         self._blocks[key] = _Block(
-            np.asarray(term_ids, dtype=np.int32),
-            np.asarray(rows, dtype=np.int32),
-            np.asarray(tfs, dtype=np.float32),
+            terms_arr[order],
+            np.asarray(rows, dtype=np.int32)[order],
+            np.asarray(tfs, dtype=np.float32)[order],
             np.asarray(lengths, dtype=np.float32),
         )
         self._tail = None  # rebuilt lazily from the blocks not in main
         self._stats = None
 
     def remove_block(self, key: str) -> None:
-        if self._blocks.pop(key, None) is None:
+        block = self._blocks.pop(key, None)
+        if block is None:
             return
         if self._main is not None and key in self._main.keys:
-            self._main = None  # rebuilt lazily
+            self._main = self._without(self._main, key, len(block.doc_len))
         self._tail = None
         self._stats = None
+
+    @staticmethod
+    def _without(seg: _Segment, key: str, n_rows: int) -> _Segment | None:
+        """Drop one block's rows from a segment without rebuilding (no sort)."""
+        position = seg.keys.index(key)
+        start = seg.offsets[position]
+        end = start + n_rows
+        counts = np.diff(seg.indptr)
+        terms = np.repeat(np.arange(len(counts), dtype=np.int32), counts)
+        keep = (seg.rows < start) | (seg.rows >= end)
+        rows = np.where(seg.rows[keep] >= end, seg.rows[keep] - n_rows, seg.rows[keep])
+        indptr = np.zeros(len(counts) + 1, dtype=np.int64)
+        np.cumsum(np.bincount(terms[keep], minlength=len(counts)), out=indptr[1:])
+        if len(seg.keys) == 1:
+            return None
+        return _Segment(
+            tuple(k for k in seg.keys if k != key),
+            seg.n_rows - n_rows,
+            indptr,
+            rows.astype(np.int32),
+            seg.tf[keep],
+            np.concatenate([seg.doc_len[:start], seg.doc_len[end:]]),
+            tuple(x for i, x in enumerate(seg.sizes) if i != position),
+        )
 
     def _segment(self, keys: Sequence[str]) -> _Segment | None:
         if not keys:
@@ -134,6 +170,7 @@ class SparseBM25:
             np.concatenate(row_parts)[order],
             np.concatenate(tf_parts)[order],
             np.concatenate(len_parts),
+            tuple(len(self._blocks[k].doc_len) for k in keys),
         )
 
     def _segments(self) -> list[_Segment]:
