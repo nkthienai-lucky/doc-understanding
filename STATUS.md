@@ -73,6 +73,20 @@ Các câu dưới đây chưa có câu trả lời; thiết kế hiện tính ch
 | Q11 | Tài liệu có **dữ liệu cá nhân** không; ai làm giao diện | Quy tắc log, lưu trữ, xóa; thiết kế hai nhịp cần giao diện hỗ trợ stream | **Chưa biết** |
 | Q12 | Có **đợt dùng thử** để lấy câu hỏi thật không, và giữ nhật ký câu hỏi bao lâu | Cổng `M4` cần lượng câu hỏi thật; tỉ lệ trúng bộ đệm 30% trong R03 chưa có cơ sở (red-team đề nghị lập kế hoạch với 0–10%) | **Chưa biết** |
 
+### 3.1. Giới hạn và rủi ro đã đo (không phải Ledger)
+
+Các điểm dưới đây rút từ [benchmark vòng 18–25](./docs/benchmarks/2026-12-21-scaling.md) trên máy 4 vCPU dùng chung với bộ câu hỏi do model soạn; **không** có số nào vào Ledger (chưa có `dev` set thật, Q9, Q12). Dùng để người duyệt thấy trước các rủi ro vận hành.
+
+| Rủi ro / giới hạn | Mức độ (đo được) | Cách giảm | Tài liệu |
+|---|---|---|---|
+| 5 QPS ở 500 nghìn đoạn trên 4 vCPU chỉ đạt khi có ≥ 2 client đồng thời (6,1–6,6 QPS); 1 client 4,5 QPS | dư địa ~25% | `OPENBLAS_NUM_THREADS=1` + `torch_matmul` (đã bật), nhân bản, chia mảnh theo tenant | [scaling](./docs/benchmarks/2026-12-21-scaling.md) |
+| Nạp tài liệu thật (Docling) cạnh truy vấn đẩy p99 từ ~0,15 s lên ~0,6 s | vẫn vượt `< 0,5 s` | nạp trên bản sao/vCPU riêng (chưa đo); bộ phân tích `nice 10`, lô nhúng 2, hàng đợi ưu tiên đã bật | scaling, vòng 21 |
+| Xếp hạng lại (`bge-reranker-v2-m3`) có lợi ích thống kê (dMRR +0,02…+0,06) nhưng làm thông lượng giảm 3–15 lần và độ trễ truy xuất 0,2–2 s | vượt mốc A | tùy chọn (`DOCU_RERANK=1`, cửa sổ 160, `n=6`); tắt mặc định | [rerank](./docs/benchmarks/2026-12-21-m1-rerank-experiments.md) vòng 23–24 |
+| Mô hình 4B tại chỗ: 40–66 s mỗi câu, 10% từ chối thừa ở câu có đoạn vàng, không nhạy với prompt | không dùng được cho mốc A/B | cổng LLM nội bộ (ADR-004); chưa đo | [generation](./docs/benchmarks/2026-12-21-generation-ttft.md) vòng 25 |
+| Mọi chất lượng đo trên bộ do model soạn (96 + 96 câu, 2 văn bản luật), cấu hình chọn trên cùng bộ | thiên lệch chọn lọc chưa kiểm chéo độc lập | cần `dev` set thật (Q12), `held-out` chạy đúng một lần cuối M5 | rerank, vòng 16–24 |
+| Bộ nhúng `Vietnamese_Embedding`: dữ liệu huấn luyện không công bố, chưa loại trừ rò rỉ | rủi ro đánh giá | `bge-m3` là phương án thay thế thận trọng (chỉ vector: MRR@5 0,747 so với 0,838 trên bộ gốc) | rerank vòng 16 |
+| Giấy phép: model card ghi Apache-2.0/MIT cho các mô hình dùng, chưa ghi chính thức vào đây | Q10 mở | kiểm lại trước khi thương mại hóa | rerank vòng 16, 23 |
+
 ## 4. Audit
 
 | Ngày | Phạm vi | Kết quả | Báo cáo |
