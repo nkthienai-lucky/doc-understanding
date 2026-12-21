@@ -1,0 +1,249 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from docu.chunking import Chunk
+from docu.corpus import strip_accents
+from docu.generation import ABSTAIN
+from docu.pipeline import DocumentRecord, HybridIndex, Retriever
+from docu.service import (
+    ServiceState,
+    create_app,
+    load_api_keys,
+    settings_from_env,
+)
+
+VOCAB = ["thu", "viec", "nghi", "phep", "luong", "bao", "mat"]
+KEY_A = "alice-key-0123456789"
+KEY_HR = "hr-key-0123456789ab"
+KEY_ADMIN = "admin-key-0123456789"
+KEY_T2 = "other-tenant-key-0123"
+
+
+class Bag:
+    def _v(self, text):
+        words = strip_accents(text).lower().split()
+        return [words.count(w) + 0.01 for w in VOCAB]
+
+    def embed_documents(self, texts):
+        return [self._v(t) for t in texts]
+
+    def embed_query(self, query):
+        return self._v(query)
+
+
+class FakeGen:
+    def __init__(self, reply="Thử việc tối đa 60 ngày [1]."):
+        self.reply = reply
+        self.calls = 0
+
+    def generate(self, messages):
+        self.calls += 1
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+def chunk(doc, n, text):
+    return Chunk(f"{doc}:{n}", doc, text, n + 1, n + 1, "Mục", n)
+
+
+def fake_ingestor(data, name, doc_id):
+    text = data.decode("latin-1", "ignore")[5:].strip() or "noi dung"
+    return [chunk(doc_id, 0, text)], Bag().embed_documents([text])
+
+
+@pytest.fixture
+def env():
+    emb = Bag()
+    index = HybridIndex()
+    docs = {
+        "pub": (DocumentRecord("pub", "t1", "v1"), ["thu viec toi da 60 ngay"]),
+        "hr": (
+            DocumentRecord("hr", "t1", "v1", frozenset({"hr"})),
+            ["luong giam doc bao mat"],
+        ),
+        "o": (DocumentRecord("o", "t2", "v1"), ["thu viec cua tenant khac"]),
+    }
+    for rec, texts in docs.values():
+        index.add_document(
+            rec,
+            [chunk(rec.doc_id, i, t) for i, t in enumerate(texts)],
+            emb.embed_documents(texts),
+        )
+    keys = load_api_keys(
+        json.dumps(
+            {
+                KEY_A: {"tenant": "t1"},
+                KEY_HR: {"tenant": "t1", "groups": ["hr"]},
+                KEY_ADMIN: {"tenant": "t1", "ingest": True},
+                KEY_T2: {"tenant": "t2", "ingest": True},
+            }
+        )
+    )
+    state = ServiceState(
+        index=index,
+        retriever=Retriever(index, emb, None),
+        api_keys=keys,
+        generator=FakeGen(),
+        ingestor=fake_ingestor,
+        max_upload_bytes=200,
+    )
+    return state, TestClient(create_app(state))
+
+
+def auth(key):
+    return {"Authorization": f"Bearer {key}"}
+
+
+def test_health_and_ready(env):
+    _, client = env
+    assert client.get("/healthz").json() == {"status": "ok"}
+    ready = client.get("/readyz").json()
+    assert ready["status"] == "ready" and ready["chunks"] == 3 and ready["generation"]
+
+
+@pytest.mark.parametrize(
+    "headers", [{}, {"Authorization": "Basic abc"}, auth("x" * 20)]
+)
+def test_auth_required(env, headers):
+    _, client = env
+    assert (
+        client.post(
+            "/v1/search", json={"query": "thu viec"}, headers=headers
+        ).status_code
+        == 401
+    )
+
+
+def test_search_scoped_to_caller(env):
+    _, client = env
+    r = client.post(
+        "/v1/search", json={"query": "luong giam doc bao mat"}, headers=auth(KEY_A)
+    )
+    assert r.status_code == 200
+    docs = {h["doc_id"] for h in r.json()["hits"]}
+    assert docs == {"pub"}
+    r = client.post(
+        "/v1/search", json={"query": "luong giam doc bao mat"}, headers=auth(KEY_HR)
+    )
+    assert r.json()["hits"][0]["doc_id"] == "hr"
+    r = client.post("/v1/search", json={"query": "thu viec"}, headers=auth(KEY_T2))
+    assert {h["doc_id"] for h in r.json()["hits"]} == {"o"}
+
+
+def test_body_cannot_widen_scope(env):
+    _, client = env
+    r = client.post(
+        "/v1/search",
+        json={"query": "luong bao mat", "tenant": "t1", "groups": ["hr"]},
+        headers=auth(KEY_A),
+    )
+    assert all(h["doc_id"] != "hr" for h in r.json()["hits"])
+
+
+@pytest.mark.parametrize("query", ["", "x" * 1001])
+def test_query_validation(env, query):
+    _, client = env
+    r = client.post("/v1/search", json={"query": query}, headers=auth(KEY_A))
+    assert r.status_code == 422
+
+
+def test_answer_with_citation(env):
+    _, client = env
+    r = client.post(
+        "/v1/answer", json={"query": "thu viec toi da"}, headers=auth(KEY_A)
+    )
+    body = r.json()
+    assert r.status_code == 200 and not body["abstained"]
+    assert body["citations"][0]["doc_id"] == "pub"
+
+
+@pytest.mark.parametrize("reply", [ABSTAIN, "Có [7].", "Không trích dẫn gì cả"])
+def test_answer_abstains_on_bad_output(env, reply):
+    state, client = env
+    state.generator = FakeGen(reply)
+    r = client.post("/v1/answer", json={"query": "thu viec"}, headers=auth(KEY_A))
+    assert r.json() == {"answer": ABSTAIN, "abstained": True, "citations": []}
+
+
+def test_answer_without_hits_skips_llm(env):
+    state, client = env
+    state.index.remove_document("pub")
+    r = client.post("/v1/answer", json={"query": "thu viec"}, headers=auth(KEY_A))
+    assert r.json()["abstained"] and state.generator.calls == 0
+
+
+def test_answer_disabled_and_provider_error(env):
+    state, client = env
+    state.generator = FakeGen(RuntimeError("secret-token-xyz"))
+    r = client.post("/v1/answer", json={"query": "thu viec"}, headers=auth(KEY_A))
+    assert r.status_code == 502 and "secret" not in r.text
+    state.generator = None
+    r = client.post("/v1/answer", json={"query": "thu viec"}, headers=auth(KEY_A))
+    assert r.status_code == 503
+
+
+def test_ingest_permissions_and_validation(env):
+    _, client = env
+    pdf = {"file": ("a.pdf", b"%PDF-1 nghi phep nam", "application/pdf")}
+    assert (
+        client.post("/v1/documents", files=pdf, headers=auth(KEY_A)).status_code == 403
+    )
+    bad = {"file": ("a.txt", b"hello", "text/plain")}
+    assert (
+        client.post("/v1/documents", files=bad, headers=auth(KEY_ADMIN)).status_code
+        == 422
+    )
+    big = {"file": ("a.pdf", b"%PDF-" + b"x" * 300, "application/pdf")}
+    assert (
+        client.post("/v1/documents", files=big, headers=auth(KEY_ADMIN)).status_code
+        == 413
+    )
+
+
+def test_ingest_search_and_delete(env):
+    _, client = env
+    pdf = {"file": ("a.pdf", b"%PDF-1 nghi phep dac biet", "application/pdf")}
+    r = client.post(
+        "/v1/documents", files=pdf, data={"acl_groups": "hr"}, headers=auth(KEY_ADMIN)
+    )
+    assert r.status_code == 200
+    doc_id = r.json()["doc_id"]
+    # restricted to group hr: Alice must not see it, the HR key must
+    a = client.post(
+        "/v1/search", json={"query": "nghi phep dac biet"}, headers=auth(KEY_A)
+    )
+    assert all(h["doc_id"] != doc_id for h in a.json()["hits"])
+    h = client.post(
+        "/v1/search", json={"query": "nghi phep dac biet"}, headers=auth(KEY_HR)
+    )
+    assert h.json()["hits"][0]["doc_id"] == doc_id
+    assert (
+        client.delete(f"/v1/documents/{doc_id}", headers=auth(KEY_T2)).status_code
+        == 404
+    )
+    assert (
+        client.delete(f"/v1/documents/{doc_id}", headers=auth(KEY_A)).status_code == 403
+    )
+    assert (
+        client.delete(f"/v1/documents/{doc_id}", headers=auth(KEY_ADMIN)).status_code
+        == 204
+    )
+    h = client.post(
+        "/v1/search", json={"query": "nghi phep dac biet"}, headers=auth(KEY_HR)
+    )
+    assert all(x["doc_id"] != doc_id for x in h.json()["hits"])
+
+
+def test_load_api_keys_and_settings():
+    assert load_api_keys(None) == {}
+    with pytest.raises(ValueError):
+        load_api_keys(json.dumps({"short": {"tenant": "t"}}))
+    s = settings_from_env({"LLM_GATEWAY_URL": "https://gw", "DOCU_API_KEYS": ""})
+    assert not s["gateway_enabled"]  # PRIVACY_MODE defaults to strict
+    s = settings_from_env({"PRIVACY_MODE": "gateway", "LLM_GATEWAY_URL": "https://gw"})
+    assert s["gateway_enabled"]
+    s = settings_from_env({"PRIVACY_MODE": "gateway"})
+    assert not s["gateway_enabled"]

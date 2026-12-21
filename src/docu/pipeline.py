@@ -149,6 +149,9 @@ class HybridIndex:
         parts = sorted(f"{d.doc_id}:{d.version}" for d in self._docs.values())
         return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
+    def record(self, doc_id: str) -> DocumentRecord | None:
+        return self._docs.get(doc_id)
+
     def all_chunks(self) -> list[Chunk]:
         return list(self._chunks)
 
