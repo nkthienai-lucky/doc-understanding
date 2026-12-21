@@ -127,6 +127,34 @@ Cách làm: `qwen3:1.7b` qua Ollama trên máy này (dữ liệu không rời m�
 
 **Kết luận:** với model 1,7B, sinh câu hỏi lúc nạp **không giúp**: mở rộng BM25 trung tính, kênh ngân hàng câu hỏi **làm hại** (và làm chậm ~70–100 ms ở p95). Nguyên nhân khả dĩ, chưa kiểm: nhiều câu hỏi sinh quá chung ("Bộ luật Lao động điều chỉnh những lĩnh vực nào?") nên khớp với nhiều truy vấn và kéo đoạn sai lên; lọc theo điểm với đoạn nguồn không loại được loại câu này (điểm cao nhưng không phân biệt); chỉ phủ 62% đoạn nên kênh bỏ sót. Chưa thử: model lớn hơn qua gateway (ADR-004), bộ lọc tính đặc thù (loại câu khớp nhiều đoạn), sinh bằng bối cảnh điều luật, dùng câu sinh cho việc (c)–(e) của ADR-006 (tinh chỉnh, chưng cất, nhãn bộ định tuyến). **Cổng thử của ADR-006 (tăng ≥ +3 nDCG@10 trên câu hỏi thật của `dev`) không thể đánh giá ở đây** vì chưa có `dev` thật; ADR-006 giữ `Proposed`. Không dùng kết quả này để bác ADR-006 nói chung, chỉ bác cấu hình pilot này.
 
+## Vòng 12 — pilot ADR-006 lần 2: câu hỏi chất lượng cao do Claude soạn
+
+Qwen3-4B cục bộ cho chất lượng tốt hơn 1,7B (mẫu 8 đoạn: 18/24 câu qua kiểm, 75%; bản `qwen3:4b` thường tự suy luận bằng văn bản và hết token trước khi ra JSON, phải dùng bản `instruct`) nhưng mất ~56 s mỗi đoạn (~3 giờ cho kho) nên bị dừng ở 18/223 đoạn. Thay bằng 8 chuyên gia Claude soạn song song (theo yêu cầu của chủ repo; văn bản luật công khai; bản dùng thật phải qua gateway theo ADR-004): **644 câu, phủ 222/223 đoạn**, mỗi câu đều qua `validate_item` (bằng chứng nguyên văn), yêu cầu câu đặc thù cho từng đoạn. Cách đo y như vòng 11 (96 câu `smoke`, bootstrap ghép cặp so với cơ sở cùng N).
+
+| Biến thể | N | Hit@5 | MRR@5 | dMRR so với cơ sở [CI 95%] | tổng p95 |
+|---|---|---|---|---|---|
+| cơ sở | 0 | 0,875 | 0,706 | — | 130 ms |
+| BM25 mở rộng | 0 | 0,906 | 0,718 | +0,011 [−0,028, +0,054] | 122 ms |
+| kênh ngân hàng câu hỏi | 0 | 0,896 | 0,755 | +0,049 [−0,017, +0,113] | 341 ms |
+| mở rộng + kênh | 0 | 0,885 | 0,754 | +0,047 [−0,025, +0,118] | 349 ms |
+| mở rộng + kênh, lọc 30% điểm thấp | 0 | 0,740 | 0,617 | **−0,089 [−0,166, −0,015]** | 353 ms |
+| mở rộng + kênh, lọc khứ hồi | 0 | 0,729 | 0,601 | **−0,106 [−0,188, −0,022]** | 237 ms |
+| cơ sở + xếp hạng lại | 6 | 0,885 | 0,781 | — | 267 ms |
+| BM25 mở rộng | 6 | 0,906 | 0,791 | +0,010 [−0,011, +0,038] | 253 ms |
+| kênh ngân hàng câu hỏi | 6 | 0,906 | 0,784 | +0,003 [−0,046, +0,050] | 473 ms |
+| mở rộng + kênh | 6 | 0,906 | 0,793 | +0,012 [−0,040, +0,062] | 479 ms |
+| mở rộng + kênh, lọc 30% điểm thấp | 6 | 0,740 | 0,680 | **−0,101 [−0,174, −0,034]** | 483 ms |
+| mở rộng + kênh, lọc khứ hồi | 6 | 0,740 | 0,674 | **−0,106 [−0,184, −0,037]** | 379 ms |
+
+(Lọc 30% còn 451 câu; lọc khứ hồi — chỉ giữ câu mà truy xuất vector top-3 trả về đoạn nguồn — còn 309 câu.)
+
+**Kết luận:**
+1. Chất lượng câu hỏi sinh quyết định dấu của hiệu ứng: câu của 1,7B (44% qua kiểm, nhiều câu chung) làm hại (vòng 11); câu đặc thù đưa hiệu ứng về ~0 hoặc dương nhẹ.
+2. **Chưa có lợi ích có ý nghĩa thống kê** ở bất kỳ biến thể không lọc nào (mọi CI chứa 0). Với xếp hạng lại (N=6), cả mở rộng lẫn kênh đều ~0; chỉ khi không xếp hạng lại thì kênh có xu hướng dương (+0,049) mà chưa đủ chắc.
+3. **Cả hai bộ lọc làm hại rõ** (CI âm): chúng chủ yếu giữ câu về các đoạn "dễ", bỏ câu về đoạn khó, nên phần kho "khó" mất hết câu hỏi. Chưa phân tích chi tiết cơ chế; không dùng hai bộ lọc này như hiện tại.
+4. Kênh ngân hàng tốn ~+200 ms (cài đặt thô: vòng lặp Python trên 644 vector; chưa tối ưu, nhưng ở N=6 vẫn đẩy tổng p95 lên ~475 ms, sát ngưỡng 500 ms).
+5. **Thiên lệch cùng họ model:** câu hỏi sinh và bộ `smoke` đều do Claude soạn, nên có thể có "tương hợp phong cách" thổi phồng kết quả; dù vậy không thấy lợi ích có ý nghĩa. Cổng thử của ADR-006 (≥ +3 nDCG@10 trên câu hỏi thật của `dev`) vẫn không đánh giá được; ADR-006 giữ `Proposed`. Việc (c)–(e) của ADR-006 (tinh chỉnh, chưng cất, nhãn bộ định tuyến) chưa thử.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
