@@ -464,6 +464,20 @@ Trọng số bigram lớn (quá khớp thống kê bigram thưa của kho nhỏ)
 - **Kiểm tổng quát hóa (huấn luyện thống kê trên văn bản này, thử trên câu hỏi của văn bản kia, từ vựng ít trùng):** độ chính xác theo từ ở `unigram_weight` 0,3 / 1,0 / **1,5** / 2,0 / 3,0 là 0,615 / 0,712 / **0,780** / 0,774 / 0,768 (huấn luyện trên Luật lao động, thử trên Luật BHXH) và 0,634 / 0,702 / **0,752** / 0,749 / 0,736 (ngược lại). Cực đại vẫn ở 1,5 và mức tăng so với 0,3 còn lớn hơn khi kho không chứa câu hỏi (+0,12…+0,17): lựa chọn không phải do quá khớp từ vựng trong kho.
 - Hạn chế: thống kê từ hai văn bản luật (kho nhỏ, từ vựng gần với câu hỏi); kho lớn có bigram dày hơn có thể ưa trọng số thấp hơn một chút: `AccentRestorer(unigram_weight=..., bigram_alpha=...)` cấu hình được. Bộ câu hỏi do model soạn, không phải `dev`.
 
+## Vòng 29 — thêm tài liệu nhiễu: chất lượng khi kho lớn hơn
+
+Thêm vào kho tài liệu thứ ba **không liên quan tới câu hỏi**: Công báo số 1105–1106 (96 trang, chứa Luật `76/2025/QH15` sửa đổi Luật Doanh nghiệp và các văn bản khác; [nguồn](https://congbaocdn.chinhphu.vn/CongBaoCP/CongBao/2025/8/45864/58268-1-1105-1106.pdf), SHA-256 trong [CORPUS-MANIFEST](../../eval/CORPUS-MANIFEST.md)), Docling như hai văn bản kia, đoạn 512/64. Kho tăng 223 → 351 đoạn (+57%). Pipeline mặc định (không xếp hạng lại, `unigram_weight = 1,5`), cùng bốn bộ câu hỏi (96 câu mỗi bộ), Hit@5 / MRR@5:
+
+| Bộ | 2 văn bản (223 đoạn) | 3 văn bản (351 đoạn) | dMRR |
+|---|---|---|---|
+| gốc | 0,958 / 0,880 | 0,958 / 0,879 | −0,001 |
+| diễn đạt lại | 0,833 / 0,698 | 0,833 / 0,680 | −0,018 |
+| không dấu | 0,948 / 0,854 | 0,948 / 0,841 | −0,013 |
+| diễn đạt lại không dấu | 0,708 / 0,512 | 0,698 / 0,483 | −0,029 |
+
+- Thêm 57% đoạn nhiễu làm MRR@5 giảm ≤ 0,03 (đa số ≤ 0,02) và không đổi Hit@5 ở bộ gốc: truy xuất giữ chất lượng khi kho lớn hơn và có chủ đề lạ; suy giảm tập trung ở các bộ khó (diễn đạt lại, không dấu), đúng với mong đợi vì từ vựng pháp lý chung (điều, khoản, người lao động…) trùng giữa các luật.
+- Hạn chế: chỉ một tài liệu nhiễu và các câu hỏi cho hai văn bản gốc; chưa có câu hỏi cho tài liệu mới nên chưa đo trường hợp câu hỏi thuộc tài liệu nhiễu. Không vào Ledger.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.
