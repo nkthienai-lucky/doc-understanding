@@ -186,3 +186,36 @@ def test_pilot_policy_is_still_the_default() -> None:
         validate_dataset(
             make_docs03_dataset()
         )  # a docs/03-sized set is not a pilot set
+
+
+def _write_jsonl(path: Path, questions: list[Question]) -> None:
+    path.write_text(
+        "\n".join(json.dumps(q.to_dict(), ensure_ascii=False) for q in questions)
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_cli_validates_and_freezes_a_conforming_dataset(tmp_path: Path, capsys) -> None:
+    from docu.eval.dataset import main
+
+    path = tmp_path / "dev.jsonl"
+    _write_jsonl(path, make_docs03_dataset())
+    split = tmp_path / "split.json"
+    assert main([str(path), "--freeze", str(split)]) == 0
+    out = capsys.readouterr().out
+    assert "145 questions" in out and "OK (docs policy)" in out and split.exists()
+
+
+def test_cli_reports_an_invalid_dataset_without_freezing(
+    tmp_path: Path, capsys
+) -> None:
+    from docu.eval.dataset import main
+
+    path = tmp_path / "dev.jsonl"
+    _write_jsonl(path, make_dataset())  # pilot-sized: fine for pilot, not for docs/03
+    split = tmp_path / "split.json"
+    assert main([str(path), "--freeze", str(split)]) == 1
+    assert "INVALID" in capsys.readouterr().out and not split.exists()
+    assert main([str(path), "--policy", "pilot"]) == 0
+    assert main([str(tmp_path / "missing.jsonl")]) == 1
