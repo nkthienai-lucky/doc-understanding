@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from collections.abc import Iterator
 from typing import Any, NoReturn
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+# ``timeout`` bounds each socket operation; a server that drips one byte just under it
+# could hold a request forever, so the whole exchange also gets a deadline.
+TOTAL_DEADLINE_FACTOR = 4
+CHUNK_BYTES = 64 * 1024
 
 
 class ProviderHTTPError(ValueError):
@@ -100,7 +105,17 @@ def post_json(
         with open_provider_request(request, timeout) as response:
             if not 200 <= response.getcode() < 300:
                 raise ValueError
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            deadline = time.monotonic() + timeout * TOTAL_DEADLINE_FACTOR
+            raw = b""
+            while len(raw) <= MAX_RESPONSE_BYTES:
+                piece = response.read(
+                    min(CHUNK_BYTES, MAX_RESPONSE_BYTES + 1 - len(raw))
+                )
+                if not piece:
+                    break
+                raw += piece
+                if time.monotonic() > deadline:
+                    raise ValueError
         if len(raw) > MAX_RESPONSE_BYTES:
             raise ValueError
         body = json.loads(raw, parse_constant=_reject_constant)
@@ -130,10 +145,13 @@ def post_json_stream(
             if not 200 <= response.getcode() < 300:
                 raise ValueError
             received = 0
+            deadline = time.monotonic() + timeout * TOTAL_DEADLINE_FACTOR
             while True:
                 line = response.readline(MAX_RESPONSE_BYTES + 1)
                 if not line:
                     break
+                if time.monotonic() > deadline:
+                    raise ValueError
                 received += len(line)
                 if received > MAX_RESPONSE_BYTES:
                     raise ValueError

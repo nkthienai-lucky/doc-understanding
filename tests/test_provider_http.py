@@ -141,7 +141,7 @@ def test_transport_reads_only_cap_plus_one(monkeypatch):
 
     monkeypatch.setattr(http, "open_provider_request", lambda *args: Response(b"{}"))
     assert http.post_json("https://host/v1/embeddings", "token", {}, 3) == {}
-    assert reads == [http.MAX_RESPONSE_BYTES + 1]
+    assert reads and max(reads) <= http.CHUNK_BYTES  # bounded chunked reads
 
 
 @pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
@@ -278,3 +278,41 @@ def test_post_json_stream_rejects_http_error_status(monkeypatch):
         list(
             post_json_stream("https://host/v1/chat/completions", "private-token", {}, 3)
         )
+
+
+def test_slow_drip_response_hits_the_total_deadline(monkeypatch):
+    import docu.provider_http as http
+
+    clock = [0.0]
+    monkeypatch.setattr(http.time, "monotonic", lambda: clock[0])
+
+    class Drip(io.BytesIO):
+        def getcode(self):
+            return 200
+
+        def read(self, size=-1):
+            clock[0] += 5  # each read "takes" 5 s, below the 3 s socket timeout x4
+            return b" "
+
+    monkeypatch.setattr(http, "open_provider_request", lambda *a: Drip())
+    with pytest.raises(http.ProviderHTTPError):
+        http.post_json("https://host/v1/embeddings", "token", {}, 3)
+
+
+def test_slow_drip_stream_hits_the_total_deadline(monkeypatch):
+    import docu.provider_http as http
+
+    clock = [0.0]
+    monkeypatch.setattr(http.time, "monotonic", lambda: clock[0])
+
+    class Drip(io.BytesIO):
+        def getcode(self):
+            return 200
+
+        def readline(self, size=-1):
+            clock[0] += 5
+            return b'data: {"choices": []}\n'
+
+    monkeypatch.setattr(http, "open_provider_request", lambda *a: Drip())
+    with pytest.raises(http.ProviderHTTPError):
+        list(http.post_json_stream("https://host/v1/chat/completions", "token", {}, 3))
