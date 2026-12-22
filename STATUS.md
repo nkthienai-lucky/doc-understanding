@@ -29,7 +29,9 @@ Last updated: `2026-12-22` (số đo `dev` đầu tiên vào Ledger §2.1–2.2;
 | Recall@20 (mốc A) | `dev` | `TBD` | `TBD` |
 | nDCG@10 sau xếp hạng lại | `dev` | `TBD` | `TBD` |
 | Faithfulness câu trả lời LLM | `dev` | `TBD` | `TBD` |
-| Tỉ lệ từ chối đúng (câu không có đáp án) | `dev` | `TBD` | `TBD` |
+| Tỉ lệ từ chối đúng (câu không có đáp án) | `dev` do model soạn, mẫu 10 câu `out_of_scope` đầu tiên (trong 25), `qwen3:4b-instruct` tại chỗ, 5 đoạn ngữ cảnh | **10/10** (n nhỏ: khoảng tin cậy rộng, chưa kết luận được tỉ lệ thật) | `f745963`; `bench.answer_eval`; `answers.jsonl` sha256 `f6d3c2502bf6…` (tệp ngoài repo, tạm thời) |
+| Độ đúng câu trả lời có trích dẫn, 40 câu trong phạm vi (10 mỗi loại `fact`/`rare_keyword`/`reasoning`/`multi_chunk`, lấy 10 câu đầu mỗi loại), chấm bởi một subagent Claude (không tra lại điều luật, dựa vào đáp án vàng) | `dev` do model soạn, `qwen3:4b-instruct` tại chỗ | đúng 30/40 (75%), một phần 4/40 (10%), sai 2/40 (5%), từ chối thừa 4/40 (10%); trích dẫn hợp lệ ở 78% câu trả lời, 0 trích dẫn sai chỉ số | `f745963`; `bench.answer_eval`; `judge_output_dev.json` sha256 `2fcb4cc0acb8…` (tệp ngoài repo, tạm thời) |
+
 | Toàn bộ chỉ số trên | `held-out` (chạy một lần) | `TBD` | `TBD` |
 
 > Số thử đầu tiên (chưa vào Ledger, câu hỏi do model soạn, máy 4 nhân): [docs/benchmarks/2026-12-21-m1-smoke-cpu4.md](./docs/benchmarks/2026-12-21-m1-smoke-cpu4.md).
@@ -46,6 +48,7 @@ Last updated: `2026-12-22` (số đo `dev` đầu tiên vào Ledger §2.1–2.2;
 | BM25 + vector + RRF | `TBD` | `TBD` | `TBD` | `TBD` |
 | Xếp hạng lại | `TBD` | `TBD` | `TBD` | `TBD` |
 | Mốc B (token đầu tiên của LLM) | `TBD` | `TBD` | `TBD` | `TBD` |
+| Sinh câu trả lời không streaming (`qwen3:4b-instruct` qua Ollama, 5 đoạn, `num_predict` 200), 50 câu `dev` | tại chỗ, một lần chạy | VM 4 vCPU `Intel Xeon @ 2,80 GHz` không AMX, dùng chung | trung bình **167 s** mỗi câu (nhỏ nhất ~128 s theo loại, lớn nhất 255 s) | `f745963`; `bench.answer_eval`; cùng `answers.jsonl` |
 | Mốc C (câu trả lời ~100 token) | `TBD` | `TBD` | `TBD` | `TBD` |
 
 ### 2.3. Tải, bộ đệm và định tuyến

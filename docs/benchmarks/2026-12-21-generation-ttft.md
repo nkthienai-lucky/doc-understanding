@@ -98,3 +98,20 @@ Cùng 8 câu bị chấm `wrong` hoặc `abstain_wrong` ở vòng 25c, cùng 5 �
 - 8B giảm mạnh từ chối thừa (5 → 1 trên 8 câu) và đúng được 2 câu (`smoke-bhxh2-02`: 45 ngày, đúng Điều 62; `smoke-bhxh3-01`: 15 năm, dù đoạn vàng không nằm trong 5 đoạn, nên có thể từ kiến thức nền, không hẳn từ ngữ cảnh), nhưng phần còn lại **bịa hoặc đảo ngược chi tiết** thay vì từ chối: `smoke-bhxh3-10` đảo hai điều kiện (12 và 60 tháng), `smoke-blld3-06` dùng số của lao động nam (60 tuổi 03 tháng) cho lao động nữ, `smoke-bhxh2-06` tính 2,75 năm × 2% (không đúng cách làm tròn của Điều 66).
 - Giải thích thận trọng: mẫu là các câu 4B vốn làm sai (chọn theo kết quả của 4B, nên 8B có lợi thế hồi quy về trung bình trên tập này); n = 8; một giám khảo. Không kết luận được chất lượng tổng thể của 8B. Điều đo được: **mô hình lớn hơn đổi từ chối thừa thành trả lời cả đúng lẫn sai**, độ trễ gần gấp đôi (~1–2 phút mỗi câu trên 4 vCPU, không dùng được cho mốc A/B), và giám sát trích dẫn/kiểm chứng đáp án vẫn cần (hạn chế của ADR-004: trả lời phải có trích dẫn kiểm chứng được, từ chối đúng cách khi thiếu).
 - Hệ quả: chọn mô hình cho cổng nội bộ phải đo trên `dev` set thật với cả lỗi bịa và từ chối thừa; không chọn chỉ theo số tham số.
+
+### Vòng 33 — chất lượng trả lời trên bộ `dev` mới (`bench.answer_eval`)
+
+Lần đo đầu tiên bằng công cụ trong repo (`bench/answer_eval.py`) trên `eval/dev/questions.jsonl` ([ADR-010](../adr/ADR-010-bo-dev-held-out-do-subagent-soan.md)): 10 câu đầu tiên của mỗi loại (50 câu), 5 đoạn ngữ cảnh từ pipeline mặc định, `qwen3:4b-instruct` qua Ollama (`num_ctx` 4096, `num_predict` 200), VM 4 vCPU không AMX, `main` tại `f745963`. Chấm đúng/sai bằng một subagent Claude, chỉ dựa vào đáp án vàng và câu trả lời (không tra lại điều luật).
+
+| Loại | đúng | một phần | sai | từ chối thừa | từ chối đúng |
+|---|---|---|---|---|---|
+| `fact` (10) | 8 | 0 | 0 | 2 | — |
+| `rare_keyword` (10) | 8 | 0 | 0 | 2 | — |
+| `reasoning` (10) | 7 | 1 | 2 | 0 | — |
+| `multi_chunk` (10) | 7 | 3 | 0 | 0 | — |
+| `out_of_scope` (10) | — | — | — | — | 10 |
+| **Tổng** | **30** | **4** | **2** | **4** | **10** |
+
+- Tóm tắt tự động của công cụ: từ chối thừa 10% (4/40 câu trong phạm vi), từ chối đúng 100% (10/10), 78% câu trả lời có trích dẫn hợp lệ, 0 trích dẫn sai chỉ số. Độ trễ trung bình 167 s mỗi câu (128–202 s theo loại, lớn nhất 255 s).
+- Hai câu sai đều là `reasoning` (`dev-bh-reas-08` thiếu một nửa hệ số khi sinh đôi; `dev-bh-reas-12` áp sai mốc năm). Bốn câu từ chối thừa đều thuộc Luật BHXH. So với vòng 25 (bộ `smoke`: từ chối thừa 10% ở câu có đoạn vàng, từ chối đúng 8/8), kết quả cùng cỡ: mô hình 4B tại chỗ cho câu đúng ~75% và nhiều lỗi tính toán.
+- Giới hạn: lấy 10 câu đầu mỗi loại (không ngẫu nhiên), n = 40 trong phạm vi và 10 ngoài phạm vi (khoảng tin cậy rộng), một giám khảo cùng họ mô hình với người soạn câu hỏi, giám khảo không tra lại điều luật, câu trả lời bị cắt ở 200 token và 300 ký tự khi chấm. Độ trễ ~2–4 phút mỗi câu trên CPU không AMX là chậm hơn nhiều so với máy AMX (~1 phút); mô hình 4B tại chỗ chỉ để thử, không dùng sản xuất.
