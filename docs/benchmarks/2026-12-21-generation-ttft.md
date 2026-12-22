@@ -55,3 +55,20 @@ Thêm vào system prompt: "nếu các đoạn chỉ chứa một phần thông t
 
 - **5/5 câu vẫn từ chối** (không đổi) và 8/8 câu ngoài phạm vi vẫn từ chối đúng; không câu nào đổi hành vi. Từ chối của `qwen3:4b-instruct` ở các câu này không nhạy với cách diễn đạt; nguyên nhân nằm ở năng lực suy luận của mô hình (hoặc đoạn truy xuất không đủ trực tiếp), không phải ở prompt.
 - Giữ nguyên prompt hiện tại (đã được tinh chỉnh ở các vòng trước và có test). Hướng còn lại: mô hình lớn hơn qua cổng nội bộ, hoặc đưa thêm đoạn kề (`rerank_n`/`top_k` lớn hơn) cho câu `reasoning`; chưa đo.
+
+### Vòng 25c — chấm độc lập bằng mô hình Claude (thay chỉ báo số liệu thô)
+
+40 câu trả lời của vòng 25 được một subagent Claude (`sonnet`, không thấy ngữ cảnh truy xuất, chỉ thấy câu hỏi, đáp án vàng và câu trả lời) chấm theo thang `correct / partial / wrong / abstain_ok / abstain_wrong`. Dữ liệu là văn bản luật công khai và câu hỏi do model soạn, thuộc ngoại lệ thí điểm đã được chủ repo chấp thuận (ADR-006); sản xuất phải đi qua cổng nội bộ. Một giám khảo, không có kiểm tra đồng thuận giữa người chấm; câu trả lời bị cắt ở 300 ký tự và không bị phạt phần cắt.
+
+| Loại | correct | partial | wrong | abstain_ok | abstain_wrong |
+|---|---|---|---|---|---|
+| `fact` (8) | 5 | 0 | 1 | 0 | 2 |
+| `multi_chunk` (8) | 5 | 1 | 2 | 0 | 0 |
+| `rare_keyword` (8) | 8 | 0 | 0 | 0 | 0 |
+| `reasoning` (8) | 5 | 0 | 0 | 0 | 3 |
+| `out_of_scope` (8) | 0 | 0 | 0 | 8 | 0 |
+| **Tổng (40)** | **23** | **1** | **3** | **8** | **5** |
+
+- Trong 32 câu có đáp án trong văn bản: **72% đúng** (23/32), 3% đúng một phần, **9% sai** (3/32), **16% từ chối thừa** (5/32); 8/8 câu ngoài phạm vi từ chối đúng. Số từ chối thừa trùng với vòng 25 (5 câu, trong đó 2 do truy xuất hụt).
+- Ba câu sai: `smoke-bhxh2-02` (nêu 60 ngày kể từ ngày sinh con, đáp án vàng là 45 ngày kể từ khi hết nghỉ thai sản; mô hình trích Điều 97 trong khi đáp án vàng nêu Điều 62: cần người kiểm tra xem hai điều có áp dụng cho hai tình huống khác nhau hay đáp án vàng có sai), `smoke-bhxh3-10` (lẫn điều kiện trợ cấp mai táng với trợ cấp tuất một lần), `smoke-blld2-11` (xếp em 14 tuổi vào nhóm 15–18 tuổi). Cả ba đều **có** đoạn vàng trong ngữ cảnh: sai do mô hình 4B suy luận/đọc nhầm, không phải do truy xuất.
+- Chất lượng đo đúng bằng số lượng nhỏ (n = 40, 8 mỗi loại), một mô hình 4B tại chỗ và một người chấm; chỉ để định hướng, không vào Ledger. Muốn kết luận cần người chấm thật hoặc LLM nội bộ lớn hơn và bộ `dev` thật.
