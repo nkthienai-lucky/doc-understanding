@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 
+import numpy as np
 import pytest
 
 from docu.chunking import Chunk
@@ -684,3 +685,23 @@ def test_accent_restoration_uses_only_the_callers_tenant_statistics():
     other = index.restore_accents("thu tuc", "t1")
     assert "tục" not in other and "thủ" not in other  # t2's words never leak to t1
     assert index.restore_accents("thu viec", "nobody") == "thu viec"
+
+
+def test_float16_storage_keeps_ranking_and_roundtrips(setup, tmp_path):
+    emb, index32 = setup
+    index16 = HybridIndex("float16")
+    for record in index32._docs.values():
+        chunks = [c for c in index32.all_chunks() if c.doc_id == record.doc_id]
+        index16.add_document(
+            record, chunks, emb.embed_documents([c.text for c in chunks])
+        )
+    assert index16._buffer is not None and index16._buffer.dtype == np.float16
+    q = "thời gian thử việc"
+    top32 = ids(Retriever(index32, emb, None).retrieve(q, ALICE))
+    top16 = ids(Retriever(index16, emb, None).retrieve(q, ALICE))
+    assert top16 == top32
+    index16.save(tmp_path)
+    loaded = HybridIndex.load(tmp_path, "float16")
+    assert ids(Retriever(loaded, emb, None).retrieve(q, ALICE)) == top32
+    with pytest.raises(ValueError):
+        HybridIndex("int8")

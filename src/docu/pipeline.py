@@ -163,10 +163,15 @@ class HybridIndex:
     per-query cost independent of the number of documents.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, vector_dtype: str = "float32") -> None:
+        if vector_dtype not in {"float32", "float16"}:
+            raise ValueError("vector_dtype must be float32 or float16")
+        # float16 halves the vector memory and, with ``torch_matmul``, the product time;
+        # score resolution drops to ~5e-4 (docs/benchmarks, round 31).
+        self.vector_dtype = np.dtype(vector_dtype)
         self._docs: dict[str, DocumentRecord] = {}
         self._chunks: list[Chunk] = []
-        self._buffer: npt.NDArray[np.float32] | None = None
+        self._buffer: npt.NDArray[np.floating[Any]] | None = None
         self._code_buffer: npt.NDArray[np.int32] = np.zeros(0, dtype=np.int32)
         self._code_of: dict[str, int] = {}
         self._next_code = 0
@@ -240,11 +245,11 @@ class HybridIndex:
         needed = n + len(rows)
         if self._buffer is None:
             capacity = max(1024, needed)
-            self._buffer = np.zeros((capacity, rows.shape[1]), dtype=np.float32)
+            self._buffer = np.zeros((capacity, rows.shape[1]), dtype=self.vector_dtype)
             self._code_buffer = np.zeros(capacity, dtype=np.int32)
         elif needed > len(self._buffer):
             capacity = max(needed, 2 * len(self._buffer))
-            grown = np.zeros((capacity, self._buffer.shape[1]), dtype=np.float32)
+            grown = np.zeros((capacity, self._buffer.shape[1]), dtype=self.vector_dtype)
             grown[:n] = self._buffer[:n]
             self._buffer = grown
             codes = np.zeros(capacity, dtype=np.int32)
@@ -366,6 +371,18 @@ class HybridIndex:
         wanted = np.array([self._code_of[d] for d in allowed if d in self._code_of])
         return np.isin(codes, wanted)
 
+    @staticmethod
+    def _product(
+        matmul: Callable[..., Any] | None,
+        matrix: npt.NDArray[np.floating[Any]],
+        query: npt.NDArray[np.float32],
+    ) -> npt.NDArray[np.float32]:
+        """``matrix @ query`` as float32 scores whatever the stored precision."""
+        product = (matmul or _numpy_matmul)(
+            matrix, query.astype(matrix.dtype, copy=False)
+        )
+        return np.asarray(product, dtype=np.float32)
+
     def search_vector(
         self,
         query_vector: Sequence[float],
@@ -388,10 +405,10 @@ class HybridIndex:
         query = query / max(float(np.linalg.norm(query)), 1e-12)
         if count * 4 < n:  # small readable subset: gather it, then multiply
             rows = np.flatnonzero(mask)
-            scores = (matmul or _numpy_matmul)(matrix[rows], query)
+            scores = self._product(matmul, matrix[rows], query)
         else:  # large subset: one matmul over the whole matrix, no copy
             rows = np.arange(n)
-            scores = np.where(mask, (matmul or _numpy_matmul)(matrix, query), -np.inf)
+            scores = np.where(mask, self._product(matmul, matrix, query), -np.inf)
         top = np.argpartition(-scores, min(k, len(scores)) - 1)[:k]
         order = top[np.lexsort((rows[top], -scores[top]))]
         return [
@@ -421,7 +438,7 @@ class HybridIndex:
             "chunks": [asdict(c) for c in self.all_chunks()],
         }
         if self._buffer is None:
-            matrix = np.zeros((0, 0), dtype=np.float32)
+            matrix = np.zeros((0, 0), dtype=self.vector_dtype)
         elif self._dead_rows:
             matrix = self._buffer[: len(self._chunks)][self._live_rows()]
         else:
@@ -450,14 +467,14 @@ class HybridIndex:
                 stale.unlink(missing_ok=True)
 
     @classmethod
-    def load(cls, directory: Path) -> HybridIndex:
+    def load(cls, directory: Path, vector_dtype: str = "float32") -> HybridIndex:
         meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
         matrix = np.load(
             directory / str(meta.get("vectors", "vectors.npy")), allow_pickle=False
         )
         if matrix.shape[0] != len(meta["chunks"]):
             raise ValueError("index files are inconsistent")
-        index = cls()
+        index = cls(vector_dtype)
         index.embedder_id = str(meta.get("embedder", ""))
         by_doc: dict[str, list[tuple[Chunk, npt.NDArray[np.float32]]]] = {}
         for chunk_data, row in zip(meta["chunks"], matrix, strict=True):

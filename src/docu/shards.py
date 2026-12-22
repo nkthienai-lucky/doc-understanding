@@ -27,7 +27,8 @@ def _dir_name(tenant: str) -> str:
 
 
 class ShardedIndex:
-    def __init__(self) -> None:
+    def __init__(self, vector_dtype: str = "float32") -> None:
+        self.vector_dtype = vector_dtype
         self._shards: dict[str, HybridIndex] = {}
         self._tenant_of: dict[str, str] = {}  # doc_id -> tenant
         self._empty = (
@@ -57,7 +58,7 @@ class ShardedIndex:
             raise ValueError("document id belongs to another tenant")
         shard = self._shards.get(record.tenant)
         if shard is None:
-            shard = HybridIndex()
+            shard = HybridIndex(self.vector_dtype)
             shard.embedder_id = self.embedder_id
         shard.add_document(record, chunks, vectors)  # may raise: register only after
         self._shards[record.tenant] = shard
@@ -110,12 +111,12 @@ class ShardedIndex:
         tmp.replace(directory / MANIFEST)
 
     @classmethod
-    def load(cls, directory: Path) -> ShardedIndex:
+    def load(cls, directory: Path, vector_dtype: str = "float32") -> ShardedIndex:
         manifest = json.loads((directory / MANIFEST).read_text(encoding="utf-8"))
-        index = cls()
+        index = cls(vector_dtype)
         index.embedder_id = str(manifest.get("embedder", ""))
         for tenant, name in manifest["shards"].items():
-            shard = HybridIndex.load(directory / name)
+            shard = HybridIndex.load(directory / name, vector_dtype)
             index._shards[tenant] = shard
             for chunk in shard.all_chunks():
                 index._tenant_of[chunk.doc_id] = tenant
