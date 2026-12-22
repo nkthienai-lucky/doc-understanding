@@ -116,3 +116,73 @@ def test_split_is_stratified_by_category(tmp_path: Path) -> None:
         assert ids & set(data["splits"]["held_out"])
     assert load_questions
     verify_split(questions, split_path)
+
+
+def make_docs03_dataset(dev: int = 120, held_out: int = 25) -> list[Question]:
+    """A dataset that satisfies docs/03: 100-200 dev, >=15 per category, >=15% OOS."""
+    questions = []
+    for index in range(dev + held_out):
+        category = CATEGORIES[index % len(CATEGORIES)]
+        questions.append(
+            Question(
+                id=f"d{index:03}",
+                text=f"Câu {index}",
+                ground_truth=f"Đáp án {index}",
+                category=category,
+                gold_pages=[] if category == "out_of_scope" else [index % 90 + 1],
+                gold_spans=[]
+                if category == "out_of_scope"
+                else [f"Bằng chứng {index}"],
+                author_date="2026-12-22",
+                split="held_out" if index % (dev + held_out) >= dev else "dev",
+            )
+        )
+    # keep every category in held_out (stratification): the tail already cycles them
+    return questions
+
+
+def test_docs03_policy_accepts_a_conforming_dataset(tmp_path: Path) -> None:
+    from docu.eval.dataset import DOCS_POLICY
+
+    questions = make_docs03_dataset()
+    validate_dataset(questions, DOCS_POLICY)
+    freeze_split(questions, tmp_path / "split.json", DOCS_POLICY)
+
+
+def test_docs03_policy_rejects_wrong_sizes_and_balance() -> None:
+    from docu.eval.dataset import DOCS_POLICY
+
+    with pytest.raises(DatasetError, match="100 to 200 dev"):
+        validate_dataset(make_docs03_dataset(dev=60), DOCS_POLICY)
+    with pytest.raises(DatasetError, match="100 to 200 dev"):
+        validate_dataset(make_docs03_dataset(dev=210), DOCS_POLICY)
+
+    few_oos = [
+        replace(q, category="fact", gold_pages=[1], gold_spans=["Bằng chứng"])
+        if q.category == "out_of_scope" and index % 3
+        else q
+        for index, q in enumerate(make_docs03_dataset())
+    ]
+    with pytest.raises(DatasetError, match="out-of-scope|at least"):
+        validate_dataset(few_oos, DOCS_POLICY)
+
+    thin = [
+        q
+        for q in make_docs03_dataset()
+        if not (
+            q.category == "rare_keyword" and q.split == "dev" and int(q.id[1:]) > 20
+        )
+    ]
+    with pytest.raises(DatasetError, match="needs at least 15|100 to 200"):
+        validate_dataset(thin, DOCS_POLICY)
+
+
+def test_pilot_policy_is_still_the_default() -> None:
+    from docu.eval.dataset import PILOT_POLICY
+
+    validate_dataset(make_dataset())
+    validate_dataset(make_dataset(), PILOT_POLICY)
+    with pytest.raises(DatasetError, match="40 to 60"):
+        validate_dataset(
+            make_docs03_dataset()
+        )  # a docs/03-sized set is not a pilot set

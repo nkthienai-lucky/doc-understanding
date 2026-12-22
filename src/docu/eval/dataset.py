@@ -23,6 +23,41 @@ class DatasetError(ValueError):
 
 
 @dataclass(frozen=True)
+class DatasetPolicy:
+    """Size and balance rules a dataset must satisfy before its split is frozen."""
+
+    min_total: int = 0
+    max_total: int | None = None
+    min_dev: int = 0
+    max_dev: int | None = None
+    min_held_out: int = 0
+    max_held_out: int | None = None
+    min_out_of_scope: int = 0
+    min_out_of_scope_ratio: float = 0.0
+    min_per_category: int = 0
+
+
+# The pilot protocol the code started with: a small set, tuned and frozen once.
+PILOT_POLICY = DatasetPolicy(
+    min_total=40,
+    max_total=60,
+    min_held_out=15,
+    max_held_out=20,
+    min_out_of_scope=6,
+)
+# docs/03 section 2-3: 100-200 real ``dev`` questions, at least 15 per category and 15%
+# without an answer in the corpus. The held-out size is not fixed there (owner decision),
+# so only the stratification rule (each category in both splits) bounds it from below.
+DOCS_POLICY = DatasetPolicy(
+    min_dev=100,
+    max_dev=200,
+    min_held_out=len(CATEGORIES),
+    min_out_of_scope_ratio=0.15,
+    min_per_category=15,
+)
+
+
+@dataclass(frozen=True)
 class Question:
     id: str
     text: str
@@ -91,9 +126,31 @@ def load_questions(path: Path) -> list[Question]:
     return questions
 
 
-def validate_dataset(questions: list[Question]) -> None:
-    if not 40 <= len(questions) <= 60:
-        raise DatasetError("dataset must contain 40 to 60 questions")
+def _range_error(name: str, low: int, high: int | None) -> str:
+    return (
+        f"dataset must contain {low} to {high} {name}"
+        if high is not None
+        else (f"dataset must contain at least {low} {name}")
+    )
+
+
+def validate_dataset(
+    questions: list[Question], policy: DatasetPolicy = PILOT_POLICY
+) -> None:
+    total = len(questions)
+    if total < policy.min_total or (
+        policy.max_total is not None and total > policy.max_total
+    ):
+        raise DatasetError(
+            _range_error("questions", policy.min_total, policy.max_total)
+        )
+    dev_count = sum(question.split == "dev" for question in questions)
+    if dev_count < policy.min_dev or (
+        policy.max_dev is not None and dev_count > policy.max_dev
+    ):
+        raise DatasetError(
+            _range_error("dev questions", policy.min_dev, policy.max_dev)
+        )
 
     ids = [question.id for question in questions]
     if any(not question_id.strip() for question_id in ids):
@@ -102,8 +159,12 @@ def validate_dataset(questions: list[Question]) -> None:
         raise DatasetError("question IDs must be unique")
 
     held_out_count = sum(question.split == "held_out" for question in questions)
-    if not 15 <= held_out_count <= 20:
-        raise DatasetError("dataset must contain 15 to 20 held_out questions")
+    if held_out_count < policy.min_held_out or (
+        policy.max_held_out is not None and held_out_count > policy.max_held_out
+    ):
+        raise DatasetError(
+            _range_error("held_out questions", policy.min_held_out, policy.max_held_out)
+        )
 
     categories = {question.category for question in questions}
     if categories != set(CATEGORIES):
@@ -111,12 +172,22 @@ def validate_dataset(questions: list[Question]) -> None:
         raise DatasetError(
             f"dataset is missing required categories: {', '.join(missing)}"
         )
+    per_category = Counter(question.category for question in questions)
+    for category in CATEGORIES:
+        if per_category[category] < policy.min_per_category:
+            raise DatasetError(
+                f"category {category!r} needs at least {policy.min_per_category} questions"
+            )
 
-    out_of_scope_count = sum(
-        question.category == "out_of_scope" for question in questions
-    )
-    if out_of_scope_count < 6:
-        raise DatasetError("dataset must contain at least 6 out-of-scope questions")
+    out_of_scope_count = per_category["out_of_scope"]
+    if out_of_scope_count < policy.min_out_of_scope:
+        raise DatasetError(
+            f"dataset must contain at least {policy.min_out_of_scope} out-of-scope questions"
+        )
+    if out_of_scope_count < policy.min_out_of_scope_ratio * total:
+        raise DatasetError(
+            f"at least {policy.min_out_of_scope_ratio:.0%} of the questions must be out-of-scope"
+        )
 
     for question in questions:
         if (
@@ -189,8 +260,10 @@ def _content_hash(questions: list[Question]) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
-def freeze_split(questions: list[Question], path: Path) -> str:
-    validate_dataset(questions)
+def freeze_split(
+    questions: list[Question], path: Path, policy: DatasetPolicy = PILOT_POLICY
+) -> str:
+    validate_dataset(questions, policy)
     splits = _split_payload(questions)
     fingerprint = _split_hash(splits)
     payload = {
