@@ -713,3 +713,57 @@ def test_metrics_with_non_ascii_authorization_is_401_not_500(tmp_path):
         "/metrics", headers={"Authorization": "Bearer é".encode("latin-1")}
     )
     assert response.status_code == 401
+
+
+def test_gateway_requires_https_except_loopback_or_explicit_override(tmp_path):
+    from docu.serve import check_gateway_transport
+
+    check_gateway_transport("https://gateway.internal/v1", {})
+    check_gateway_transport("http://127.0.0.1:11434", {})
+    check_gateway_transport("http://localhost:8000/v1", {})
+    with pytest.raises(SystemExit, match="https"):
+        check_gateway_transport("http://gateway.internal/v1", {})
+    check_gateway_transport(
+        "http://gateway.internal/v1", {"DOCU_ALLOW_INSECURE_GATEWAY": "1"}
+    )
+    base = {
+        "DOCU_API_KEYS": json.dumps({KEY_ADMIN: {"tenant": "t1"}}),
+        "DOCU_DATA_DIR": str(tmp_path / "data"),
+        "PRIVACY_MODE": "gateway",
+        "LLM_GATEWAY_URL": "http://gateway.internal/v1",
+        "LLM_GATEWAY_KEY": "g" * 24,
+        "LLM_MODEL": "chat",
+    }
+    from docu.serve import build_state
+
+    with pytest.raises(SystemExit, match="https"):
+        build_state(base, Bag(), None, embedder_id="bag")
+    build_state(
+        {**base, "LLM_GATEWAY_URL": "https://gateway.internal/v1"},
+        Bag(),
+        None,
+        embedder_id="bag",
+    )
+
+
+def test_wait_upload_reads_the_version_under_the_read_lock(env):
+    state, client = env
+    taken: list[str] = []
+    real_read, real_write = state.rw.read, state.rw.write
+
+    import contextlib
+
+    @contextlib.contextmanager
+    def spy(name, real):
+        taken.append(name)
+        with real():
+            yield
+
+    state.rw.read = lambda: spy("read", real_read)
+    state.rw.write = lambda: spy("write", real_write)
+    pdf = {"file": ("a.pdf", b"%PDF-1 nghi phep nam", "application/pdf")}
+    response = client.post(
+        "/v1/documents", files=pdf, params={"wait": "true"}, headers=auth(KEY_ADMIN)
+    )
+    assert response.status_code == 200
+    assert taken.count("write") == 1  # only the add_document itself

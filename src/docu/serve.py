@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from typing import Any, TypeVar
+from urllib.parse import urlsplit
 
 from . import _env  # noqa: F401  (must run before numpy is imported)
 from .chunking import Chunk, chunk_blocks
@@ -81,6 +82,25 @@ def _background(executor: Any) -> Callable[[Callable[[], Any]], Any]:
     return getattr(executor, "submit_background", executor.submit)  # type: ignore[no-any-return]
 
 
+def check_gateway_transport(url: str, env: dict[str, str]) -> None:
+    """The gateway receives the bearer key and permission-filtered excerpts: use TLS.
+
+    Plain ``http`` is only accepted for loopback hosts (a local model server) or with
+    ``DOCU_ALLOW_INSECURE_GATEWAY=1`` (e.g. a mesh that already encrypts the hop).
+    """
+    parsed = urlsplit(url)
+    if parsed.scheme == "https":
+        return
+    if parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+        return
+    if env.get("DOCU_ALLOW_INSECURE_GATEWAY") == "1":
+        return
+    raise SystemExit(
+        "LLM_GATEWAY_URL must use https (set DOCU_ALLOW_INSECURE_GATEWAY=1 to allow "
+        "plain http on a trusted network)"
+    )
+
+
 def build_state(
     env: dict[str, str],
     embedder: Embedder,
@@ -123,6 +143,7 @@ def build_state(
             raise SystemExit(
                 "LLM_GATEWAY_KEY and LLM_MODEL are required with the gateway"
             )
+        check_gateway_transport(settings["gateway_url"], env)
         generator = OpenAICompatibleGenerator(
             settings["gateway_url"],
             settings["llm_model"],
