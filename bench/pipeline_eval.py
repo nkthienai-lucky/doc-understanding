@@ -146,6 +146,18 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--min-mrr", type=float, default=0.0)
     parser.add_argument("--allow-uncovered", action="store_true")
     parser.add_argument(
+        "--rerank-model",
+        default=None,
+        help="cross-encoder to evaluate as the `rerank` arm (default: docu.models.RERANK_MODEL)",
+    )
+    parser.add_argument(
+        "--rerank-window",
+        type=int,
+        default=0,
+        help="score only the best window of this many words per passage (0 = whole passage)",
+    )
+    parser.add_argument("--rerank-n", type=int, default=6)
+    parser.add_argument(
         "--also-unaccented",
         action="store_true",
         help="also evaluate the same questions with diacritics stripped "
@@ -160,12 +172,18 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
 
     torch.set_num_threads(args.threads)
     from docu.eval.dataset import load_questions
-    from docu.models import CrossEncoderReranker, SentenceEmbedder
+    from docu.models import CrossEncoderReranker, SentenceEmbedder, WindowedReranker
 
     embedder = (
         SentenceEmbedder(args.embed_model) if args.embed_model else SentenceEmbedder()
     )
-    reranker: Reranker = CrossEncoderReranker()
+    reranker: Reranker = (
+        CrossEncoderReranker(args.rerank_model)
+        if args.rerank_model
+        else CrossEncoderReranker()
+    )
+    if args.rerank_window > 0:
+        reranker = WindowedReranker(reranker, args.rerank_window)
     index, info = build_index(args.pdf_dir, embedder, args.blocks_cache)
     questions = [
         q
@@ -181,7 +199,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
 
     results: dict[str, list[Row]] = {}
     for name, rr in (("no_rerank", None), ("rerank", reranker)):
-        cfg = RetrievalConfig(cache_size=0)
+        cfg = RetrievalConfig(cache_size=0, rerank_n=args.rerank_n)
         results[name] = evaluate(
             Retriever(index, embedder, rr, cfg), questions, args.repeats
         )
@@ -193,7 +211,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         stripped = [replace(q, text=strip_accents(q.text)) for q in questions]
         for name, rr in (("no_rerank", None), ("rerank", reranker)):
             results[f"unaccented_{name}"] = evaluate(
-                Retriever(index, embedder, rr, RetrievalConfig(cache_size=0)),
+                Retriever(
+                    index,
+                    embedder,
+                    rr,
+                    RetrievalConfig(cache_size=0, rerank_n=args.rerank_n),
+                ),
                 stripped,
                 args.repeats,
             )
