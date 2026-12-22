@@ -60,3 +60,18 @@ def test_incremental_counts_shift_the_choice_and_bigrams_are_bounded():
     r.add_texts([f"từ{i} từ{i + 1} từ{i + 2}" for i in range(50)])  # forces pruning
     assert len(r._bi) <= 100
     assert r.restore("ca phe") == "ca phê"  # frequent pairs survive the pruning
+
+
+def test_unigram_weight_trades_bigram_context_for_word_frequency():
+    from docu.accents import AccentRestorer
+
+    texts = ["thủ tục"] * 3 + ["thử việc"] * 30  # 'thử' is far more frequent than 'thủ'
+    low = AccentRestorer(unigram_weight=0.0)
+    high = AccentRestorer(unigram_weight=3.0)
+    for restorer in (low, high):
+        restorer.add_texts(texts)
+    # With no unigram weight only the bigram context decides: "thu tuc" -> "thủ tục".
+    assert low.restore("thu tuc") == "thủ tục"
+    # A heavy frequency prior can override a rare bigram; the default sits between.
+    assert AccentRestorer().unigram_weight == 1.5
+    assert high.restore("thu viec") == "thử việc"
