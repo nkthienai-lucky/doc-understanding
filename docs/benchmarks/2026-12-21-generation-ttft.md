@@ -149,3 +149,20 @@ Cùng 50 câu, cùng 5 đoạn ngữ cảnh, cùng lời nhắc; chỉ đổi b�
 - Chênh lệch chất lượng **nhỏ và nằm trong sai số** (n = 40, một giám khảo): 32 so với 30 câu đúng. Điểm khác biệt rõ là thời gian (khoảng 25–30 lần nhanh hơn) và tỉ lệ từ chối thừa.
 - Hai câu sai đều thuộc `reasoning` (`dev-bh-reas-04` xếp nghỉ ốm thông thường vào khoản sai và áp 50% thay vì 75%; `dev-bh-reas-05` nêu 100% thay vì 65%), cũng là hai câu không bám ngữ cảnh. Câu `multi_chunk` có 4 câu "một phần".
 - Giới hạn: không dùng được cho tài liệu riêng tư; mô hình tầng miễn phí của bên thứ ba, không cam kết dịch vụ; phiên bản mô hình có thể đổi; giám khảo cùng họ mô hình; câu trả lời bị cắt ở 200 token; mẫu 10 câu đầu mỗi loại không ngẫu nhiên.
+
+### Vòng 34b — mẫu lớn hơn: 102 câu trong phạm vi với `qwen3.8-omni-flash:free`
+
+Lần chạy đủ 150 câu `dev` với cùng cấu hình vòng 34 dừng ở câu 102 vì hết hạn mức token miễn phí trong ngày (HTTP 429, `free_token_quota_exceeded`); `answer_eval` chưa có chế độ chạy tiếp nên không có `summary.json`. 102 dòng đã ghi được chấm như trước (hai subagent Claude: độ đúng so với đáp án vàng, faithfulness so với ngữ cảnh). Mẫu này **không phân tầng**: là 102 câu đầu theo thứ tự tệp, gồm `fact` 40, `rare_keyword` 25, `reasoning` 30, `multi_chunk` 7, **không có câu ngoài phạm vi**.
+
+| Chỉ số (102 câu trong phạm vi) | kết quả |
+|---|---|
+| đúng | **89 (87%)** |
+| một phần | 6 (6%) |
+| sai | 5 (5%) |
+| từ chối thừa | 2 (2%) |
+| faithfulness trên 101 câu đã trả lời: bám trọn / một phần / không bám | 94 (93%) / 4 / 3 |
+
+Theo loại: `fact` đúng 37/40, `rare_keyword` 23/25, `reasoning` 23/30 (4 sai, 3 một phần), `multi_chunk` 6/7.
+
+- Điểm yếu vẫn là suy luận có tính toán: 4 trong 5 câu sai thuộc `reasoning` (`dev-bh-reas-04` dùng 50% thay vì 75%, `-05` nêu 100% thay vì 65%, `-08` bỏ qua sinh đôi, `-13` lệch 45,5 so với 46 tháng); câu sai còn lại là `dev-ld-rare-01`. Ba câu không bám ngữ cảnh là `dev-bh-reas-04`, `-05`, `-13`. Hai câu từ chối thừa (`dev-bh-fact-10`, `dev-bh-rare-05`) trùng với mẫu 50 câu.
+- Giới hạn: một giám khảo; mẫu không ngẫu nhiên và thiếu hầu hết `multi_chunk` và toàn bộ câu ngoài phạm vi (số từ chối đúng giữ theo vòng 34: 10/10 trên 10 câu); câu trả lời bị cắt ở 200 token; bộ do model soạn (ADR-010). Số 87% cao hơn 80% ở vòng 34 vì mẫu này nhiều câu `fact` hơn (40/102 so với 10/40), không phải mô hình tốt hơn.
