@@ -24,6 +24,7 @@ Last updated: `2026-12-22` (số đo `dev` đầu tiên vào Ledger §2.1–2.2;
 | Chỉ số | Bộ dữ liệu / Split | Kết quả thực đo | Git SHA / Artifact |
 |---|---|---|---|
 | Hit@5 / MRR@5, truy xuất mặc định (lai + RRF, không xếp hạng lại), 125 câu trong phạm vi, trúng khi đoạn trả về chứa `gold_span` | `dev` do model soạn ([ADR-010](./docs/adr/ADR-010-bo-dev-held-out-do-subagent-soan.md)) | **0,952 / 0,852** | `3f44faa`; `bench.pipeline_eval`; Hardware Profile ở §2.2; `summary.json` sha256 `e67fe3e0…` (tệp ngoài repo, tạm thời) |
+| Như hàng đầu nhưng **câu hỏi đã bỏ dấu** (`dev-unaccented`: `strip_accents` trên `text`), khôi phục dấu bằng thống kê kho (ADR-007, `unigram_weight` 1,5) | `dev` do model soạn | không xếp hạng lại **0,952 / 0,824**; có xếp hạng lại `mMiniLMv2` 0,960 / 0,824 | `27f7158`; `bench.pipeline_eval --also-unaccented`; `summary.json` sha256 `b50e14203dcf…` (tệp ngoài repo, tạm thời); lần chạy này cho cả câu có dấu 0,952 / 0,852 (như hàng đầu) |
 | Như trên, thêm xếp hạng lại `mMiniLMv2` (cấu hình mã mặc định khi bật) | `dev` do model soạn | 0,960 / 0,862; dMRR so với không xếp hạng lại **+0,010 [−0,009; +0,030]** (chưa có ý nghĩa thống kê) | `3f44faa`; cùng lần chạy |
 | Recall@20 (mốc A) | `dev` | `TBD` | `TBD` |
 | nDCG@10 sau xếp hạng lại | `dev` | `TBD` | `TBD` |
