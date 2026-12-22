@@ -29,3 +29,15 @@ Quy tắc (`AGENTS.md`, `docs/03`): tinh chỉnh **chỉ trên `dev`**, tối đ
 - **Câu hỏi:** tăng số ứng viên xếp hạng lại từ 6 lên 10 (cùng `bge-reranker-v2-m3`, cửa sổ 160) có cải thiện MRR@5 so với vòng 1 (`rerank_n` 6, MRR@5 0,887) không? Giả thuyết: một số đoạn vàng nằm ở hạng 7–10 của truy xuất lai mà `rerank_n` 6 không kéo lên được.
 - **Cấu hình thử:** `python -m bench.pipeline_eval --rerank-model BAAI/bge-reranker-v2-m3 --rerank-window 160 --rerank-n 10` trên `eval/dev/questions.jsonl` (chỉ bộ có dấu để chạy nhanh; không đổi gì khác).
 - **Tiêu chí chấp nhận (đăng ký trước):** MRR@5 của vòng 2 cao hơn vòng 1 từ **+0,01** trở lên **và** khoảng tin cậy 95% của dMRR so với không xếp hạng lại vẫn loại trừ 0; đồng thời độ trễ p95 không tăng quá 1,6 lần vòng 1 (5659 ms). Nếu không đạt, giữ `rerank_n` 6 và ghi kết quả âm. Còn 1 vòng sau vòng này.
+
+### Kết quả vòng 2 (`2026-12-22`, `main` tại `5fac408`, một lần chạy, 125 câu `dev` có dấu, độ phủ `gold_span` 199/199)
+
+| Cấu hình | Hit@5 | MRR@5 | độ trễ truy xuất p50 / p95 |
+|---|---|---|---|
+| không xếp hạng lại (tái lập đường cơ sở) | 0,952 | 0,852 | 401 / 481 ms |
+| vòng 1: `rerank_n` 6 | 0,960 | 0,887 | 465 / 5659 ms |
+| vòng 2: `rerank_n` 10 (47% câu được xếp hạng lại) | 0,968 | **0,902** | 493 / **8010 ms** |
+
+- dMRR@5 so với không xếp hạng lại: **+0,050 [+0,021; +0,083]** (loại trừ 0). So với vòng 1: **+0,015** (≥ +0,01); p95 gấp **1,42** lần vòng 1 (≤ 1,6).
+- **Theo tiêu chí đăng ký trước: đạt cả ba điều kiện.** Quyết định: khuyến nghị `rerank_n` 10 cho chế độ xếp hạng lại tùy chọn (đặt `DOCU_RERANK_N=10`; mặc định mã nguồn vẫn 6 và vẫn tắt xếp hạng lại). Không đổi mặc định vì p95 truy xuất 8 s trên VM không AMX.
+- Giới hạn: một lần chạy; chênh +0,015 so với vòng 1 nhỏ so với độ rộng khoảng tin cậy (chưa tính CI ghép cặp giữa hai vòng); hai vòng cùng dùng `dev` do model soạn nên có nguy cơ khớp quá mức; còn 1 vòng cho giao thức v1.
