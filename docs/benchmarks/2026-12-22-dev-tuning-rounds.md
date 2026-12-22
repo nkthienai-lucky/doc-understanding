@@ -23,3 +23,9 @@ Quy tắc (`AGENTS.md`, `docs/03`): tinh chỉnh **chỉ trên `dev`**, tối đ
 - dMRR@5 có dấu: **+0,034 [+0,010; +0,060]** (bootstrap ghép cặp 5000 lần): khoảng tin cậy loại trừ 0. dMRR@5 không dấu: **+0,042** (ước lượng điểm; `pipeline_eval` chưa in khoảng tin cậy cho bộ này) không âm.
 - **Theo tiêu chí đăng ký trước: đạt.** Quyết định: `bge-reranker-v2-m3` + cửa sổ 160 là **tùy chọn khuyến nghị** khi cần chất lượng (cùng cỡ cải thiện như trên bộ `smoke`: +0,02…+0,06), **không đổi mặc định** (vẫn tắt) vì độ trễ: trên VM không AMX p95 truy xuất lên 4,8–5,7 s (so với 0,44–0,49 s khi không xếp hạng lại); trên máy AMX đo trước đó 0,2–0,4 s mỗi truy vấn.
 - Giới hạn: một lần chạy, `dev` do model soạn (ADR-010), cấu hình chọn dựa trên bộ `smoke` trước đó nên ước lượng trên `dev` là đo độc lập một phần; còn 2 vòng cho giao thức v1.
+
+## Vòng 2 (đăng ký trước khi chạy, `2026-12-22`)
+
+- **Câu hỏi:** tăng số ứng viên xếp hạng lại từ 6 lên 10 (cùng `bge-reranker-v2-m3`, cửa sổ 160) có cải thiện MRR@5 so với vòng 1 (`rerank_n` 6, MRR@5 0,887) không? Giả thuyết: một số đoạn vàng nằm ở hạng 7–10 của truy xuất lai mà `rerank_n` 6 không kéo lên được.
+- **Cấu hình thử:** `python -m bench.pipeline_eval --rerank-model BAAI/bge-reranker-v2-m3 --rerank-window 160 --rerank-n 10` trên `eval/dev/questions.jsonl` (chỉ bộ có dấu để chạy nhanh; không đổi gì khác).
+- **Tiêu chí chấp nhận (đăng ký trước):** MRR@5 của vòng 2 cao hơn vòng 1 từ **+0,01** trở lên **và** khoảng tin cậy 95% của dMRR so với không xếp hạng lại vẫn loại trừ 0; đồng thời độ trễ p95 không tăng quá 1,6 lần vòng 1 (5659 ms). Nếu không đạt, giữ `rerank_n` 6 và ghi kết quả âm. Còn 1 vòng sau vòng này.
