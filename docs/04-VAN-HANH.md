@@ -73,3 +73,14 @@ docker run -d --name docu -p 8080:8080 \
 - Không khởi động được: kiểm `DOCU_API_KEYS` hợp lệ; chỉ mục lập bằng mô hình/chế độ chia mảnh khác (thông báo nêu rõ); `LLM_GATEWAY_URL` phải `https` khi bật cổng.
 - Truy xuất kém hơn mong đợi trên PDF mới: kiểm số khối do Docling trích (một văn bản ~90 trang nên cho hàng trăm đến hơn nghìn khối); số khối rất thấp thường do thiếu phông hoặc PDF dạng ảnh quét (chưa hỗ trợ OCR).
 - Từ chối trả lời (`Tài liệu không có đủ thông tin để trả lời.`) với mô hình nhỏ có thể là từ chối thừa; xem [chất lượng trả lời](./benchmarks/2026-12-21-generation-ttft.md).
+
+## 7. Công cụ đo (thư mục `bench/`)
+
+| Lệnh | Việc |
+|---|---|
+| `python -m bench.pipeline_eval --pdf-dir … --questions … --out …` | truy xuất đầu cuối (Hit@5/MRR@5, độ trễ, so có và không xếp hạng lại); kiểm độ phủ `gold_spans` trước khi chạy |
+| `python -m bench.service_load --url … --key … --questions … --out …` | tải HTTP vòng kín theo số client; ghi QPS, p50/p95, Hit@5/MRR@5 qua HTTP |
+| `python -m bench.answer_eval --pdf-dir … --questions … --out … (--ollama-host … ∣ PRIVACY_MODE=gateway)` | sinh câu trả lời có trích dẫn, ghi tỉ lệ từ chối thừa, từ chối đúng với câu ngoài phạm vi, tỉ lệ trích dẫn hợp lệ; ghi `answers.jsonl` (câu hỏi, đáp án vàng, câu trả lời) để người hoặc mô hình chấm được duyệt chấm đúng/sai |
+| `python -m docu.eval.dataset … [--policy docs] [--freeze …]` | kiểm và đóng băng bộ câu hỏi (xem [docs/03](./03-EVALUATION-AND-BENCHMARKS.md)) |
+
+Tệp xuất ra phải nằm **ngoài** repo (các lệnh từ chối `--out` trong repo).
