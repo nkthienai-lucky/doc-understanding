@@ -179,4 +179,5 @@ def torch_matmul(matrix: Any, query: Any) -> Any:
     """
     import torch
 
+    # The query arrives in the matrix's dtype (float32 or float16 index storage).
     return torch.from_numpy(matrix).mv(torch.from_numpy(query)).numpy()

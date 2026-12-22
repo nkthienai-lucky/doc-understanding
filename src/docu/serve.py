@@ -126,10 +126,15 @@ def build_state(
             + ": re-ingest or change the setting"
         )
     index: HybridIndex | ShardedIndex
+    dtype = env.get("DOCU_VECTOR_DTYPE", "float32")
+    if dtype not in {"float32", "float16"}:
+        raise SystemExit("DOCU_VECTOR_DTYPE must be float32 or float16")
     if sharded:
-        index = ShardedIndex.load(data_dir) if has_shards else ShardedIndex()
+        index = (
+            ShardedIndex.load(data_dir, dtype) if has_shards else ShardedIndex(dtype)
+        )
     else:
-        index = HybridIndex.load(data_dir) if has_flat else HybridIndex()
+        index = HybridIndex.load(data_dir, dtype) if has_flat else HybridIndex(dtype)
     if len(index) and index.embedder_id != embedder_id:
         # Same dimension, different model: searches would silently be wrong.
         raise SystemExit(

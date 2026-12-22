@@ -30,6 +30,7 @@ docker run -d --name docu -p 8080:8080 \
 | `DOCU_DTYPE` | `auto` | kiểu số của mô hình: `auto` chọn bf16 nếu CPU có `amx_bf16`/`avx512_bf16`, ngược lại float32; `bfloat16`/`float32` để ép (bf16 trên CPU không có bf16 gốc chậm gấp ~25 lần) |
 | `DOCU_EMBED_BATCH` | `2` | số đoạn mỗi lô nhúng khi nạp (lô nhỏ chặn thời gian một truy vấn phải chờ) |
 | `DOCU_PARSE_NICE` / `DOCU_PARSE_THREADS` / `DOCU_PARSE_CPUS` | `10` / `2` / (tắt) | ưu tiên, số luồng và lõi cho tiến trình phân tích PDF (việc nền) |
+| `DOCU_VECTOR_DTYPE` | `float32` | `float16`: lưu vector 16-bit (nửa bộ nhớ vector; chỉ mục lưu trên đĩa theo kiểu đã chọn lúc ghi). Đo trên `dev`: MRR@5 0,848 so với 0,852 (dMRR −0,004 [−0,012; 0,000]), Hit@5 như nhau; xem `docs/benchmarks/2026-12-22-dev-tuning-rounds.md` |
 | `DOCU_RERANK` | tắt | `1`: bật xếp hạng lại (xem §5) |
 | `DOCU_RERANK_MODEL` / `DOCU_RERANK_WINDOW` / `DOCU_RERANK_N` / `DOCU_RERANK_ALWAYS` / `DOCU_RERANK_PRIOR` | mô hình mặc định của mã / `0` / `6` / tắt / `4` | cấu hình xếp hạng lại |
 | `DOCU_ANSWER_CONTEXTS` | `5` | số đoạn đưa vào prompt trả lời |

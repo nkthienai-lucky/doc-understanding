@@ -41,3 +41,15 @@ Quy tắc (`AGENTS.md`, `docs/03`): tinh chỉnh **chỉ trên `dev`**, tối đ
 - dMRR@5 so với không xếp hạng lại: **+0,050 [+0,021; +0,083]** (loại trừ 0). So với vòng 1: **+0,015** (≥ +0,01); p95 gấp **1,42** lần vòng 1 (≤ 1,6).
 - **Theo tiêu chí đăng ký trước: đạt cả ba điều kiện.** Quyết định: khuyến nghị `rerank_n` 10 cho chế độ xếp hạng lại tùy chọn (đặt `DOCU_RERANK_N=10`; mặc định mã nguồn vẫn 6 và vẫn tắt xếp hạng lại). Không đổi mặc định vì p95 truy xuất 8 s trên VM không AMX.
 - Giới hạn: một lần chạy; chênh +0,015 so với vòng 1 nhỏ so với độ rộng khoảng tin cậy (chưa tính CI ghép cặp giữa hai vòng); hai vòng cùng dùng `dev` do model soạn nên có nguy cơ khớp quá mức; còn 1 vòng cho giao thức v1.
+
+## Thăm dò lưu vector `float16` (`2026-12-22`, không phải vòng tinh chỉnh chất lượng)
+
+Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (`DOCU_VECTOR_DTYPE=float16`, mặc định vẫn `float32`) để giảm một nửa bộ nhớ vector ở quy mô lớn (500 nghìn đoạn × 1024 chiều: ~2,0 GB so với ~4,1 GB). Đo trên 125 câu `dev` có dấu, không xếp hạng lại, cùng vector nhúng cho cả hai chỉ mục (nhúng một lần, ép kiểu khi nạp), VM không AMX:
+
+| Lưu vector | Hit@5 | MRR@5 | p50 / p95 truy xuất |
+|---|---|---|---|
+| `float32` | 0,952 | 0,8523 | 403 / 483 ms |
+| `float16` | 0,952 | 0,8483 | 386 / 473 ms |
+
+- dMRR@5 `float16` − `float32` = **−0,004 [−0,012; 0,000]** (bootstrap ghép cặp): mất mát rất nhỏ, khoảng tin cậy chạm 0. Vi benchmark trên dữ liệu ngẫu nhiên 500 nghìn × 1024 (cùng phiên): tích ma trận–vector `float32` 109 ms, `float16` 78 ms, `bfloat16` 65 ms; chồng lắp top-50 `float16`/`float32` 49/50.
+- Kết luận: `float16` là tùy chọn tiết kiệm bộ nhớ chấp nhận được; **không đổi mặc định**. Một lần chạy trên `dev` do model soạn, 223 đoạn (chưa đo chất lượng ở quy mô lớn).
