@@ -1,0 +1,183 @@
+"""Answer-quality harness: retrieve, generate with citations, record, summarise.
+
+Measures what needs no judge: abstention rate per category (an out-of-scope question
+should abstain, an in-scope one should not), citation validity of the answers that were
+given, and latency. Correctness itself still needs a judge: ``--out`` gets one JSONL
+row per question (question, reference answer, model answer) to hand to a human or to
+an approved judge model (see docs/benchmarks/2026-12-21-generation-ttft.md, rounds 25).
+
+Generation goes only through the configured internal gateway (``PRIVACY_MODE=gateway``,
+``LLM_GATEWAY_URL``, ``LLM_GATEWAY_KEY``, ``LLM_MODEL``; ADR-004) or a local Ollama
+(``--ollama-host``). Output must stay outside the repository.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import time
+from collections import defaultdict
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from docu.generation import build_messages, parse_answer, strip_citation_markers
+from docu.types import Hit
+
+
+@dataclass
+class AnswerRow:
+    question_id: str
+    category: str
+    abstained: bool
+    cited: int  # distinct valid [N] markers
+    invalid_cited: int  # markers outside 1..n_contexts
+    seconds: float
+    question: str
+    reference: str
+    answer: str
+
+
+def answer_questions(
+    questions: Sequence[Any],
+    retrieve: Callable[[str], list[Hit]],
+    generate: Callable[[list[dict[str, str]]], str],
+    n_contexts: int = 5,
+    clock: Callable[[], float] = time.perf_counter,
+) -> list[AnswerRow]:
+    rows = []
+    for question in questions:
+        hits = retrieve(question.text)[:n_contexts]
+        started = clock()
+        raw = generate(build_messages(question.text, hits))
+        elapsed = clock() - started
+        parsed = parse_answer(raw, len(hits))
+        rows.append(
+            AnswerRow(
+                question.id,
+                question.category,
+                parsed.abstained,
+                len(parsed.cited),
+                len(parsed.invalid_cited),
+                elapsed,
+                question.text,
+                question.ground_truth,
+                strip_citation_markers(parsed.text),
+            )
+        )
+    return rows
+
+
+def summarize_answers(rows: Sequence[AnswerRow]) -> dict[str, Any]:
+    by_category: dict[str, list[AnswerRow]] = defaultdict(list)
+    for row in rows:
+        by_category[row.category].append(row)
+    categories = {
+        name: {
+            "n": len(group),
+            "abstain_rate": sum(r.abstained for r in group) / len(group),
+            "mean_seconds": statistics.mean(r.seconds for r in group),
+        }
+        for name, group in sorted(by_category.items())
+    }
+    in_scope = [r for r in rows if r.category != "out_of_scope"]
+    out_of_scope = by_category.get("out_of_scope", [])
+    answered = [r for r in in_scope if not r.abstained]
+    return {
+        "n": len(rows),
+        "categories": categories,
+        # the two abstention errors the product cares about
+        "false_abstain_rate": (
+            sum(r.abstained for r in in_scope) / len(in_scope) if in_scope else None
+        ),
+        "correct_abstain_rate": (
+            sum(r.abstained for r in out_of_scope) / len(out_of_scope)
+            if out_of_scope
+            else None
+        ),
+        "answers_with_citation": (
+            sum(r.cited > 0 for r in answered) / len(answered) if answered else None
+        ),
+        "answers_with_invalid_citation": sum(r.invalid_cited > 0 for r in answered),
+    }
+
+
+def write_rows(rows: Sequence[AnswerRow], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as file:
+        for row in rows:
+            file.write(json.dumps(asdict(row), ensure_ascii=False) + "\n")
+
+
+def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs models
+    import os
+
+    from bench.pipeline_eval import PRINCIPAL, build_index
+    from docu.eval.dataset import load_questions
+    from docu.generation import OllamaGenerator, OpenAICompatibleGenerator
+    from docu.models import SentenceEmbedder
+    from docu.pipeline import RetrievalConfig, Retriever
+
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--pdf-dir", type=Path, required=True)
+    parser.add_argument("--questions", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--blocks-cache", type=Path, default=None)
+    parser.add_argument(
+        "--ollama-host", default=None, help="e.g. http://127.0.0.1:11434"
+    )
+    parser.add_argument("--ollama-model", default="qwen3:4b-instruct")
+    parser.add_argument("--contexts", type=int, default=5)
+    parser.add_argument(
+        "--limit", type=int, default=0, help="first N questions per category"
+    )
+    args = parser.parse_args(argv)
+    if args.out.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
+        parser.error("--out must be outside the repository")
+
+    if args.ollama_host:
+        generator: Any = OllamaGenerator(
+            args.ollama_host, args.ollama_model, num_ctx=4096, timeout=900
+        )
+    elif os.environ.get("PRIVACY_MODE") == "gateway":
+        generator = OpenAICompatibleGenerator(
+            os.environ["LLM_GATEWAY_URL"],
+            os.environ["LLM_MODEL"],
+            os.environ["LLM_GATEWAY_KEY"],
+        )
+    else:
+        parser.error(
+            "set PRIVACY_MODE=gateway (internal gateway) or pass --ollama-host"
+        )
+
+    embedder = SentenceEmbedder()
+    index, _ = build_index(args.pdf_dir, embedder, args.blocks_cache)
+    retriever = Retriever(index, embedder, None, RetrievalConfig(cache_size=0))
+    questions = [q for q in load_questions(args.questions) if q.split == "dev"]
+    if args.limit:
+        seen: dict[str, int] = defaultdict(int)
+        kept = []
+        for q in questions:
+            seen[q.category] += 1
+            if seen[q.category] <= args.limit:
+                kept.append(q)
+        questions = kept
+    rows = answer_questions(
+        questions,
+        lambda text: retriever.retrieve(text, PRINCIPAL).hits,
+        generator.generate,
+        args.contexts,
+    )
+    write_rows(rows, args.out / "answers.jsonl")
+    summary = summarize_answers(rows)
+    (args.out / "summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
