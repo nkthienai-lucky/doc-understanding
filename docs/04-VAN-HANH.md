@@ -1,0 +1,75 @@
+# 04 — Vận hành dịch vụ
+
+Hướng dẫn chạy, cấu hình và theo dõi dịch vụ `docu.serve`. Mọi số liệu dưới đây rút từ [benchmark](./benchmarks/) trên máy 4 vCPU Xeon (AMX) dùng chung với bộ câu hỏi do model soạn; **chưa phải số của máy đích** và không nằm trong Ledger của [STATUS.md](../STATUS.md).
+
+## 1. Dựng và chạy ảnh Docker
+
+```bash
+docker build -t docu .          # sau proxy chặn TLS: docker build --secret id=ca,src=<ca-bundle> -t docu .
+docker run -d --name docu -p 8080:8080 \
+  -e DOCU_API_KEYS='{"<khóa ≥ 16 ký tự>": {"tenant": "demo", "ingest": true}}' \
+  -v docu-data:/data docu
+```
+
+- Ảnh chạy bằng uid `10001`, dữ liệu ở `/data` (volume), mô hình tải về `/opt/hf` ở lần chạy đầu (cần mạng tới Hugging Face, hoặc gắn sẵn bộ đệm: `-v <hf-cache>:/opt/hf -e HF_HUB_OFFLINE=1`).
+- Ảnh cài `fonts-liberation`: **bắt buộc** cho PDF dùng phông không nhúng (ví dụ Times New Roman trong các văn bản luật); thiếu phông thì phân tích PDF thô hơn và truy xuất kém đi (MRR@5 −0,08, xem [vòng 26](./benchmarks/2026-12-21-service-http.md)). `docker build` thất bại nếu thiếu phông thay thế.
+- Một worker duy nhất: mô hình và chỉ mục nằm trong tiến trình. Muốn nhiều hơn thì chạy nhiều bản sao (mỗi bản một chỉ mục riêng) sau bộ cân bằng tải.
+
+## 2. Biến môi trường
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `DOCU_API_KEYS` | (bắt buộc) | JSON `{khóa: {tenant, groups, ingest}}`; tenant và nhóm lấy từ **khóa**, không từ nội dung yêu cầu |
+| `DOCU_DATA_DIR` | `./data` (`/data` trong ảnh) | thư mục chỉ mục (JSON + `.npy`, không pickle) |
+| `PORT` | `8080` | cổng nghe |
+| `DOCU_EMBED_MODEL` | `AITeamVN/Vietnamese_Embedding` | mô hình nhúng; **đổi mô hình thì phải nạp lại kho** (dịch vụ từ chối khởi động nếu chỉ mục lập bằng mô hình khác) |
+| `DOCU_SHARD_BY_TENANT` | tắt | `1`: mỗi tenant một chỉ mục riêng; không đổi chế độ khi thư mục dữ liệu đã có chỉ mục (dịch vụ từ chối khởi động) |
+| `DOCU_CACHE_SIZE` | `1024` | bộ đệm kết quả (khóa theo tenant + phạm vi quyền + phiên bản chỉ mục; quyền kiểm lại mỗi lần trúng); đặt `0` khi đo tải |
+| `DOCU_RATE_LIMIT_RPS` / `DOCU_RATE_LIMIT_BURST` | `10` / `20` | giới hạn theo khóa API, trả `429` + `Retry-After`; `0` để tắt |
+| `DOCU_TORCH_THREADS` | số lõi | số luồng PyTorch của luồng suy luận |
+| `DOCU_EMBED_BATCH` | `2` | số đoạn mỗi lô nhúng khi nạp (lô nhỏ chặn thời gian một truy vấn phải chờ) |
+| `DOCU_PARSE_NICE` / `DOCU_PARSE_THREADS` / `DOCU_PARSE_CPUS` | `10` / `2` / (tắt) | ưu tiên, số luồng và lõi cho tiến trình phân tích PDF (việc nền) |
+| `DOCU_RERANK` | tắt | `1`: bật xếp hạng lại (xem §5) |
+| `DOCU_RERANK_MODEL` / `DOCU_RERANK_WINDOW` / `DOCU_RERANK_N` / `DOCU_RERANK_ALWAYS` / `DOCU_RERANK_PRIOR` | mô hình mặc định của mã / `0` / `6` / tắt / `4` | cấu hình xếp hạng lại |
+| `DOCU_ANSWER_CONTEXTS` | `5` | số đoạn đưa vào prompt trả lời |
+| `DOCU_METRICS_TOKEN` | (trống) | bật `GET /metrics` (Prometheus) với bearer này; không đặt thì endpoint trả `404`; metrics không chứa nội dung truy vấn |
+| `PRIVACY_MODE`, `LLM_GATEWAY_URL`, `LLM_GATEWAY_KEY`, `LLM_MODEL`, `DOCU_LLM_TIMEOUT` | `strict`, —, —, —, `60` | tạo sinh: **tắt** trừ khi `PRIVACY_MODE=gateway`; chỉ đi qua cổng nội bộ (ADR-004); mọi yêu cầu có `Cache-Control: no-store` |
+| `DOCU_ALLOW_INSECURE_GATEWAY` | tắt | `1`: cho phép cổng `http://` ngoài loopback (mặc định bắt `https`) |
+
+`OPENBLAS_NUM_THREADS=1` đã đặt sẵn trong ảnh và trong mã: luồng BLAS của `numpy` quay chờ làm nhúng chậm ~3 lần ([vòng 18](./benchmarks/2026-12-21-scaling.md)).
+
+## 3. Nạp và quản lý tài liệu
+
+- `POST /v1/documents` (PDF, khóa có `ingest`): trả `202` kèm `job_id`; một worker, hàng đợi bốn việc (đầy trả `429`). `?wait=true` để chờ đồng bộ. Nạp lại cùng tệp (cùng nội dung, cùng tenant) thay thế bản cũ; hai lần nạp cùng tệp với nhóm quyền khác nhau là hai việc riêng.
+- `GET /v1/jobs/{job_id}` xem trạng thái (chỉ tenant sở hữu). Lỗi chỉ lộ mã `ingest_failed`.
+- Nạp một PDF ~90 trang mất ~100 s trên 4 vCPU (Docling) và làm p99 truy vấn tăng lên ~0,6 s trong lúc nạp; nên nạp vào giờ thấp điểm hoặc trên bản sao riêng ([vòng 21](./benchmarks/2026-12-21-scaling.md)).
+- `PUT /v1/documents/{doc_id}/acl` đổi nhóm được đọc không cần nạp lại; `DELETE /v1/documents/{doc_id}` xóa. Dọn vật lý chạy khi rác vượt ngưỡng.
+- Giới hạn tải lên: 50 MB mỗi tệp (`DEFAULT_MAX_UPLOAD_BYTES`, **không** cấu hình qua biến môi trường), tối đa 1000 trang (kiểm sơ bộ theo marker `/Type /Page` trước khi chạy Docling, kiểm chính xác sau khi chuyển đổi); tệp không phải PDF hoặc có dấu hiệu mã hóa bị từ chối.
+
+## 4. Sao lưu, nâng cấp, đổi mô hình
+
+- **Sao lưu:** sao chép thư mục dữ liệu khi dịch vụ đang chạy được vì ghi là nguyên tử (vectơ ghi sang tệp mới trước, `meta.json` đổi tên sau cùng); nên dừng dịch vụ hoặc chụp ảnh volume để chắc chắn nhất quán giữa các mảnh.
+- **Nâng cấp mã:** dữ liệu cũ vẫn đọc được (tệp `vectors.npy` cũ được nhận khi không có tên trong `meta.json`).
+- **Đổi mô hình nhúng:** nạp lại toàn bộ tài liệu vào thư mục dữ liệu mới rồi chuyển; không trộn vectơ của hai mô hình.
+- **Đổi chế độ chia mảnh:** như trên, cần thư mục dữ liệu mới.
+
+## 5. Dung lượng và độ trễ (số đo, chưa phải máy đích)
+
+| Tình huống | Kết quả đo | Nguồn |
+|---|---|---|
+| 223 đoạn, 1 tiến trình, 4 vCPU | 17–19 QPS, p95 ≤ 0,26 s ở 4 client | [service-http](./benchmarks/2026-12-21-service-http.md) |
+| 500 nghìn đoạn, 1 tiến trình | 6,1–6,6 QPS từ 2 client; 4,5 QPS với 1 client (p95 0,29 s) | [scaling](./benchmarks/2026-12-21-scaling.md) |
+| 200 nghìn đoạn, 2 bản sao trên cùng 4 vCPU | 12,9 QPS tổng (so với 8,5 QPS một tiến trình) | scaling, vòng 19 |
+| 200 nghìn đoạn, 10 tenant, chia mảnh | 13,8 QPS (so với 7,5 QPS chỉ mục phẳng) | scaling, vòng 20 |
+| Xếp hạng lại bật (cửa sổ 160) | 2–4 QPS, p95 ~0,6–1,2 s | service-http, vòng 24c |
+
+- **Xếp hạng lại** (`bge-reranker-v2-m3`, `DOCU_RERANK_WINDOW=160`, `DOCU_RERANK_N=6`) cho cải thiện MRR@5 +0,02…+0,06 có ý nghĩa thống kê nhưng làm chậm 3–15 lần: dùng khi chất lượng quan trọng hơn thông lượng, và dành thêm bản sao.
+- Bộ nhớ: ~2 GB cho vectơ 500 nghìn đoạn × 1024 chiều (float32) cộng postings BM25 và mô hình (~2,3 GB cho `Vietnamese_Embedding`, ~2,3 GB thêm khi xếp hạng lại).
+
+## 6. Theo dõi và sự cố
+
+- `GET /healthz` (sống), `GET /readyz` (số đoạn, phiên bản chỉ mục, có tạo sinh không). Đặt `DOCU_METRICS_TOKEN` để lấy `/metrics`.
+- Truy vấn **không** được ghi log.
+- Không khởi động được: kiểm `DOCU_API_KEYS` hợp lệ; chỉ mục lập bằng mô hình/chế độ chia mảnh khác (thông báo nêu rõ); `LLM_GATEWAY_URL` phải `https` khi bật cổng.
+- Truy xuất kém hơn mong đợi trên PDF mới: kiểm số khối do Docling trích (một văn bản ~90 trang nên cho hàng trăm đến hơn nghìn khối); số khối rất thấp thường do thiếu phông hoặc PDF dạng ảnh quét (chưa hỗ trợ OCR).
+- Từ chối trả lời (`Tài liệu không có đủ thông tin để trả lời.`) với mô hình nhỏ có thể là từ chối thừa; xem [chất lượng trả lời](./benchmarks/2026-12-21-generation-ttft.md).

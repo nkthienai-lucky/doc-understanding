@@ -62,7 +62,7 @@ Từ `M1` có mã Python (`src/docu/`, `bench/`); CI chạy thêm `pytest` (cài
 
 ## Chạy dịch vụ
 
-Cần Python 3.12, các extra `service`, `models`, `parse` và `torch` bản CPU. Một worker duy nhất (model và chỉ mục nằm trong tiến trình): ~17–19 QPS với kho 223 đoạn nhưng chỉ ~4,7 QPS ở 500 nghìn đoạn trên 4 vCPU; muốn hơn thì chạy nhiều bản sao sau bộ cân bằng tải ([số đo](./docs/benchmarks/2026-12-21-scaling.md)).
+Cần Python 3.12, các extra `service`, `models`, `parse` và `torch` bản CPU. Một worker duy nhất (model và chỉ mục nằm trong tiến trình): ~17–19 QPS với kho 223 đoạn và ~6,1–6,6 QPS ở 500 nghìn đoạn trên 4 vCPU (từ 2 client; 4,5 QPS với 1 client); muốn hơn thì chạy nhiều bản sao sau bộ cân bằng tải hoặc bật `DOCU_SHARD_BY_TENANT=1`. Hướng dẫn vận hành đầy đủ ở [docs/04-VAN-HANH.md](./docs/04-VAN-HANH.md); số đo ở [scaling](./docs/benchmarks/2026-12-21-scaling.md).
 
 ```bash
 export DOCU_API_KEYS='{"<khóa ≥ 16 ký tự>": {"tenant": "demo", "groups": [], "ingest": true}}'
