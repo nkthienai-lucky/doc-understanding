@@ -130,3 +130,22 @@ Cùng 50 câu trả lời của vòng 33. Ngữ cảnh mà mô hình đã nhận
 - Câu không bám: `dev-bh-reas-12` (nói 08 năm cuối, trong khi ngữ cảnh quy định bình quân 10 năm cuối với người bắt đầu tham gia 2007–2015) — cũng là câu bị chấm **sai** ở vòng 33.
 - Năm trong sáu câu "một phần" đưa thêm điều kiện hoặc con số không có trong 5 đoạn (ví dụ yêu cầu bản sao phải công chứng, tuổi nghỉ hưu, thời hạn 20 ngày lấy từ điều khác), tức mô hình thêm từ kiến thức nền hoặc lẫn điều; một câu (`dev-bh-reas-08`) kết luận 2 lần mức tham chiếu cho sinh đôi trong khi Điều 58 là 2 lần cho **mỗi** con.
 - Giới hạn: n = 36, một giám khảo cùng họ mô hình với mô hình viết câu hỏi, câu trả lời bị cắt ở `num_predict` 200 nên giám khảo chỉ chấm phần hiển thị; faithfulness không phải đúng sự thật (xem độ đúng ở vòng 33: 75% đúng).
+
+### Vòng 34 — `qwen3.8-omni-flash:free` (cổng ngoài, đo thử) so với `qwen3:4b-instruct` tại chỗ trên 50 câu `dev`
+
+Cùng 50 câu, cùng 5 đoạn ngữ cảnh, cùng lời nhắc; chỉ đổi bộ sinh: `qwen/qwen3.8-omni-flash:free` qua `https://api.xkiro.com/v1` (khóa do chủ repo cung cấp, bộ chuyển tiếp của repo, https, `Cache-Control: no-store`). **Ngoại lệ đo thử có chủ đích:** `AGENTS.md` yêu cầu chỉ gọi LLM qua cổng nội bộ (ADR-004); chủ repo chỉ đạo dùng cổng này, và dữ liệu gửi đi chỉ là câu hỏi do model soạn cùng đoạn trích của hai văn bản luật công khai. Không dùng cho tài liệu riêng tư. Chấm đúng/sai và faithfulness bằng subagent Claude như vòng 33/33b.
+
+| Chỉ số (50 câu) | `qwen3.8-omni-flash:free` | `qwen3:4b-instruct` (vòng 33) |
+|---|---|---|
+| đúng (40 câu trong phạm vi) | 32 (80%) | 30 (75%) |
+| một phần | 4 (10%) | 4 (10%) |
+| sai | 2 (5%) | 2 (5%) |
+| từ chối thừa | 2 (5%) | 4 (10%) |
+| từ chối đúng (10 câu ngoài phạm vi) | 10/10 | 10/10 |
+| faithfulness: bám trọn / một phần / không bám (trên câu đã trả lời) | 34/38, 2/38, 2/38 (89% / 5% / 5%) | 29/36, 6/36, 1/36 (81% / 17% / 3%) |
+| câu trả lời có trích dẫn; trích dẫn sai chỉ số | 100%; 1 | 78%; 0 |
+| thời gian mỗi câu | **~5–7 s** | ~167 s |
+
+- Chênh lệch chất lượng **nhỏ và nằm trong sai số** (n = 40, một giám khảo): 32 so với 30 câu đúng. Điểm khác biệt rõ là thời gian (khoảng 25–30 lần nhanh hơn) và tỉ lệ từ chối thừa.
+- Hai câu sai đều thuộc `reasoning` (`dev-bh-reas-04` xếp nghỉ ốm thông thường vào khoản sai và áp 50% thay vì 75%; `dev-bh-reas-05` nêu 100% thay vì 65%), cũng là hai câu không bám ngữ cảnh. Câu `multi_chunk` có 4 câu "một phần".
+- Giới hạn: không dùng được cho tài liệu riêng tư; mô hình tầng miễn phí của bên thứ ba, không cam kết dịch vụ; phiên bản mô hình có thể đổi; giám khảo cùng họ mô hình; câu trả lời bị cắt ở 200 token; mẫu 10 câu đầu mỗi loại không ngẫu nhiên.
