@@ -461,6 +461,7 @@ Trọng số bigram lớn (quá khớp thống kê bigram thưa của kho nhỏ)
 | 3,0 | 0,826 | 0,497 | +0,018 [−0,030; +0,068]; +0,111 [+0,035; +0,186] |
 
 - Chọn `unigram_weight = 1,5` làm mặc định (cực đại của số đo nội tại, giữa vùng phẳng của truy xuất); cải thiện có ý nghĩa thống kê ở bộ diễn đạt lại không dấu (+0,126 MRR) và gần có ý nghĩa ở bộ không dấu gốc (+0,046). Hai tín hiệu độc lập (độ chính xác theo từ và truy xuất) cùng chiều. Câu có dấu không đổi (bộ khôi phục chỉ áp dụng cho câu không dấu).
+- **Kiểm tổng quát hóa (huấn luyện thống kê trên văn bản này, thử trên câu hỏi của văn bản kia, từ vựng ít trùng):** độ chính xác theo từ ở `unigram_weight` 0,3 / 1,0 / **1,5** / 2,0 / 3,0 là 0,615 / 0,712 / **0,780** / 0,774 / 0,768 (huấn luyện trên Luật lao động, thử trên Luật BHXH) và 0,634 / 0,702 / **0,752** / 0,749 / 0,736 (ngược lại). Cực đại vẫn ở 1,5 và mức tăng so với 0,3 còn lớn hơn khi kho không chứa câu hỏi (+0,12…+0,17): lựa chọn không phải do quá khớp từ vựng trong kho.
 - Hạn chế: thống kê từ hai văn bản luật (kho nhỏ, từ vựng gần với câu hỏi); kho lớn có bigram dày hơn có thể ưa trọng số thấp hơn một chút: `AccentRestorer(unigram_weight=..., bigram_alpha=...)` cấu hình được. Bộ câu hỏi do model soạn, không phải `dev`.
 
 ## Kết luận
