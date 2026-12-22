@@ -64,7 +64,7 @@ docker run -d --name docu -p 8080:8080 \
 | Xếp hạng lại bật (cửa sổ 160) | 2–4 QPS, p95 ~0,6–1,2 s | service-http, vòng 24c |
 
 - **Xếp hạng lại** (`bge-reranker-v2-m3`, `DOCU_RERANK_WINDOW=160`, `DOCU_RERANK_N=6`) cho cải thiện MRR@5 +0,02…+0,06 có ý nghĩa thống kê nhưng làm chậm 3–15 lần: dùng khi chất lượng quan trọng hơn thông lượng, và dành thêm bản sao.
-- Bộ nhớ: ~2 GB cho vectơ 500 nghìn đoạn × 1024 chiều (float32) cộng postings BM25 và mô hình (~2,3 GB cho `Vietnamese_Embedding`, ~2,3 GB thêm khi xếp hạng lại).
+- **Bộ nhớ (RSS đo được, 1 tiến trình, kho tổng hợp 1024 chiều):** mô hình nhúng `Vietnamese_Embedding` ~1,8 GB (RSS 0,52 → 2,36 GB); sau khi dựng chỉ mục 100 / 200 / 300 / 400 / 500 nghìn đoạn: 3,31 / 4,17 / 5,01 / 5,85 / 6,71 GB (~8,7 KB mỗi đoạn: vectơ float32 4 KB, vùng đệm nhân đôi, văn bản đoạn); sau truy vấn đầu tiên 8,17 GB (BM25 dựng lười thêm ~1,5 GB) với **đỉnh 10,07 GB** trong lúc dựng BM25. Tính ~12 KB mỗi đoạn ở trạng thái ổn định và ~15 KB mỗi đoạn ở đỉnh, cộng ~2,4 GB cho mô hình (thêm ~2,3 GB khi xếp hạng lại): 500 nghìn đoạn cần máy ≥ 12 GB RAM trống cho một bản sao; nhân với số bản sao. Số đo từ văn bản tổng hợp trộn từ hai văn bản luật; kho thật có thể khác.
 
 ## 6. Theo dõi và sự cố
 
