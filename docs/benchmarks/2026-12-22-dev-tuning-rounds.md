@@ -10,3 +10,16 @@ Quy tắc (`AGENTS.md`, `docs/03`): tinh chỉnh **chỉ trên `dev`**, tối đ
 - **Cấu hình thử:** `python -m bench.pipeline_eval --rerank-model BAAI/bge-reranker-v2-m3 --rerank-window 160 --rerank-n 6 --also-unaccented` trên `eval/dev/questions.jsonl`.
 - **Tiêu chí chấp nhận (đăng ký trước):** khoảng tin cậy 95% (bootstrap ghép cặp) của dMRR@5 so với không xếp hạng lại **loại trừ 0** trên bộ có dấu **và** dMRR của bộ không dấu không âm. Nếu đạt, giữ xếp hạng lại là **tùy chọn khuyến nghị** (vẫn tắt mặc định vì độ trễ), không đổi mặc định. Nếu không đạt, ghi kết quả âm.
 - **Không đổi gì khác** trong vòng này (đoạn, bộ nhúng, trọng số khôi phục dấu giữ nguyên).
+
+### Kết quả vòng 1 (`2026-12-22`, `main` tại `bdc5bb5`, một lần chạy, 125 câu `dev` trong phạm vi, độ phủ `gold_span` 199/199)
+
+| Cấu hình | Hit@5 | MRR@5 | độ trễ truy xuất p50 / p95 |
+|---|---|---|---|
+| có dấu, không xếp hạng lại (đường cơ sở, tái lập đúng số của Ledger) | 0,952 | 0,852 | 376 / 490 ms |
+| có dấu, `bge-reranker-v2-m3` cửa sổ 160, `rerank_n` 6 (47% câu được xếp hạng lại) | 0,960 | **0,887** | 465 / **5659 ms** |
+| không dấu, không xếp hạng lại | 0,952 | 0,824 | 358 / 436 ms |
+| không dấu, `bge-reranker-v2-m3` cửa sổ 160 (50% câu) | 0,968 | **0,866** | 3396 / 4841 ms |
+
+- dMRR@5 có dấu: **+0,034 [+0,010; +0,060]** (bootstrap ghép cặp 5000 lần): khoảng tin cậy loại trừ 0. dMRR@5 không dấu: **+0,042** (ước lượng điểm; `pipeline_eval` chưa in khoảng tin cậy cho bộ này) không âm.
+- **Theo tiêu chí đăng ký trước: đạt.** Quyết định: `bge-reranker-v2-m3` + cửa sổ 160 là **tùy chọn khuyến nghị** khi cần chất lượng (cùng cỡ cải thiện như trên bộ `smoke`: +0,02…+0,06), **không đổi mặc định** (vẫn tắt) vì độ trễ: trên VM không AMX p95 truy xuất lên 4,8–5,7 s (so với 0,44–0,49 s khi không xếp hạng lại); trên máy AMX đo trước đó 0,2–0,4 s mỗi truy vấn.
+- Giới hạn: một lần chạy, `dev` do model soạn (ADR-010), cấu hình chọn dựa trên bộ `smoke` trước đó nên ước lượng trên `dev` là đo độc lập một phần; còn 2 vòng cho giao thức v1.
