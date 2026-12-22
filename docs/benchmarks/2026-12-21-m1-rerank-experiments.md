@@ -431,6 +431,38 @@ Cửa sổ 160, `rerank_n=6`, bỏ qua khi đồng ý, 384 câu (4 bộ); `rank_
 
 - Từ 0,5 đến 4 phẳng: chênh lệch ≤ 0,005 MRR, khoảng tin cậy chứa 0; từ 8 trở lên xấu đi có ý nghĩa (16 triệt tiêu hoàn toàn xếp hạng lại). Không có lý do đổi mặc định 4 (hoặc 2): giữ nguyên, tránh quá khớp 384 câu của chính bộ này. Bộ không dấu nghiêng về trọng số thấp, bộ diễn đạt lại không dấu nghiêng về 4: tín hiệu trái chiều nên càng không nên tinh chỉnh thêm.
 
+## Vòng 28 — khôi phục dấu: trọng số tần suất từ (`unigram_weight`)
+
+Câu hỏi gõ không dấu là phần kém nhất của pipeline (MRR@5 0,808 và 0,386 trên hai bộ không dấu, so với 0,880 và 0,698 khi có dấu). Bộ khôi phục dấu (`docu.accents`, Viterbi unigram + bigram) trước đây dùng `unigram_weight = 0,3`, `bigram_alpha = 0,1`.
+
+**Số đo nội tại** (không qua truy xuất, nên không nhiễu bởi nhúng): bỏ dấu 192 câu hỏi (gốc + diễn đạt lại), khôi phục từ thống kê của chính hai văn bản luật, so với câu gốc theo từ (script ngoài repo `accent_acc*.py`):
+
+| `unigram_weight` (`alpha = 0,1`) | độ chính xác theo từ |
+|---|---|
+| 0,0 | 0,626 |
+| **0,3 (cũ)** | **0,693** |
+| 0,6 | 0,746 |
+| 1,0 | 0,788 |
+| **1,5** | **0,830** |
+| 2,0 | 0,824 |
+| 3,0 | 0,810 |
+| 6,0 | 0,777 |
+
+Trọng số bigram lớn (quá khớp thống kê bigram thưa của kho nhỏ) làm hỏng; cực đại phẳng quanh 1,5–2,0. Tìm kiếm chùm (beam) 1/3/8 hay trung bình vector của n-best (n = 2, 3, 5) **không** tốt hơn đặt lại trọng số (n-best làm giảm MRR bộ diễn đạt lại không dấu, −0,04…−0,06).
+
+**Truy xuất** (pipeline mặc định, không xếp hạng lại, 96 + 96 câu không dấu, dMRR so với cũ, bootstrap ghép cặp):
+
+| `unigram_weight` | không dấu MRR@5 | diễn đạt lại không dấu MRR@5 | dMRR so với 0,3 |
+|---|---|---|---|
+| 0,3 (cũ) | 0,808 | 0,386 | — |
+| 1,0 | 0,833 | 0,481 | +0,025 [−0,023; +0,073]; +0,095 [+0,031; +0,164] |
+| **1,5 (mới mặc định)** | 0,854 | 0,512 | **+0,046 [−0,004; +0,096]; +0,126 [+0,055; +0,197]** |
+| 2,0 | 0,855 | 0,513 | +0,047 [−0,002; +0,097]; +0,127 [+0,058; +0,198] |
+| 3,0 | 0,826 | 0,497 | +0,018 [−0,030; +0,068]; +0,111 [+0,035; +0,186] |
+
+- Chọn `unigram_weight = 1,5` làm mặc định (cực đại của số đo nội tại, giữa vùng phẳng của truy xuất); cải thiện có ý nghĩa thống kê ở bộ diễn đạt lại không dấu (+0,126 MRR) và gần có ý nghĩa ở bộ không dấu gốc (+0,046). Hai tín hiệu độc lập (độ chính xác theo từ và truy xuất) cùng chiều. Câu có dấu không đổi (bộ khôi phục chỉ áp dụng cho câu không dấu).
+- Hạn chế: thống kê từ hai văn bản luật (kho nhỏ, từ vựng gần với câu hỏi); kho lớn có bigram dày hơn có thể ưa trọng số thấp hơn một chút: `AccentRestorer(unigram_weight=..., bigram_alpha=...)` cấu hình được. Bộ câu hỏi do model soạn, không phải `dev`.
+
 ## Kết luận
 
 Đạt cả ba mục tiêu trên bộ `smoke` ở máy này: xếp hạng lại p95 `161 ms` (≤ 250 ms), tổng mốc A p95 `267 ms` (< 500 ms), Hit@5/MRR@5 `0,885/0,781` so với `0,875/0,706` khi không xếp hạng lại.

@@ -31,7 +31,14 @@ def is_unaccented(query: str) -> bool:
 
 
 class AccentRestorer:
-    def __init__(self, max_bigrams: int = 2_000_000) -> None:
+    def __init__(
+        self,
+        max_bigrams: int = 2_000_000,
+        unigram_weight: float = 1.5,
+        bigram_alpha: float = 0.1,
+    ) -> None:
+        self.unigram_weight = unigram_weight
+        self.bigram_alpha = bigram_alpha
         self._uni: Counter[str] = Counter()
         self._bi: Counter[tuple[str, str]] = Counter()
         self._forms: dict[str, set[str]] = defaultdict(set)
@@ -74,9 +81,10 @@ class AccentRestorer:
                     (
                         s
                         + math.log(
-                            (self._bi[(p[-1], word)] + 0.1) / (self._uni[p[-1]] + 1)
+                            (self._bi[(p[-1], word)] + self.bigram_alpha)
+                            / (self._uni[p[-1]] + 1)
                         )
-                        + 0.3 * self._unigram(word),
+                        + self.unigram_weight * self._unigram(word),
                         p,
                     )
                     for s, p in paths
