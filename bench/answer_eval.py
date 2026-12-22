@@ -46,7 +46,11 @@ def answer_questions(
     generate: Callable[[list[dict[str, str]]], str],
     n_contexts: int = 5,
     clock: Callable[[], float] = time.perf_counter,
+    on_row: Callable[[AnswerRow], None] | None = None,
 ) -> list[AnswerRow]:
+    """Answer every question; ``on_row`` sees each row as soon as it exists, so a long
+    run (a slow local model takes minutes per answer) can persist progress and a crash
+    or out-of-memory kill keeps what was done."""
     rows = []
     for question in questions:
         hits = retrieve(question.text)[:n_contexts]
@@ -54,19 +58,20 @@ def answer_questions(
         raw = generate(build_messages(question.text, hits))
         elapsed = clock() - started
         parsed = parse_answer(raw, len(hits))
-        rows.append(
-            AnswerRow(
-                question.id,
-                question.category,
-                parsed.abstained,
-                len(parsed.cited),
-                len(parsed.invalid_cited),
-                elapsed,
-                question.text,
-                question.ground_truth,
-                strip_citation_markers(parsed.text),
-            )
+        row = AnswerRow(
+            question.id,
+            question.category,
+            parsed.abstained,
+            len(parsed.cited),
+            len(parsed.invalid_cited),
+            elapsed,
+            question.text,
+            question.ground_truth,
+            strip_citation_markers(parsed.text),
         )
+        rows.append(row)
+        if on_row is not None:
+            on_row(row)
     return rows
 
 
@@ -164,13 +169,25 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             if seen[q.category] <= args.limit:
                 kept.append(q)
         questions = kept
+    args.out.mkdir(parents=True, exist_ok=True)
+    progress = (args.out / "answers.jsonl").open("w", encoding="utf-8")
+
+    def keep(row: AnswerRow) -> None:
+        progress.write(json.dumps(asdict(row), ensure_ascii=False) + "\n")
+        progress.flush()
+        print(
+            f"{row.question_id} {row.category} abstained={row.abstained} {row.seconds:.0f}s",
+            flush=True,
+        )
+
     rows = answer_questions(
         questions,
         lambda text: retriever.retrieve(text, PRINCIPAL).hits,
         generator.generate,
         args.contexts,
+        on_row=keep,
     )
-    write_rows(rows, args.out / "answers.jsonl")
+    progress.close()
     summary = summarize_answers(rows)
     (args.out / "summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"

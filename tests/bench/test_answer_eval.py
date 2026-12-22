@@ -76,3 +76,21 @@ def test_summary_handles_missing_groups_and_rows_are_written_as_jsonl(
     write_rows(rows, path)
     record = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
     assert record["question_id"] == "a1" and record["reference"] == "đáp án a1"
+
+
+def test_on_row_receives_each_row_as_soon_as_it_exists() -> None:
+    seen: list[str] = []
+    calls: list[str] = []
+
+    def generate(messages: list[dict[str, str]]) -> str:
+        calls.append(messages[-1]["content"])
+        assert len(seen) == len(calls) - 1  # the previous row was already handed over
+        return "Câu trả lời [1]."
+
+    rows = answer_questions(
+        [q("a", "fact"), q("b", "fact")],
+        lambda _t: hits(),
+        generate,
+        on_row=lambda row: seen.append(row.question_id),
+    )
+    assert seen == ["a", "b"] and [r.question_id for r in rows] == seen
