@@ -115,3 +115,18 @@ Lần đo đầu tiên bằng công cụ trong repo (`bench/answer_eval.py`) tr�
 - Tóm tắt tự động của công cụ: từ chối thừa 10% (4/40 câu trong phạm vi), từ chối đúng 100% (10/10), 78% câu trả lời có trích dẫn hợp lệ, 0 trích dẫn sai chỉ số. Độ trễ trung bình 167 s mỗi câu (128–202 s theo loại, lớn nhất 255 s).
 - Hai câu sai đều là `reasoning` (`dev-bh-reas-08` thiếu một nửa hệ số khi sinh đôi; `dev-bh-reas-12` áp sai mốc năm). Bốn câu từ chối thừa đều thuộc Luật BHXH. So với vòng 25 (bộ `smoke`: từ chối thừa 10% ở câu có đoạn vàng, từ chối đúng 8/8), kết quả cùng cỡ: mô hình 4B tại chỗ cho câu đúng ~75% và nhiều lỗi tính toán.
 - Giới hạn: lấy 10 câu đầu mỗi loại (không ngẫu nhiên), n = 40 trong phạm vi và 10 ngoài phạm vi (khoảng tin cậy rộng), một giám khảo cùng họ mô hình với người soạn câu hỏi, giám khảo không tra lại điều luật, câu trả lời bị cắt ở 200 token và 300 ký tự khi chấm. Độ trễ ~2–4 phút mỗi câu trên CPU không AMX là chậm hơn nhiều so với máy AMX (~1 phút); mô hình 4B tại chỗ chỉ để thử, không dùng sản xuất.
+
+### Vòng 33b — faithfulness của 50 câu trả lời `dev`
+
+Cùng 50 câu trả lời của vòng 33. Ngữ cảnh mà mô hình đã nhận (5 đoạn của pipeline mặc định) được tính lại bằng cùng cấu hình (truy xuất xác định; `answer_eval` chưa lưu ngữ cảnh khi chạy, nay đã lưu, PR #40). Một subagent Claude chỉ dựa vào ngữ cảnh, tách các khẳng định thực chất của mỗi câu trả lời và kiểm có được ngữ cảnh hỗ trợ không (không xét đúng sự thật).
+
+| Phán quyết | số câu | trong 36 câu trả lời |
+|---|---|---|
+| bám trọn (`faithful`) | 29 | 81% |
+| bám một phần (`partial`) | 6 | 17% |
+| không bám (`unfaithful`) | 1 | 3% |
+| từ chối, không chấm (`n/a`) | 14 | — |
+
+- Câu không bám: `dev-bh-reas-12` (nói 08 năm cuối, trong khi ngữ cảnh quy định bình quân 10 năm cuối với người bắt đầu tham gia 2007–2015) — cũng là câu bị chấm **sai** ở vòng 33.
+- Năm trong sáu câu "một phần" đưa thêm điều kiện hoặc con số không có trong 5 đoạn (ví dụ yêu cầu bản sao phải công chứng, tuổi nghỉ hưu, thời hạn 20 ngày lấy từ điều khác), tức mô hình thêm từ kiến thức nền hoặc lẫn điều; một câu (`dev-bh-reas-08`) kết luận 2 lần mức tham chiếu cho sinh đôi trong khi Điều 58 là 2 lần cho **mỗi** con.
+- Giới hạn: n = 36, một giám khảo cùng họ mô hình với mô hình viết câu hỏi, câu trả lời bị cắt ở `num_predict` 200 nên giám khảo chỉ chấm phần hiển thị; faithfulness không phải đúng sự thật (xem độ đúng ở vòng 33: 75% đúng).
