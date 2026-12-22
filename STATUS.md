@@ -2,7 +2,7 @@
 
 > **Quy tắc bất biến:** Mọi ô trong **Benchmark Ledger** dưới đây **tuyệt đối không được điền số ước lượng**. Toàn bộ chỉ số khởi tạo là `TBD` và chỉ được cập nhật sau khi chạy script kiểm chứng thực tế kèm **Git SHA**, **Hardware Profile** và đường dẫn artifact JSON/Log tái lập. Số liệu trong [docs/research/](./docs/research/) là nghiên cứu trước khi code, **không** chép sang đây.
 
-Last updated: `2026-12-20` (khởi tạo repo; sửa theo [audit 2026-12-20](./docs/audits/2026-12-20-AUDIT-REPORT.md))
+Last updated: `2026-12-22` (số đo `dev` đầu tiên vào Ledger §2.1–2.2; khởi tạo repo `2026-12-20`; sửa theo [audit 2026-12-20](./docs/audits/2026-12-20-AUDIT-REPORT.md))
 
 ---
 
@@ -23,6 +23,8 @@ Last updated: `2026-12-20` (khởi tạo repo; sửa theo [audit 2026-12-20](./d
 
 | Chỉ số | Bộ dữ liệu / Split | Kết quả thực đo | Git SHA / Artifact |
 |---|---|---|---|
+| Hit@5 / MRR@5, truy xuất mặc định (lai + RRF, không xếp hạng lại), 125 câu trong phạm vi, trúng khi đoạn trả về chứa `gold_span` | `dev` do model soạn ([ADR-010](./docs/adr/ADR-010-bo-dev-held-out-do-subagent-soan.md)) | **0,952 / 0,852** | `3f44faa`; `bench.pipeline_eval`; Hardware Profile ở §2.2; `summary.json` sha256 `e67fe3e0…` (tệp ngoài repo, tạm thời) |
+| Như trên, thêm xếp hạng lại `mMiniLMv2` (cấu hình mã mặc định khi bật) | `dev` do model soạn | 0,960 / 0,862; dMRR so với không xếp hạng lại **+0,010 [−0,009; +0,030]** (chưa có ý nghĩa thống kê) | `3f44faa`; cùng lần chạy |
 | Recall@20 (mốc A) | `dev` | `TBD` | `TBD` |
 | nDCG@10 sau xếp hạng lại | `dev` | `TBD` | `TBD` |
 | Faithfulness câu trả lời LLM | `dev` | `TBD` | `TBD` |
@@ -37,6 +39,7 @@ Last updated: `2026-12-20` (khởi tạo repo; sửa theo [audit 2026-12-20](./d
 
 | Mốc / Khâu | Cấu hình | Hardware Profile | Kết quả thực đo | Git SHA / Artifact |
 |---|---|---|---|---|
+| Truy xuất trong tiến trình (nhúng câu hỏi + BM25 + vector + RRF; **không** gồm HTTP, không LLM), 125 câu `dev`, một lần chạy (lặp 1) | mặc định, không xếp hạng lại, float32 (`DOCU_DTYPE=auto`) | VM 4 vCPU `Intel Xeon @ 2,80 GHz` (`avx2`/`avx512f`, **không có AMX**), dùng chung, kho 223 đoạn | p50 **376 ms**, p95 **480 ms** (có xếp hạng lại `mMiniLMv2` ở 47% câu: p50 438 ms, p95 1456 ms) | `3f44faa`; `bench.pipeline_eval`; `summary.json` sha256 `e67fe3e0…` (tệp ngoài repo, tạm thời) |
 | Mốc A (đoạn trích có dẫn nguồn) | `TBD` | `TBD` | `TBD` | `TBD` |
 | Mã hóa câu hỏi | `TBD` | `TBD` | `TBD` | `TBD` |
 | BM25 + vector + RRF | `TBD` | `TBD` | `TBD` | `TBD` |
