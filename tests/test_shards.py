@@ -164,3 +164,27 @@ def test_service_with_tenant_sharding(tmp_path):
             ingestor=fake_ingestor,
             embedder_id="bag-v1",
         )
+
+
+def test_warm_reaches_every_shard_and_start_up_warms_the_index(tmp_path):
+    emb = BagEmbedder()
+    index = make_sharded(emb)
+    assert all(s._bm25._main is None for s in index._shards.values())
+    index.warm()
+    assert all(s._bm25._main is not None for s in index._shards.values())
+
+    env_vars = {
+        "DOCU_API_KEYS": json.dumps({"k" * 20: {"tenant": "t1"}}),
+        "DOCU_DATA_DIR": str(tmp_path / "data"),
+    }
+    first = build_state(env_vars, Bag(), None, embedder_id="bag-v1")
+    from docu.pipeline import DocumentRecord as Record
+
+    first.index.add_document(
+        Record("d", "t1", "v1"), [chunk("d", 0, "nghi phep")], [[1.0] * 7]
+    )
+    assert first.persist is not None
+    first.persist()
+    reloaded = build_state(env_vars, Bag(), None, embedder_id="bag-v1")
+    assert isinstance(reloaded.index, HybridIndex)
+    assert reloaded.index._bm25._main is not None  # built at start-up, not by a query

@@ -91,6 +91,10 @@ class ShardedIndex:
         parts = sorted(f"{t}:{s.index_version}" for t, s in self._shards.items())
         return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
+    def warm(self) -> None:
+        for shard in self._shards.values():
+            shard.warm()
+
     # -- persistence -----------------------------------------------------------
 
     def save(self, directory: Path, embedder_id: str = "") -> None:
