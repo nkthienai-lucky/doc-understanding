@@ -87,3 +87,13 @@
 - What happened: phân tích PDF bằng Docling trong container (287 khối) khác venv phát triển (1169 khối) với cùng phiên bản `docling`; truy xuất trên khối của container thấp hơn (MRR@5 gốc 0,801 so với 0,880). Mọi benchmark trước đó đo bằng venv phát triển.
 - Why: ảnh container không có phông chữ; PDF luật dùng Times New Roman không nhúng nên trang dựng ảnh cho mô hình bố cục mất chữ (đã xác định: thêm `fonts-liberation` cho 1169 khối).
 - Next time: kiểm đếm khối trên một PDF mẫu trong chính ảnh triển khai trước khi tin số benchmark; cài phông trong ảnh (đã sửa ở `Dockerfile`); thêm kiểm tra hồi quy phân tích PDF vào CI.
+
+2026-12-22 [WARNING]
+- What happened: hai khóa API của cổng LLM ngoài được dán thẳng vào cuộc trò chuyện; một khóa bị từ chối khi gọi chat (`Invalid or disabled ClientApiKey`) dù `GET /v1/models` vẫn trả 200. Khóa dùng được chỉ được lưu trong tệp quyền 600 ở thư mục tạm của phiên, xóa sau khi đo; repo không chứa khóa.
+- Why: kiểm tra bằng danh sách mô hình không chứng minh khóa gọi được chat; khóa dán vào chat coi như đã lộ.
+- Next time: thử một lời gọi chat nhỏ (một từ) trước khi chạy đo dài; nhận khóa qua `request_credential`/biến môi trường thay vì dán vào chat; đề nghị thu hồi khóa sau khi đo; ghi rõ mọi đường gọi ngoài cổng nội bộ (ADR-004) là ngoại lệ đo thử trên dữ liệu công khai.
+
+2026-12-22 [SUCCESS]
+- What happened: vòng 1 tinh chỉnh trên `dev` đăng ký tiêu chí chấp nhận trước khi chạy (PR trước PR kết quả) và chạy được một lần; kết quả đạt tiêu chí nhưng quyết định không đổi mặc định vì độ trễ.
+- Why: tách bước "đăng ký" khỏi bước "kết quả" buộc tiêu chí có trước số đo, không điều chỉnh theo kết quả.
+- Next time: giữ quy trình hai PR cho mỗi vòng (tối đa 3 vòng cho giao thức v1; còn 2 vòng).
