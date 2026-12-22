@@ -199,3 +199,127 @@ def test_page_precheck_rejects_oversized_pdf_before_spawning_a_worker(
     )
     with pytest.raises(IngestError, match="page limit"):
         parse.parse_pdf(pdf, max_pages=10)
+
+
+# --- block extraction from Docling items, no Docling needed (fake items) ---------
+
+
+def _prov(page, start=None, end=None):
+    from types import SimpleNamespace
+
+    span = SimpleNamespace(start=start, end=end) if start is not None else None
+    return SimpleNamespace(page_no=page, charspan=span)
+
+
+def _item(label, text=None, prov=(), data=None):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(label=label, text=text, prov=list(prov), data=data)
+
+
+def test_text_and_heading_items_become_blocks_with_page_and_heading():
+    from docu.parse import _blocks_from_items
+
+    items = [
+        _item("section_header", "Điều 1.   Phạm vi", [_prov(2)]),
+        _item("text", "Nội dung điều một.", [_prov(2)]),
+        _item("text", "", [_prov(3)]),  # empty text: no block
+        _item("text", "không có trang", []),  # no provenance: dropped
+    ]
+    blocks = _blocks_from_items(items)
+    assert blocks == [
+        ("Điều 1. Phạm vi", 2, "Điều 1. Phạm vi"),
+        ("Nội dung điều một.", 2, None),
+    ]
+
+
+def test_multi_page_item_is_split_by_charspan_per_page():
+    from docu.parse import _item_blocks
+
+    text = "Đoạn đầu trang một. Đoạn tiếp trang hai."
+    item = _item("text", text, [_prov(1, 0, 19), _prov(2, 20, len(text))])
+    assert _item_blocks(item) == [
+        ("Đoạn đầu trang một.", 1, None),
+        ("Đoạn tiếp trang hai.", 2, None),
+    ]
+
+
+def test_table_cells_are_ordered_and_inherit_the_first_page():
+    from types import SimpleNamespace
+
+    from docu.parse import _item_blocks
+
+    def cell(row, col, text, page=None):
+        prov = [SimpleNamespace(page_no=page)] if page else []
+        return SimpleNamespace(start_row=row, start_col=col, text=text, prov=prov)
+
+    table = _item(
+        "table",
+        None,
+        [_prov(4)],
+        data=SimpleNamespace(
+            table_cells=[
+                cell(1, 0, "ô hàng hai"),
+                cell(0, 1, "tiêu đề B"),
+                cell(0, 0, "tiêu đề A", page=5),
+                cell(2, 0, "   "),  # blank cell is skipped
+            ]
+        ),
+    )
+    assert _item_blocks(table) == [
+        ("tiêu đề A", 5, None),
+        ("tiêu đề B", 4, None),  # no provenance of its own: the table's first page
+        ("ô hàng hai", 4, None),
+    ]
+
+
+def test_table_without_any_page_information_yields_nothing():
+    from types import SimpleNamespace
+
+    from docu.parse import _item_blocks
+
+    cell = SimpleNamespace(start_row=0, start_col=0, text="x", prov=[])
+    table = _item("table", None, [], data=SimpleNamespace(table_cells=[cell]))
+    assert _item_blocks(table) == []
+
+
+def test_stop_worker_terminates_then_kills_a_stubborn_process():
+    from docu.parse import _stop_worker
+
+    calls: list[str] = []
+
+    class Stubborn:
+        def __init__(self):
+            self.alive = True
+
+        def is_alive(self):
+            return self.alive
+
+        def terminate(self):
+            calls.append("terminate")  # ignores SIGTERM: stays alive
+
+        def kill(self):
+            calls.append("kill")
+            self.alive = False
+
+        def join(self, timeout=None):
+            calls.append("join")
+
+    _stop_worker(Stubborn(), grace_s=0)
+    assert calls == ["terminate", "join", "kill", "join"]
+
+
+def test_collect_result_reports_a_worker_that_died_silently():
+    import queue as queue_module
+
+    from docu.parse import _collect_worker_result
+
+    class Dead:
+        def is_alive(self):
+            return False
+
+        def join(self, timeout=None):
+            pass
+
+    with pytest.raises(IngestError, match="exited"):
+        _collect_worker_result(Dead(), queue_module.Queue(), timeout_s=5)
