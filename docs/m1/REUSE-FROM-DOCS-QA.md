@@ -34,7 +34,7 @@
 - **Câu hỏi chưa có mã tài liệu:** `Question` của docs-qa chỉ có `gold_pages` cho một tài liệu. Với kho nhiều tài liệu, trang bị trùng, nên đo theo `gold_spans` (đoạn văn chứa đáp án, đúng như docs/03 §3 mục 5) và thêm trường tài liệu ở phiên bản giao thức đầu tiên.
 - **Nhãn loại câu khác nhau:** docs-qa dùng `fact`, `reasoning`, `multi_chunk`, `rare_keyword`, `out_of_scope`; [docs/03 §3](../03-EVALUATION-AND-BENCHMARKS.md#3-quy-trình-tạo-bộ-câu-hỏi) dùng tra cứu, nhiều bước, tổng hợp, bảng, hình, không có đáp án. Thống nhất khi viết `eval/GUIDELINE.md`.
 - **Bỏ dấu trước khi nhúng:** docs-qa bỏ dấu cả câu hỏi lẫn đoạn trước khi tính vector, và README của docs-qa ghi việc này chưa được thử trên tiếng Việt. Mốc gốc đo đúng như vậy; ADR-007 quyết lại sau khi có số.
-- **Cổng kiểm tra:** CI chạy `pytest`; `ruff` và `mypy --strict` thêm sau khi mã được sửa cho đạt.
+- **Cổng kiểm tra:** đã xong (`2026-12-20`): `./ops/verify.sh` chạy docs gate, `ruff format --check`, `ruff check`, `mypy --strict src bench tests` và `pytest`; CI chạy đúng script này. Riêng `tests/` được nới `disallow_untyped_defs` và một số mã lỗi trong `pyproject.toml` vì dùng đối tượng giả nhỏ; `src/` và `bench/` giữ `--strict` đầy đủ.
 
 ## 4. Harness mốc gốc
 

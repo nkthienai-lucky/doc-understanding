@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from ..chunking import Chunk
 
@@ -37,6 +38,7 @@ def retrieval_metrics(
         raise ValueError("at least one gold page or span is required")
 
     relevant = [_is_relevant(chunk, set(gold_pages), gold_spans) for chunk in top]
+    covered: set[Any]
     if span_keys:
         covered = {
             span
@@ -53,7 +55,9 @@ def retrieval_metrics(
         coverage_total = len(set(gold_pages))
     recall = len(covered) / coverage_total
     precision = sum(relevant) / k
-    first_relevant = next((index for index, value in enumerate(relevant, 1) if value), None)
+    first_relevant = next(
+        (index for index, value in enumerate(relevant, 1) if value), None
+    )
     return RetrievalScores(
         recall_at_k=recall,
         precision_at_k=precision,

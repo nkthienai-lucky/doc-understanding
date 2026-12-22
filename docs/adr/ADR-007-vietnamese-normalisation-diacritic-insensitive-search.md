@@ -21,3 +21,7 @@ Bản M0 không xử lý câu gõ không dấu, gõ sai, mã cũ (TCVN3/VNI) hay
 
 ## Cổng thử trên `dev`
 Trên `dev-unaccented`, Recall@20 của tìm lai đạt ít nhất 90% so với câu có dấu; không giảm trên `dev` có dấu; p50 BM25 mỗi 1 triệu đoạn được ghi vào Ledger.
+
+## Cập nhật bằng chứng (`2026-12-21`)
+
+Đo trên bộ `smoke` và bộ câu hỏi diễn đạt lại ([vòng 16](../benchmarks/2026-12-21-m1-rerank-experiments.md)): với bộ nhúng đa ngôn ngữ, **bỏ dấu trước khi nhúng làm hại** tìm kiếm ngữ nghĩa (Hit@5 diễn đạt lại 0,18 so với 0,74 khi giữ dấu cùng Qwen3-Embedding). Hướng "không phân biệt dấu" nên thực hiện ở tầng từ vựng (BM25 đã lập chỉ mục cả dạng có dấu và không dấu) chứ không phải ở bộ nhúng; câu hỏi gõ không dấu vẫn được BM25 phục vụ. Đã đo câu không dấu ([vòng 17](../benchmarks/2026-12-21-m1-rerank-experiments.md)): không xử lý thì vector sụp đổ (Hit@5 0,29 / 0,07), nên mã **khôi phục dấu** từ thống kê kho trước khi nhúng và dùng trọng số lai riêng, đưa Hit@5 lên 0,96 (bộ gốc) và 0,56 (bộ diễn đạt lại); ADR giữ nguyên trạng thái `Accepted`, số trên `dev-unaccented` thật vẫn cần.

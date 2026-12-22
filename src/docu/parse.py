@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import time
 from pathlib import Path
 from queue import Empty
@@ -20,7 +21,11 @@ def _item_blocks(item: Any) -> list[tuple[str, int | None, str | None]]:
     if "table" in label:
         cells = getattr(getattr(item, "data", None), "table_cells", []) or []
         ordered = sorted(
-            cells, key=lambda cell: (getattr(cell, "start_row", 0), getattr(cell, "start_col", 0))
+            cells,
+            key=lambda cell: (
+                getattr(cell, "start_row", 0),
+                getattr(cell, "start_col", 0),
+            ),
         )
         entries = []
         for cell in ordered:
@@ -35,20 +40,29 @@ def _item_blocks(item: Any) -> list[tuple[str, int | None, str | None]]:
         texts = [text for text, _ in entries]
     else:
         entries = []
-        texts = [normalize_text(str(raw_text))] if raw_text and str(raw_text).strip() else []
+        texts = (
+            [normalize_text(str(raw_text))]
+            if raw_text and str(raw_text).strip()
+            else []
+        )
     heading = texts[0] if "section_header" in label or "heading" in label else None
     provenance = getattr(item, "prov", None) or []
     pages = [getattr(prov, "page_no", None) for prov in provenance]
     pages = [page for page in pages if isinstance(page, int)]
     if not pages and not any(page is not None for _, page in entries):
         return []
-    spans = [
+    spans: list[Any] = [
         getattr(prov, "charspan", None)
         for prov in provenance
         if isinstance(getattr(prov, "page_no", None), int)
     ]
-    if len(texts) == 1 and len(pages) > 1 and all(
-        span is not None and hasattr(span, "start") and hasattr(span, "end") for span in spans
+    if (
+        len(texts) == 1
+        and len(pages) > 1
+        and all(
+            span is not None and hasattr(span, "start") and hasattr(span, "end")
+            for span in spans
+        )
     ):
         full = str(raw_text)
         return [
@@ -59,8 +73,13 @@ def _item_blocks(item: Any) -> list[tuple[str, int | None, str | None]]:
     if "table" in label:
         # A cell without its own provenance inherits the table's first page, or
         # the first cell page when the table item itself carries none.
-        fallback = pages[0] if pages else next((p for _, p in entries if p is not None), None)
-        return [(text, page if page is not None else fallback, heading) for text, page in entries]
+        fallback = (
+            pages[0] if pages else next((p for _, p in entries if p is not None), None)
+        )
+        return [
+            (text, page if page is not None else fallback, heading)
+            for text, page in entries
+        ]
     return [(text, pages[0], heading) for text in texts]
 
 
@@ -103,13 +122,15 @@ def _worker_errors() -> tuple[type[BaseException], ...]:
     a transitive dependency, so it is only added when importable.
     """
     try:
-        import httpx
+        import httpx  # type: ignore[import-not-found,unused-ignore]
     except ImportError:
         return _WORKER_ERRORS
     return (*_WORKER_ERRORS, httpx.HTTPError, httpx.InvalidURL)
 
 
-def _convert_to_blocks(path_str: str) -> tuple[list[tuple[str, int | None, str | None]], int]:
+def _convert_to_blocks(
+    path_str: str,
+) -> tuple[list[tuple[str, int | None, str | None]], int]:
     from docling.datamodel.base_models import InputFormat
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
@@ -123,7 +144,31 @@ def _convert_to_blocks(path_str: str) -> tuple[list[tuple[str, int | None, str |
     return _blocks_from_items(items), len(getattr(document, "pages", {}))
 
 
+def _lower_priority() -> None:
+    """Make the parse worker yield CPU to query serving (it is background work).
+
+    Without this, a Docling parse on the same cores pushed p99 query latency from
+    ~0.15 s to ~3.3 s (docs/benchmarks, round 21). ``DOCU_PARSE_NICE`` (default 10)
+    sets the niceness; ``DOCU_PARSE_THREADS`` (default 2) caps the parser's threads;
+    ``DOCU_PARSE_CPUS`` (optional, e.g. ``3``) pins it to those CPUs.
+    """
+    threads = os.environ.get("DOCU_PARSE_THREADS", "2")
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        os.environ[name] = threads
+    cpus = os.environ.get("DOCU_PARSE_CPUS", "")  # e.g. "3" or "2,3": pin the parser
+    if cpus:
+        try:
+            os.sched_setaffinity(0, {int(c) for c in cpus.split(",")})
+        except (OSError, ValueError, AttributeError):
+            pass
+    try:
+        os.nice(int(os.environ.get("DOCU_PARSE_NICE", "10")))
+    except (OSError, ValueError, AttributeError):  # best effort: never block parsing
+        pass
+
+
 def _parse_worker(path_str: str, queue: Any) -> None:
+    _lower_priority()
     errors = _worker_errors()
     try:
         blocks, page_count = _convert_to_blocks(path_str)
@@ -132,7 +177,7 @@ def _parse_worker(path_str: str, queue: Any) -> None:
         queue.put(("error", f"{type(exc).__name__}: {exc}"))
 
 
-def _collect_worker_result(process: mp.Process, queue: Any, timeout_s: int) -> Any:
+def _collect_worker_result(process: Any, queue: Any, timeout_s: int) -> Any:
     deadline = time.monotonic() + timeout_s
     while True:
         remaining = deadline - time.monotonic()
@@ -151,7 +196,7 @@ def _collect_worker_result(process: mp.Process, queue: Any, timeout_s: int) -> A
         return message
 
 
-def _stop_worker(process: mp.Process, grace_s: float = 5.0) -> None:
+def _stop_worker(process: Any, grace_s: float = 5.0) -> None:
     """Terminate a still-running worker and reap it so no zombie is left."""
     if process.is_alive():
         process.terminate()

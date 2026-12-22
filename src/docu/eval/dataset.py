@@ -47,8 +47,8 @@ class Question:
                 text=str(data["text"]),
                 ground_truth=str(data["ground_truth"]),
                 category=data["category"],  # type: ignore[arg-type]
-                gold_pages=list(data.get("gold_pages", [])),  # type: ignore[arg-type]
-                gold_spans=list(data.get("gold_spans", [])),  # type: ignore[arg-type]
+                gold_pages=list(data.get("gold_pages", [])),  # type: ignore[call-overload]
+                gold_spans=list(data.get("gold_spans", [])),  # type: ignore[call-overload]
                 author_date=str(data["author_date"]),
                 split=data["split"],  # type: ignore[arg-type]
             )
@@ -108,7 +108,9 @@ def validate_dataset(questions: list[Question]) -> None:
     categories = {question.category for question in questions}
     if categories != set(CATEGORIES):
         missing = sorted(set(CATEGORIES) - categories)
-        raise DatasetError(f"dataset is missing required categories: {', '.join(missing)}")
+        raise DatasetError(
+            f"dataset is missing required categories: {', '.join(missing)}"
+        )
 
     out_of_scope_count = sum(
         question.category == "out_of_scope" for question in questions
@@ -117,7 +119,11 @@ def validate_dataset(questions: list[Question]) -> None:
         raise DatasetError("dataset must contain at least 6 out-of-scope questions")
 
     for question in questions:
-        if not question.id.strip() or not question.text.strip() or not question.ground_truth.strip():
+        if (
+            not question.id.strip()
+            or not question.text.strip()
+            or not question.ground_truth.strip()
+        ):
             raise DatasetError(f"question {question.id!r} has an empty required field")
         if question.category == "out_of_scope":
             if question.gold_pages or question.gold_spans:
@@ -160,16 +166,26 @@ def _split_payload(questions: list[Question]) -> dict[str, list[str]]:
 
 
 def _split_hash(splits: dict[str, list[str]]) -> str:
-    serialized = json.dumps(splits, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    serialized = json.dumps(
+        splits, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 def _content_payload(questions: list[Question]) -> list[dict[str, object]]:
-    return [question.to_dict() for question in sorted(questions, key=lambda question: question.id)]
+    return [
+        question.to_dict()
+        for question in sorted(questions, key=lambda question: question.id)
+    ]
 
 
 def _content_hash(questions: list[Question]) -> str:
-    serialized = json.dumps(_content_payload(questions), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    serialized = json.dumps(
+        _content_payload(questions),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 

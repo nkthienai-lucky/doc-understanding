@@ -63,4 +63,4 @@ def spearman(a: list[float], b: list[float]) -> float:
     variance_b = sum((y - mean_b) ** 2 for y in ranks_b)
     if variance_a == 0 or variance_b == 0:
         return 0.0
-    return covariance / (variance_a * variance_b) ** 0.5
+    return float(covariance / (variance_a * variance_b) ** 0.5)

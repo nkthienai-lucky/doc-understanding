@@ -30,17 +30,23 @@ def _crash_worker(queue) -> None:
 def _write_minimal_pdf(path: Path, pages: int = 3) -> None:
     objects = ["1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"]
     kids = " ".join(f"{i + 3} 0 R" for i in range(pages))
-    objects.append(f"2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {pages} >>\nendobj\n")
+    objects.append(
+        f"2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {pages} >>\nendobj\n"
+    )
     for i in range(pages):
         objects.append(
             f"{i + 3} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] "
             f"/Contents {pages + 3 + i} 0 R /Resources << /Font << /F1 {2 * pages + 3} 0 R >> >> >>\nendobj\n"
         )
     font_id = 2 * pages + 3
-    objects.append(f"{font_id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
+    objects.append(
+        f"{font_id} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
+    )
     for i in range(pages):
         stream = f"BT /F1 18 Tf 40 200 Td (Page {i + 1}) Tj ET"
-        objects.append(f"{pages + 3 + i} 0 obj\n<< /Length {len(stream)} >>\nstream\n{stream}\nendstream\nendobj\n")
+        objects.append(
+            f"{pages + 3 + i} 0 obj\n<< /Length {len(stream)} >>\nstream\n{stream}\nendstream\nendobj\n"
+        )
     body = "%PDF-1.4\n" + "".join(objects) + "%%EOF\n"
     path.write_bytes(body.encode("ascii"))
 
@@ -104,7 +110,9 @@ def test_empty_or_image_only_pdf_raises_ingest_error(tmp_path: Path) -> None:
         parse_pdf(pdf)
 
 
-def test_parse_pdf_wraps_read_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_parse_pdf_wraps_read_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     pdf = tmp_path / "unreadable.pdf"
     _write_minimal_pdf(pdf, pages=1)
 
@@ -142,3 +150,35 @@ def test_encrypt_marker_in_trailer_is_detected(tmp_path: Path) -> None:
     )
     with pytest.raises(IngestError, match="encrypted"):
         parse_pdf(pdf)
+
+
+def test_parse_worker_lowers_its_priority_and_thread_count(monkeypatch):
+    import os
+
+    from docu import parse
+
+    niceness = []
+    monkeypatch.setattr(os, "nice", lambda n: niceness.append(n))
+    monkeypatch.setenv("DOCU_PARSE_NICE", "7")
+    monkeypatch.setenv("DOCU_PARSE_THREADS", "3")
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    parse._lower_priority()
+    assert niceness == [7]
+    assert os.environ["OMP_NUM_THREADS"] == "3"
+    monkeypatch.setattr(os, "nice", lambda n: (_ for _ in ()).throw(OSError()))
+    parse._lower_priority()  # best effort: never raises
+
+
+def test_parse_worker_pins_cpus_when_asked(monkeypatch):
+    import os
+
+    from docu import parse
+
+    pinned = []
+    monkeypatch.setattr(os, "nice", lambda n: None)
+    monkeypatch.setattr(os, "sched_setaffinity", lambda pid, cpus: pinned.append(cpus))
+    monkeypatch.setenv("DOCU_PARSE_CPUS", "2,3")
+    parse._lower_priority()
+    assert pinned == [{2, 3}]
+    monkeypatch.setenv("DOCU_PARSE_CPUS", "x")
+    parse._lower_priority()  # invalid values are ignored

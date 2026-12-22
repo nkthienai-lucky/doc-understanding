@@ -274,7 +274,13 @@ def test_api_generation_transport_error_has_no_chain(monkeypatch):
 
 @pytest.mark.parametrize(
     "raw",
-    [b"<html>oops", b"\xff\xfe", b"[]", b'{"message": {}}', b'{"message": {"content": 5}}'],
+    [
+        b"<html>oops",
+        b"\xff\xfe",
+        b"[]",
+        b'{"message": {}}',
+        b'{"message": {"content": 5}}',
+    ],
 )
 def test_malformed_ollama_body_raises_generator_error(
     monkeypatch: pytest.MonkeyPatch, raw: bytes
@@ -302,3 +308,55 @@ def test_partial_answer_starting_like_abstention_is_not_an_abstention():
     raw = "Tài liệu không có đủ thông tin để trả lời đầy đủ, nhưng nêu rằng X là Y [1]."
     parsed = parse_answer(raw, n_contexts=3)
     assert parsed.abstained is False and parsed.cited == [1]
+
+
+def test_openai_generator_stream_yields_content_deltas(monkeypatch):
+    import docu.provider_http as http
+    from docu.generation import GeneratorError, OpenAICompatibleGenerator
+
+    events = [
+        {"choices": [{"delta": {"role": "assistant"}}]},
+        {"choices": [{"delta": {"content": "Xin "}}]},
+        {"choices": [{"delta": {"content": "chào [1]"}}]},
+        {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+    ]
+    seen = {}
+
+    def fake(url, token, payload, timeout):
+        seen.update(payload=payload)
+        yield from events
+
+    monkeypatch.setattr(http, "post_json_stream", fake)
+    gen = OpenAICompatibleGenerator("https://host/v1", "m", "private-token-123")
+    assert list(gen.stream([{"role": "user", "content": "x"}])) == ["Xin ", "chào [1]"]
+    assert seen["payload"]["stream"] is True
+
+    def empty(url, token, payload, timeout):
+        yield {"choices": [{"delta": {}}]}
+
+    monkeypatch.setattr(http, "post_json_stream", empty)
+    with pytest.raises(GeneratorError):
+        list(gen.stream([]))
+
+    def boom(url, token, payload, timeout):
+        raise http.ProviderHTTPError("private-token-123 leaked")
+        yield {}
+
+    monkeypatch.setattr(http, "post_json_stream", boom)
+    with pytest.raises(GeneratorError) as caught:
+        list(gen.stream([]))
+    assert "private-token" not in str(caught.value)
+
+
+def test_stream_ignores_usage_only_and_null_delta_events(monkeypatch):
+    import docu.provider_http as http
+    from docu.generation import OpenAICompatibleGenerator
+
+    events = [
+        {"choices": [{"delta": None}]},
+        {"choices": [{"delta": {"content": "Chào [1]"}}]},
+        {"choices": [], "usage": {"total_tokens": 5}},
+    ]
+    monkeypatch.setattr(http, "post_json_stream", lambda *a, **k: iter(events))
+    gen = OpenAICompatibleGenerator("https://host/v1", "m", "private-token-123")
+    assert list(gen.stream([])) == ["Chào [1]"]

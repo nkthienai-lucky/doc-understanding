@@ -112,3 +112,25 @@ Xem [ADR-004](./adr/ADR-004-local-retrieval-optional-api-llm.md). Tìm kiếm, x
 ## 9. Câu hỏi còn mở ảnh hưởng kiến trúc
 
 Q1 (kích thước kho), Q2 (QPS), Q3 (mốc nào là "dưới 1 giây"), Q4 (loại tài liệu), Q8 (quyền truy cập, tenant), Q9 (máy mục tiêu, ngân sách). Xem [STATUS.md §3](../STATUS.md#3-câu-hỏi-mở-chặn-m1).
+
+## Hiện trạng triển khai (`2026-12-21`)
+
+Phần dưới đây ghi **cái đã chạy được** để tách khỏi thiết kế ở trên; số đo ở [docs/benchmarks/](./benchmarks/) (bộ `smoke` do model soạn, máy 4 vCPU dùng chung; chưa phải số Ledger).
+
+| Thành phần | Mã | Trạng thái |
+|---|---|---|
+| Phân tích PDF + chia đoạn 512/64 từ | `docu.parse`, `docu.chunking` | chạy; Docling, ~2 phút cho 90 trang |
+| Nhúng | `docu.models.SentenceEmbedder` (mặc định `AITeamVN/Vietnamese_Embedding`, bge-m3 tinh chỉnh, bf16, **giữ dấu**; đổi bằng `DOCU_EMBED_MODEL`) | chạy trong tiến trình; giữ dấu nhất quán hơn hẳn bỏ dấu (Hit@5 bộ diễn đạt lại 0,74 so với 0,18 với cùng Qwen3), xem [vòng 16](./benchmarks/2026-12-21-m1-rerank-experiments.md) |
+| Tìm lai + RRF | `docu.pipeline.HybridIndex`, `docu.sparse` (BM25 ngược), `docu.bm25` (tokenizer) | chạy; BM25 13 ms ở 60 nghìn đoạn (trước 1357 ms), vector chính xác 36 ms ở 500 nghìn đoạn ([docs/benchmarks](./benchmarks/2026-12-21-scaling.md)); mở rộng tới ~500 nghìn đoạn chưa đo trọn pipeline |
+| Xếp hạng lại | `docu.models.CrossEncoderReranker` (mMiniLMv2, bf16/AMX), tùy chọn `DOCU_RERANK=1` | **tắt mặc định**: với bộ nhúng đúng không đo được lợi ích (dMRR −0,006…+0,005, CI chứa 0) và tốn ~150 ms |
+| Lọc quyền (ADR-005) | lọc **trước** top-k trong cả vector lẫn BM25; khóa bộ đệm theo `tenant + acl_scope + index_version`, kiểm lại quyền khi trúng | chạy, có test rò rỉ quyền |
+| Dịch vụ HTTP | `docu.service`, `docu.serve` | chạy; khóa API → tenant/nhóm; một luồng suy luận chuyên dụng hai mức ưu tiên (`docu.ops.InferenceThread`: truy vấn trước, nhúng khi nạp sau, lô 2 đoạn) |
+| Chia mảnh theo tenant | `docu.shards.ShardedIndex` (`DOCU_SHARD_BY_TENANT=1`) | chạy, có test; 200 nghìn đoạn/10 tenant: 7,5 → 13,8 QPS; 500 nghìn đoạn: p99 183–272 ms so với 483–800 ms khi nạp liên tục |
+| Nạp nền | `docu.jobs`, bộ phân tích `nice 10` + 2 luồng (`DOCU_PARSE_*`) | chạy; **chưa cô lập hoàn toàn**: Docling thật + nhúng khi nạp trong cùng tiến trình đưa p99 truy vấn lên ~0,6 s (từ 0,15 s). Triển khai thật nên chạy nạp trên bản sao/vCPU riêng (ghim lõi trong cùng tiến trình đã đo: không giúp, vòng 21c) |
+| Tạo sinh | `docu.generation` + `docu.provider_http` qua gateway (ADR-004) | **chưa kiểm với gateway thật**; tắt mặc định |
+| Câu hỏi sinh lúc nạp (ADR-006) | `docu.synth` | pilot không có lợi ích có ý nghĩa; **không** nằm trong đường truy vấn |
+| Bộ định tuyến, bộ đệm câu trả lời gần nghĩa (M4), OCR/bản scan | — | chưa làm |
+
+**Số thực đo của pipeline** (4 vCPU, `bench/pipeline_eval.py`, cấu hình mặc định, 192 câu gốc + diễn đạt lại): truy xuất p50 `38–43 ms` / p95 `44–50 ms`; Hit@5 / MRR@5 `0,958 / 0,871` (gốc) và `0,802 / 0,679` (diễn đạt lại). Qua HTTP (cache và giới hạn tốc độ tắt): 1 client p50 `58–61 ms` / p95 `71 ms`, thông lượng bão hòa **~17–19 QPS**; mức khởi đầu 5 QPS (Q2) có dư địa ~3,5 lần **với kho 223 đoạn**; ở **500 nghìn đoạn** (kho tổng hợp, bộ nhúng thật) thông lượng bão hòa ~6,1–6,6 QPS từ 2 client (p95 422 ms ở 2 client, 287 ms ở 1 client) sau khi chuyển phép nhân vector sang `torch` và đặt `OPENBLAS_NUM_THREADS=1`, nên mức 5 QPS đạt với ~25% dư địa; mức cao hơn cần nhiều bản sao hoặc ≥ 8 vCPU ([scaling](./benchmarks/2026-12-21-scaling.md)). Số cũ (cấu hình có cross-encoder, ~5 QPS) đã thay thế.  
+
+**Giới hạn đã biết:** một worker (model trong tiến trình); nạp tài liệu chặn truy vấn khi đang nhúng; vector tìm chính xác O(số đoạn) (ổn tới ~500 nghìn đoạn, ANN/int8 cho hơn nữa); chưa có giới hạn tốc độ theo khóa (nên đặt ở gateway/ingress). `Dockerfile` đã build và chạy thử (`2026-12-21`): image 3,1 GB, chạy với uid 10001, nạp lại chỉ mục từ volume `/data` (cùng `index_version`, cùng Hit@5/MRR@5), ~1,9 GiB RAM, p50 249 ms / p95 360 ms ở 1 client; đã thêm job build vào CI nhưng job đó chưa chạy trên GitHub.

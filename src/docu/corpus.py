@@ -49,4 +49,9 @@ def check_diacritics(
     nfd_chars = sum(unicodedata.normalize("NFD", c) != c for c in visible_text)
     nfd_ratio = nfd_chars / max(text_chars, 1)
     ratio = valid / len(syllables)
-    return DiacriticReport(ratio, nfd_ratio, text_chars, ratio >= min_ratio and text_chars >= min_text_chars)
+    return DiacriticReport(
+        ratio,
+        nfd_ratio,
+        text_chars,
+        ratio >= min_ratio and text_chars >= min_text_chars,
+    )

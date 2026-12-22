@@ -1,0 +1,616 @@
+"""Hybrid retrieval pipeline: permission-scoped index, RRF, optional rerank, cache.
+
+Implements the configuration that won the M1/M2 experiments
+(docs/benchmarks/2026-12-21-m1-rerank-experiments.md) behind small protocols so
+the models can be swapped or faked in tests:
+
+* vector + BM25 candidates, fused with reciprocal rank fusion;
+* a cross-encoder rerank of the top ``rerank_n`` fused candidates, skipped when
+  the vector and BM25 rankings agree on the first chunk;
+* ADR-005: the permission filter runs *inside* both searches (never after the
+  top-k cut), and cached results are keyed by tenant, ACL scope and index
+  version and re-checked against the caller's permissions on every hit.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import statistics
+import threading
+import time
+import uuid
+from collections import OrderedDict
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass, field
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol
+
+import numpy as np
+import numpy.typing as npt
+
+from .accents import AccentRestorer, is_unaccented
+from .bm25 import reciprocal_rank_fusion
+from .chunking import Chunk
+from .corpus import normalize_text
+from .sparse import SparseBM25
+from .types import Hit
+
+if TYPE_CHECKING:
+    from .shards import ShardedIndex
+
+
+def _numpy_matmul(
+    matrix: npt.NDArray[np.float32], query: npt.NDArray[np.float32]
+) -> npt.NDArray[np.float32]:
+    return matrix @ query
+
+
+def _run_here[T](work: Callable[[], T]) -> T:
+    return work()
+
+
+class Embedder(Protocol):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
+
+    def embed_query(self, query: str) -> list[float]: ...
+
+
+class Reranker(Protocol):
+    def score(self, query: str, passages: Sequence[str]) -> Sequence[float]: ...
+
+
+@dataclass(frozen=True)
+class RetrievalConfig:
+    candidates: int = 50
+    rerank_n: int = 6
+    # Weight of the fused (RRF) rank prior added to the z-scored reranker score:
+    # 0 = pure rerank order. Chosen by cross-validation on the smoke set
+    # (docs/benchmarks/2026-12-21-m1-rerank-experiments.md, round 14).
+    rank_prior_weight: float = 4.0
+    top_k: int = 5
+    # Fusion chosen on 192 questions (smoke + paraphrased) with the dense model
+    # that wins there (docs/benchmarks, round 16). Dense-led: with a good embedder
+    # the BM25-heavy weights of round 15 *hurt* paraphrased questions.
+    rrf_k: int = 10
+    vector_weight: float = 2.0
+    bm25_weight: float = 0.5
+    # An unaccented query is restored (see docu.accents) before the dense search and
+    # leans a bit more on BM25, whose tokens are accent-insensitive (round 17).
+    restore_accents: bool = True
+    unaccented_bm25_weight: float = 1.0
+    skip_rerank_when_agree: bool = True
+    cache_size: int = 1024
+
+    def __post_init__(self) -> None:
+        if min(self.candidates, self.top_k, self.rrf_k) <= 0:
+            raise ValueError("candidates, top_k and rrf_k must be positive")
+        if self.rerank_n < 0 or self.cache_size < 0:
+            raise ValueError("rerank_n and cache_size must not be negative")
+        if self.rank_prior_weight < 0 or self.vector_weight < 0 or self.bm25_weight < 0:
+            raise ValueError("weights must not be negative")
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Who is asking: one tenant and the groups they belong to."""
+
+    tenant: str
+    groups: frozenset[str] = frozenset()
+
+    @property
+    def scope_hash(self) -> str:
+        raw = self.tenant + "\x00" + "\x00".join(sorted(self.groups))
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class DocumentRecord:
+    doc_id: str
+    tenant: str
+    version: str
+    acl_groups: frozenset[str] = frozenset()  # empty: whole tenant may read
+
+    def readable_by(self, principal: Principal) -> bool:
+        if self.tenant != principal.tenant:
+            return False
+        return not self.acl_groups or bool(self.acl_groups & principal.groups)
+
+
+@dataclass
+class RetrievalResult:
+    hits: list[Hit]
+    cache_hit: bool = False
+    reranked: bool = False
+    stage_ms: dict[str, float] = field(default_factory=dict)
+
+
+def canonical_query(query: str) -> str:
+    """Cache key form: NFC, collapsed whitespace, case-folded, diacritics kept.
+
+    Dense retrieval depends on diacritics, so "thu viec" and "thử việc" must not
+    share a cached result."""
+    return normalize_text(query).casefold()
+
+
+def combine_scores(scores: Sequence[float], rank_prior_weight: float) -> list[float]:
+    """z-score the reranker scores and subtract a prior that grows with fused rank.
+
+    ``total_i = z_i - weight * i / (n - 1)`` where ``i`` is the candidate's rank
+    in the fused list (0 = best). Pure reranker order at ``weight = 0``; a large
+    weight keeps the fused order.
+    """
+    n = len(scores)
+    if n == 0:
+        return []
+    mean = statistics.fmean(scores)
+    spread = statistics.pstdev(scores) or 1.0
+    denominator = max(1, n - 1)
+    return [
+        (float(score) - mean) / spread - rank_prior_weight * i / denominator
+        for i, score in enumerate(scores)
+    ]
+
+
+class HybridIndex:
+    """In-memory chunk store with exact vector search, BM25 and ACL masks.
+
+    Vectors live in a capacity-doubling buffer, so adding a document only writes at
+    the end; removing one compacts the buffer (rare). Per-mutation caches keep the
+    per-query cost independent of the number of documents.
+    """
+
+    def __init__(self) -> None:
+        self._docs: dict[str, DocumentRecord] = {}
+        self._chunks: list[Chunk] = []
+        self._buffer: npt.NDArray[np.float32] | None = None
+        self._code_buffer: npt.NDArray[np.int32] = np.zeros(0, dtype=np.int32)
+        self._code_of: dict[str, int] = {}
+        self._next_code = 0
+        self._id_map: dict[str, Chunk] | None = None
+        self._bm25 = SparseBM25()
+        self.restorer = AccentRestorer()
+        self._version: str | None = None
+        self._allowed: dict[tuple[str, frozenset[str]], set[str]] = {}
+        # Soft deletion: a removed document disappears at once (its rows lose their
+        # ACL code) and is physically dropped by ``compact`` once enough has piled up.
+        self.embedder_id = (
+            ""  # model that produced the stored vectors (checked on load)
+        )
+        self._block_of: dict[str, str] = {}
+        self._dead_blocks: list[tuple[str, int]] = []  # (block key, rows)
+        self._dead_rows = 0
+        self._generation = 0
+        self.compact_min_rows = 1000
+        self.compact_ratio = 0.2
+
+    def add_document(
+        self,
+        record: DocumentRecord,
+        chunks: Sequence[Chunk],
+        vectors: Sequence[Sequence[float] | npt.NDArray[np.float32]],
+    ) -> None:
+        if len(chunks) != len(vectors):
+            raise ValueError("chunks and vectors must have the same length")
+        if any(chunk.doc_id != record.doc_id for chunk in chunks):
+            raise ValueError("every chunk must belong to the document")
+        rows = np.asarray(vectors, dtype=np.float32).reshape(len(chunks), -1)
+        norms = np.linalg.norm(rows, axis=1, keepdims=True) if len(chunks) else rows
+        if len(chunks) and bool((norms == 0).any()):
+            raise ValueError("zero vector")
+        existing = self._docs.get(record.doc_id)
+        if existing is not None and existing.tenant != record.tenant:
+            # Defence in depth: a document id must never move between tenants.
+            raise ValueError("document id belongs to another tenant")
+        if (
+            len(chunks)
+            and self._buffer is not None
+            and rows.shape[1] != self._buffer.shape[1]
+        ):
+            # Validate before mutating: a failed re-ingest must not lose the old rows.
+            raise ValueError("vector dimension differs from the index")
+        if existing is not None:
+            self._soft_remove(record.doc_id)
+        self._docs[record.doc_id] = record
+        code = self._next_code
+        self._next_code += 1
+        self._code_of[record.doc_id] = code
+        if len(chunks):
+            self._append(rows / norms, code)
+        self._chunks.extend(chunks)
+        if self._id_map is not None:  # keep the lookup in step instead of rebuilding it
+            self._id_map.update((c.chunk_id, c) for c in chunks)
+        self._generation += 1
+        block = f"{record.doc_id}#{self._generation}"
+        self._block_of[record.doc_id] = block
+        self._bm25.add_block(block, chunks)
+        self.restorer.add_texts(c.text for c in chunks)
+        self._invalidate()
+        self._maybe_compact()
+
+    def _append(self, rows: npt.NDArray[np.float32], code: int) -> None:
+        n = len(self._chunks)
+        needed = n + len(rows)
+        if self._buffer is None:
+            capacity = max(1024, needed)
+            self._buffer = np.zeros((capacity, rows.shape[1]), dtype=np.float32)
+            self._code_buffer = np.zeros(capacity, dtype=np.int32)
+        elif needed > len(self._buffer):
+            capacity = max(needed, 2 * len(self._buffer))
+            grown = np.zeros((capacity, self._buffer.shape[1]), dtype=np.float32)
+            grown[:n] = self._buffer[:n]
+            self._buffer = grown
+            codes = np.zeros(capacity, dtype=np.int32)
+            codes[:n] = self._code_buffer[:n]
+            self._code_buffer = codes
+        elif rows.shape[1] != self._buffer.shape[1]:
+            raise ValueError("vector dimension differs from the index")
+        self._buffer[n:needed] = rows
+        self._code_buffer[n:needed] = code
+
+    def _invalidate(self) -> None:
+        self._version = None
+        self._allowed = {}
+
+    def _soft_remove(self, doc_id: str) -> None:
+        code = self._code_of.pop(doc_id)
+        rows = int((self._code_buffer[: len(self._chunks)] == code).sum())
+        del self._docs[doc_id]
+        self._dead_blocks.append((self._block_of.pop(doc_id), rows))
+        self._dead_rows += rows
+
+    def remove_document(self, doc_id: str) -> None:
+        """Hide the document immediately; physical cleanup is amortised."""
+        if doc_id not in self._docs:
+            return
+        self._soft_remove(doc_id)
+        self._invalidate()
+        self._maybe_compact()
+
+    def _maybe_compact(self) -> None:
+        if self._dead_rows >= max(
+            self.compact_min_rows, self.compact_ratio * max(len(self._chunks), 1)
+        ):
+            self.compact()
+
+    def _live_rows(self) -> npt.NDArray[np.bool_]:
+        codes = self._code_buffer[: len(self._chunks)]
+        return np.isin(codes, np.fromiter(self._code_of.values(), dtype=np.int32))
+
+    def compact(self) -> None:
+        """Physically drop soft-deleted rows (one pass over the vectors and postings)."""
+        if not self._dead_blocks:
+            return
+        live = self._live_rows()
+        if self._buffer is not None:
+            kept = int(live.sum())
+            self._buffer[:kept] = self._buffer[: len(live)][live]
+            self._code_buffer[:kept] = self._code_buffer[: len(live)][live]
+        self._chunks = [c for c, keep in zip(self._chunks, live, strict=True) if keep]
+        self._bm25.remove_blocks([key for key, _ in self._dead_blocks])
+        self._dead_blocks = []
+        self._dead_rows = 0
+        self._id_map = None  # drop entries of removed chunks
+        self._invalidate()
+
+    @property
+    def index_version(self) -> str:
+        if self._version is None:
+            parts = sorted(
+                f"{d.doc_id}:{d.version}:{','.join(sorted(d.acl_groups))}"
+                for d in self._docs.values()
+            )
+            self._version = hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+        return self._version
+
+    def set_acl(self, doc_id: str, acl_groups: frozenset[str]) -> None:
+        """Change who may read a document without re-ingesting it.
+
+        The ACL is part of ``index_version``, so cached results of every scope are
+        invalidated together.
+        """
+        record = self._docs.get(doc_id)
+        if record is None:
+            raise KeyError(doc_id)
+        self._docs[doc_id] = DocumentRecord(
+            record.doc_id, record.tenant, record.version, acl_groups
+        )
+        self._invalidate()
+
+    def record(self, doc_id: str) -> DocumentRecord | None:
+        return self._docs.get(doc_id)
+
+    def all_chunks(self) -> list[Chunk]:
+        if not self._dead_rows:
+            return list(self._chunks)
+        live = self._live_rows()
+        return [c for c, keep in zip(self._chunks, live, strict=True) if keep]
+
+    def __len__(self) -> int:
+        return len(self._chunks) - self._dead_rows
+
+    def allowed_docs(self, principal: Principal) -> set[str]:
+        key = (principal.tenant, principal.groups)
+        cached = self._allowed.get(key)
+        if cached is None:
+            cached = {d.doc_id for d in self._docs.values() if d.readable_by(principal)}
+            self._allowed[key] = cached
+        return cached
+
+    def shard_for(self, principal: Principal) -> HybridIndex:
+        """The index that serves ``principal`` (itself; see ``ShardedIndex``)."""
+        return self
+
+    def chunk(self, chunk_id: str) -> Chunk:
+        if self._id_map is None:
+            self._id_map = {c.chunk_id: c for c in self.all_chunks()}
+        return self._id_map[chunk_id]
+
+    def _row_mask(self, allowed: set[str]) -> npt.NDArray[np.bool_]:
+        codes = self._code_buffer[: len(self._chunks)]
+        wanted = np.array([self._code_of[d] for d in allowed if d in self._code_of])
+        return np.isin(codes, wanted)
+
+    def search_vector(
+        self,
+        query_vector: Sequence[float],
+        k: int,
+        allowed: set[str],
+        matmul: Callable[
+            [npt.NDArray[np.float32], npt.NDArray[np.float32]], npt.NDArray[np.float32]
+        ]
+        | None = None,
+    ) -> list[str]:
+        if not self._chunks or not allowed or self._buffer is None:
+            return []
+        n = len(self._chunks)
+        matrix = self._buffer[:n]
+        mask = self._row_mask(allowed)
+        count = int(mask.sum())
+        if count == 0:
+            return []
+        query = np.asarray(query_vector, dtype=np.float32)
+        query = query / max(float(np.linalg.norm(query)), 1e-12)
+        if count * 4 < n:  # small readable subset: gather it, then multiply
+            rows = np.flatnonzero(mask)
+            scores = (matmul or _numpy_matmul)(matrix[rows], query)
+        else:  # large subset: one matmul over the whole matrix, no copy
+            rows = np.arange(n)
+            scores = np.where(mask, (matmul or _numpy_matmul)(matrix, query), -np.inf)
+        top = np.argpartition(-scores, min(k, len(scores)) - 1)[:k]
+        order = top[np.lexsort((rows[top], -scores[top]))]
+        return [
+            self._chunks[int(rows[i])].chunk_id for i in order if scores[i] > -np.inf
+        ]
+
+    def search_bm25(self, query: str, k: int, allowed: set[str]) -> list[str]:
+        if not self._chunks or not allowed:
+            return []
+        mask = self._row_mask(allowed)
+        return [
+            self._chunks[row].chunk_id for row, _ in self._bm25.search(query, k, mask)
+        ]
+
+    # -- persistence -----------------------------------------------------------
+    # Vectors go to a plain ``.npy`` and everything else to JSON: no pickle, so a
+    # tampered data directory cannot execute code when loaded.
+
+    def save(self, directory: Path, embedder_id: str = "") -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        meta = {
+            "embedder": embedder_id,
+            "docs": [
+                {**asdict(d), "acl_groups": sorted(d.acl_groups)}
+                for d in self._docs.values()
+            ],
+            "chunks": [asdict(c) for c in self.all_chunks()],
+        }
+        if self._buffer is None:
+            matrix = np.zeros((0, 0), dtype=np.float32)
+        elif self._dead_rows:
+            matrix = self._buffer[: len(self._chunks)][self._live_rows()]
+        else:
+            matrix = self._buffer[: len(self._chunks)]
+        save_id = uuid.uuid4().hex[:12]
+        vectors_name = f"vectors-{save_id}.npy"
+        meta["vectors"] = vectors_name
+        # The vectors file has a fresh name and is written first; ``meta.json`` (which
+        # names it) is replaced last in one atomic rename, so a crash leaves either the
+        # old consistent pair or the new one, never a new meta with old vectors.
+        for name, write in (
+            (vectors_name, lambda f: np.save(f, matrix, allow_pickle=False)),
+            (
+                "meta.json",
+                lambda f: f.write(json.dumps(meta, ensure_ascii=False).encode()),
+            ),
+        ):
+            tmp = directory / (name + ".tmp")
+            with tmp.open("wb") as handle:
+                write(handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+            tmp.replace(directory / name)  # atomic: readers never see a partial file
+        for stale in directory.glob("vectors*.npy"):
+            if stale.name != vectors_name:
+                stale.unlink(missing_ok=True)
+
+    @classmethod
+    def load(cls, directory: Path) -> HybridIndex:
+        meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
+        matrix = np.load(
+            directory / str(meta.get("vectors", "vectors.npy")), allow_pickle=False
+        )
+        if matrix.shape[0] != len(meta["chunks"]):
+            raise ValueError("index files are inconsistent")
+        index = cls()
+        index.embedder_id = str(meta.get("embedder", ""))
+        by_doc: dict[str, list[tuple[Chunk, npt.NDArray[np.float32]]]] = {}
+        for chunk_data, row in zip(meta["chunks"], matrix, strict=True):
+            chunk = Chunk(**chunk_data)
+            by_doc.setdefault(chunk.doc_id, []).append((chunk, row))
+        for doc in meta["docs"]:
+            record = DocumentRecord(
+                doc["doc_id"],
+                doc["tenant"],
+                doc["version"],
+                frozenset(doc["acl_groups"]),
+            )
+            pairs = by_doc.get(record.doc_id, [])
+            index.add_document(record, [c for c, _ in pairs], [r for _, r in pairs])
+        return index
+
+
+class Retriever:
+    """Hybrid retrieval over a :class:`HybridIndex`.
+
+    Thread-safety: ``retrieve`` may be called from many threads at once. Index
+    reads happen under ``read_lock`` (a reader/writer lock's read side in the
+    service); model work (query embedding, reranking) goes through ``run`` so the
+    caller can pin it to one inference thread without holding the index lock.
+    """
+
+    def __init__(
+        self,
+        index: HybridIndex | ShardedIndex,
+        embedder: Embedder,
+        reranker: Reranker | None = None,
+        config: RetrievalConfig | None = None,
+        read_lock: Callable[
+            [], contextlib.AbstractContextManager[Any]
+        ] = contextlib.nullcontext,
+        vector_matmul: Callable[..., Any] | None = None,
+    ) -> None:
+        # When set, the vector product runs on the inference thread (via ``run``) so it
+        # shares one thread pool with the embedder instead of competing with it.
+        self.vector_matmul = vector_matmul
+        self.index = index
+        self.embedder = embedder
+        self.reranker = reranker
+        self.config = config or RetrievalConfig()
+        self.read_lock = read_lock
+        self._cache: OrderedDict[tuple[str, str, str, str], list[Hit]] = OrderedDict()
+        self._cache_lock = threading.Lock()
+
+    def _cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
+        cfg = self.config
+        shape = (
+            f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
+            f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}/"
+            f"{cfg.vector_weight}/{cfg.bm25_weight}/{cfg.restore_accents}/"
+            f"{cfg.unaccented_bm25_weight}"
+        )
+        return (
+            principal.tenant + ":" + principal.scope_hash,
+            canonical_query(query),
+            self.index.shard_for(principal).index_version,
+            shape + (":r" if self.reranker else ":n"),
+        )
+
+    def retrieve(
+        self,
+        query: str,
+        principal: Principal,
+        run: Callable[[Callable[[], Any]], Any] = _run_here,
+    ) -> RetrievalResult:
+        cfg = self.config
+        timings: dict[str, float] = {}
+        unaccented = cfg.restore_accents and is_unaccented(query)
+
+        # A: cache and the (accent-restored) dense query, under the read lock.
+        with self.read_lock():
+            index = self.index.shard_for(principal)
+            allowed = index.allowed_docs(principal)
+            key = self._cache_key(query, principal)
+            with self._cache_lock:
+                cached = self._cache.get(key) if cfg.cache_size else None
+                if cached is not None:
+                    self._cache.move_to_end(key)
+            if cached is not None:
+                # ADR-005 §4: re-check every cited document on a hit.
+                hits = [h for h in cached if h.chunk.doc_id in allowed]
+                return RetrievalResult(hits=hits, cache_hit=True)
+            dense_query = index.restorer.restore(query) if unaccented else query
+
+        # B: model work, on the inference thread, without the index lock.
+        t0 = time.perf_counter()
+        qvec = run(partial(self.embedder.embed_query, dense_query))
+        t1 = time.perf_counter()
+
+        # C: index search; parallel with other queries' searches.
+        with self.read_lock():
+            index = self.index.shard_for(principal)  # may have changed during B
+            allowed = index.allowed_docs(principal)
+            key = self._cache_key(query, principal)
+            if self.vector_matmul is not None:
+                vector_ids = run(
+                    partial(
+                        index.search_vector,
+                        qvec,
+                        cfg.candidates,
+                        allowed,
+                        self.vector_matmul,
+                    )
+                )
+            else:
+                vector_ids = index.search_vector(qvec, cfg.candidates, allowed)
+            bm25_ids = index.search_bm25(query, cfg.candidates, allowed)
+            fused = [
+                cid
+                for cid, _ in reciprocal_rank_fusion(
+                    [vector_ids, bm25_ids],
+                    cfg.rrf_k,
+                    [
+                        cfg.vector_weight,
+                        cfg.unaccented_bm25_weight if unaccented else cfg.bm25_weight,
+                    ],
+                )
+            ]
+            agree = bool(vector_ids and bm25_ids and vector_ids[0] == bm25_ids[0])
+            rerank = (
+                self.reranker is not None
+                and cfg.rerank_n > 0
+                and len(fused) > 1
+                and not (cfg.skip_rerank_when_agree and agree)
+            )
+            shortlist = fused[: cfg.rerank_n] if rerank else []
+            shortlist_texts = [index.chunk(c).text for c in shortlist]
+            t2 = time.perf_counter()
+            timings["embed_query"] = (t1 - t0) * 1000
+            timings["search"] = (t2 - t1) * 1000
+
+            if not rerank:
+                hits = [
+                    Hit(chunk=index.chunk(cid), score=1.0 / (rank + 1))
+                    for rank, cid in enumerate(fused[: cfg.top_k])
+                ]
+
+        if rerank and self.reranker is not None:
+            reranker = self.reranker
+            scores = run(partial(reranker.score, dense_query, shortlist_texts))
+            totals = combine_scores(scores, cfg.rank_prior_weight)
+            order = sorted(range(len(shortlist)), key=lambda i: (-totals[i], i))
+            ranked = [shortlist[i] for i in order] + fused[cfg.rerank_n :]
+            timings["rerank"] = (time.perf_counter() - t2) * 1000
+            with self.read_lock():
+                index = self.index.shard_for(principal)
+                allowed = index.allowed_docs(
+                    principal
+                )  # may have changed during rerank
+                hits = []
+                for cid in ranked[: cfg.top_k]:
+                    try:
+                        chunk = index.chunk(cid)
+                    except KeyError:  # deleted while the cross-encoder ran
+                        continue
+                    if chunk.doc_id in allowed:  # ADR-005: re-check on every hit
+                        hits.append(Hit(chunk=chunk, score=1.0 / (len(hits) + 1)))
+        if cfg.cache_size:
+            with self._cache_lock:
+                self._cache[key] = hits
+                self._cache.move_to_end(key)
+                while len(self._cache) > cfg.cache_size:
+                    self._cache.popitem(last=False)
+        return RetrievalResult(hits=hits, reranked=rerank, stage_ms=timings)

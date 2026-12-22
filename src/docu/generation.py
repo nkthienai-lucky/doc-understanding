@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -142,6 +143,36 @@ class OpenAICompatibleGenerator:
         if content is None:
             raise GeneratorError("generation provider request failed")
         return content
+
+    def stream(self, messages: list[dict[str, str]]) -> Iterator[str]:
+        """Yield content deltas of a streamed completion (``stream: true``)."""
+        from . import provider_http
+
+        produced = False
+        try:
+            for event in provider_http.post_json_stream(
+                self.endpoint,
+                self.token,
+                {
+                    "model": self.model,
+                    "messages": messages,
+                    "temperature": 0,
+                    "stream": True,
+                    "max_tokens": self.max_tokens,
+                },
+                self.timeout,
+            ):
+                choices = event.get("choices") or []  # usage-only chunks have none
+                if not choices:
+                    continue
+                delta = (choices[0].get("delta") or {}).get("content")
+                if isinstance(delta, str) and delta:
+                    produced = True
+                    yield delta
+        except Exception:  # noqa: BLE001 — upstream errors may contain secrets
+            raise GeneratorError("generation provider request failed") from None
+        if not produced:
+            raise GeneratorError("generation provider request failed")
 
 
 class OllamaGenerator:

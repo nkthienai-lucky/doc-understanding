@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterator
+from typing import Any, NoReturn
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -15,7 +17,9 @@ class ProviderHTTPError(ValueError):
 
 
 class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(  # type: ignore[no-untyped-def]
+        self, req, fp, code, msg, headers, newurl
+    ):
         return None
 
 
@@ -49,36 +53,50 @@ def provider_endpoint(host: str, endpoint: str) -> str:
     return result
 
 
-def open_provider_request(request: Request, timeout: float):
+def open_provider_request(request: Request, timeout: float) -> Any:
     return build_opener(NoRedirect()).open(request, timeout=timeout)
 
 
-def _reject_constant(value):
+def _reject_constant(value: str) -> NoReturn:
     raise ValueError("nonfinite JSON")
 
 
-def post_json(url: str, token: str, payload: dict, timeout: float) -> dict:
+def _prepared_request(
+    url: str, token: str, payload: dict[str, Any], timeout: float, *, stream: bool
+) -> Request:
+    # Validate even direct transport callers, before constructing headers or opening a socket.
+    provider_endpoint(url, "embeddings")
+    if (
+        not token
+        or token != token.strip()
+        or any(ord(c) < 32 or ord(c) == 127 for c in token)
+    ):
+        raise ValueError
+    if not math.isfinite(timeout) or not 0 < timeout <= 120:
+        raise ValueError
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+        # ADR-004: the gateway's L1/L2 caches are not permission-keyed,
+        # so every call opts out of them.
+        "Cache-Control": "no-store",
+    }
+    if stream:
+        headers["Accept"] = "text/event-stream"
+    return Request(
+        url,
+        data=json.dumps(payload, allow_nan=False).encode(),
+        headers=headers,
+        method="POST",
+    )
+
+
+def post_json(
+    url: str, token: str, payload: dict[str, Any], timeout: float
+) -> dict[str, Any]:
     result = None
     try:
-        # Validate even direct transport callers, before constructing headers or opening a socket.
-        provider_endpoint(url, "embeddings")
-        if (
-            not token
-            or token != token.strip()
-            or any(ord(c) < 32 or ord(c) == 127 for c in token)
-        ):
-            raise ValueError
-        if not math.isfinite(timeout) or not 0 < timeout <= 120:
-            raise ValueError
-        request = Request(
-            url,
-            data=json.dumps(payload, allow_nan=False).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {token}",
-            },
-            method="POST",
-        )
+        request = _prepared_request(url, token, payload, timeout, stream=False)
         with open_provider_request(request, timeout) as response:
             if not 200 <= response.getcode() < 300:
                 raise ValueError
@@ -95,3 +113,41 @@ def post_json(url: str, token: str, payload: dict, timeout: float) -> dict:
     if result is None:
         raise ProviderHTTPError("provider request failed")
     return result
+
+
+def post_json_stream(
+    url: str, token: str, payload: dict[str, Any], timeout: float
+) -> Iterator[dict[str, Any]]:
+    """POST and yield the JSON object of each ``data:`` line of an SSE reply.
+
+    Stops at ``data: [DONE]``. Total bytes are capped like :func:`post_json`, and
+    any failure becomes a bare :class:`ProviderHTTPError` (no upstream detail).
+    """
+    failed = False
+    try:
+        request = _prepared_request(url, token, payload, timeout, stream=True)
+        with open_provider_request(request, timeout) as response:
+            if not 200 <= response.getcode() < 300:
+                raise ValueError
+            received = 0
+            while True:
+                line = response.readline(MAX_RESPONSE_BYTES + 1)
+                if not line:
+                    break
+                received += len(line)
+                if received > MAX_RESPONSE_BYTES:
+                    raise ValueError
+                text = line.decode("utf-8").strip()
+                if not text.startswith("data:"):
+                    continue
+                data = text[5:].strip()
+                if data == "[DONE]":
+                    return
+                body = json.loads(data, parse_constant=_reject_constant)
+                if not isinstance(body, dict):
+                    raise TypeError
+                yield body
+    except Exception:  # noqa: BLE001 — upstream errors may contain secrets
+        failed = True
+    if failed:
+        raise ProviderHTTPError("provider request failed")

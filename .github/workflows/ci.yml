@@ -17,13 +17,6 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - run: ./ops/verify.sh
-
-  pytest:
-    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -32,5 +25,19 @@ jobs:
           python-version: "3.12"
       # Docling (optional extra "parse") is not installed: the four real-PDF
       # parse tests skip, the rest of the suite needs no models or network.
-      - run: uv sync --extra test
-      - run: uv run pytest -q
+      - run: uv sync --extra dev
+      - run: uv run ./ops/verify.sh
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t docu:ci .
+      - name: Container starts and answers /healthz
+        run: |
+          docker run -d --name docu -p 8080:8080 \
+            -e DOCU_API_KEYS='{"ci-key-0123456789abcd": {"tenant": "ci"}}' docu:ci
+          for i in $(seq 1 120); do curl -fs localhost:8080/healthz && exit 0; sleep 5; done
+          docker logs docu
+          exit 1

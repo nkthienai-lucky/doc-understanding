@@ -1,6 +1,6 @@
 # M1 — Bộ tài liệu và bộ câu hỏi đầu tiên
 
-- **Trạng thái:** `M1 Proposed` — chờ chủ repo chốt người viết câu hỏi và máy đo
+- **Trạng thái:** bộ tài liệu **đã chốt** (`2026-12-20`, chủ repo chọn luật lao động); đã tải và ghi manifest ở [eval/CORPUS-MANIFEST.md](../../eval/CORPUS-MANIFEST.md); chờ chốt người viết câu hỏi và máy đo. Hướng dẫn viết câu hỏi: [eval/GUIDELINE.md](../../eval/GUIDELINE.md)
 - **Ngày:** `2026-12-20`
 
 ## 1. Bộ tài liệu đề xuất

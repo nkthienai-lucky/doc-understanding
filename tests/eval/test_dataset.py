@@ -55,7 +55,8 @@ def test_validate_requires_at_least_6_out_of_scope_and_all_categories() -> None:
 
     too_few_oos = [
         replace(q, category="fact", gold_pages=[1], gold_spans=["Evidence"])
-        if q.category == "out_of_scope" and q.id not in {"q04", "q09", "q14", "q19", "q24"}
+        if q.category == "out_of_scope"
+        and q.id not in {"q04", "q09", "q14", "q19", "q24"}
         else q
         for q in questions
     ]

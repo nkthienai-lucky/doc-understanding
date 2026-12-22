@@ -16,9 +16,7 @@ def test_recall_precision_mrr_on_hand_built_example() -> None:
         chunk("3", 9, 9, "another evidence span"),
     ]
 
-    scores = retrieval_metrics(
-        retrieved, gold_pages=[4, 9], gold_spans=[], k=3
-    )
+    scores = retrieval_metrics(retrieved, gold_pages=[4, 9], gold_spans=[], k=3)
 
     assert scores.recall_at_k == 1 / 2
     assert scores.precision_at_k == 1 / 3

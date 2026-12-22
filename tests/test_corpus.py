@@ -36,7 +36,9 @@ def test_check_diacritics_fails_when_text_layer_is_nearly_empty() -> None:
 
 
 def test_check_diacritics_passes_clean_vietnamese_and_fails_mojibake() -> None:
-    clean = check_diacritics("Tiếng Việt có nhiều dấu và âm tiết rõ ràng.", min_text_chars=1)
+    clean = check_diacritics(
+        "Tiếng Việt có nhiều dấu và âm tiết rõ ràng.", min_text_chars=1
+    )
     mojibake = check_diacritics("Tiõng ViÖt cã nhiÒu dáu vµ ©m tiÕt.", min_text_chars=1)
 
     assert clean.passed

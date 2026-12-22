@@ -73,6 +73,9 @@ def test_post_json_request(monkeypatch):
         "https://host/v1/embeddings", "private-token", {"input": ["a"]}, 3
     ) == {"ok": True}
     assert captured["headers"]["Authorization"] == "Bearer private-token"
+    assert {k.lower(): v for k, v in captured["headers"].items()}[
+        "cache-control"
+    ] == "no-store"
     assert captured["payload"] == {"input": ["a"]}
     assert captured["timeout"] == 3
 
@@ -216,3 +219,62 @@ def test_transport_rejects_unsafe_credentials_before_open(monkeypatch, url, toke
     with pytest.raises(http.ProviderHTTPError):
         http.post_json(url, token, {}, 3)
     assert calls == []
+
+
+def sse_lines(*objects, done=True, extra=()):
+    lines = [b": keep-alive\n", b"\n"]
+    for obj in objects:
+        lines += [b"data: " + json.dumps(obj).encode() + b"\n", b"\n"]
+    lines += list(extra)
+    if done:
+        lines.append(b"data: [DONE]\n")
+    return b"".join(lines)
+
+
+def delta(text):
+    return {"choices": [{"delta": {"content": text}}]}
+
+
+def test_post_json_stream_yields_events_until_done(monkeypatch):
+    from docu.provider_http import post_json_stream
+
+    captured = install_response(
+        monkeypatch, sse_lines(delta("a"), delta("b")) + b"data: {}\n"
+    )
+    events = list(
+        post_json_stream(
+            "https://host/v1/chat/completions", "private-token", {"stream": True}, 3
+        )
+    )
+    assert events == [delta("a"), delta("b")]  # nothing after [DONE]
+    headers = {k.lower(): v for k, v in captured["headers"].items()}
+    assert headers["accept"] == "text/event-stream"
+    assert headers["cache-control"] == "no-store"
+    assert headers["authorization"] == "Bearer private-token"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"data: not-json\n", b"data: [1, 2]\n", b"data: " + b"x" * 40 + b"\n"],
+)
+def test_post_json_stream_rejects_bad_payloads(monkeypatch, body):
+    import docu.provider_http as http
+    from docu.provider_http import ProviderHTTPError, post_json_stream
+
+    monkeypatch.setattr(http, "MAX_RESPONSE_BYTES", 32)
+    install_response(monkeypatch, body)
+    with pytest.raises(ProviderHTTPError) as caught:
+        list(
+            post_json_stream("https://host/v1/chat/completions", "private-token", {}, 3)
+        )
+    assert "private-token" not in str(caught.value)
+
+
+def test_post_json_stream_rejects_http_error_status(monkeypatch):
+    from docu.provider_http import ProviderHTTPError, post_json_stream
+
+    install_response(monkeypatch, sse_lines(delta("a")), status=500)
+    with pytest.raises(ProviderHTTPError):
+        list(
+            post_json_stream("https://host/v1/chat/completions", "private-token", {}, 3)
+        )

@@ -39,7 +39,9 @@ def _sections(blocks: list[Block]) -> list[tuple[str | None, list[Block]]]:
         if heading is not None:
             current_heading = heading
         if normalize_text(block.text):
-            current.append(Block(normalize_text(block.text), block.page, current_heading))
+            current.append(
+                Block(normalize_text(block.text), block.page, current_heading)
+            )
     if current:
         sections.append((current_heading, current))
     return sections
@@ -61,7 +63,9 @@ def _packed_sections(
     group: list[tuple[str, int]] = []
     for section, section_blocks in _sections(blocks):
         tokens = [
-            (token, block.page) for block in section_blocks for token in block.text.split()
+            (token, block.page)
+            for block in section_blocks
+            for token in block.text.split()
         ]
         if not tokens:
             continue

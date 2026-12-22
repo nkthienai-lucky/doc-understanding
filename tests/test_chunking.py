@@ -87,12 +87,17 @@ def test_section_larger_than_size_is_windowed_on_its_own() -> None:
 
 def test_many_tiny_headings_do_not_produce_tiny_chunks() -> None:
     blocks = [
-        Block("Exercises", page=i, heading="Exercises") if i % 2 else
-        Block(" ".join(f"t{i}_{j}" for j in range(30)), page=i, heading=f"Unit {i}")
+        Block("Exercises", page=i, heading="Exercises")
+        if i % 2
+        else Block(
+            " ".join(f"t{i}_{j}" for j in range(30)), page=i, heading=f"Unit {i}"
+        )
         for i in range(40)
     ]
 
-    chunks = chunk_blocks(blocks, "doc", size=128, overlap=16, count_tokens=count_tokens)
+    chunks = chunk_blocks(
+        blocks, "doc", size=128, overlap=16, count_tokens=count_tokens
+    )
 
     assert all(count_tokens(chunk.text) <= 128 for chunk in chunks)
     assert len(chunks) <= 6

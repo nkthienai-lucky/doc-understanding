@@ -1,0 +1,464 @@
+"""HTTP service around :mod:`docu.pipeline` (optional extra ``service``).
+
+* Auth: ``Authorization: Bearer <key>``; keys come from ``DOCU_API_KEYS`` (JSON
+  ``{"<key>": {"tenant": "t", "groups": ["g"], "ingest": false}}``). The tenant
+  and groups of the key, never anything in the request body, decide what a
+  caller may read (ADR-005).
+* ``/v1/answer`` calls the LLM only through the OpenAI-compatible gateway
+  (ADR-004) and only when ``PRIVACY_MODE=gateway`` and ``LLM_GATEWAY_URL`` are
+  set; otherwise it answers 503. Query text is never logged.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+import os
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Annotated, Any, TypeVar
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+from .chunking import Chunk
+from .corpus import fingerprint_bytes
+from .generation import ABSTAIN, build_messages, parse_answer
+from .jobs import JobRunner, QueueFullError
+from .ops import InferenceThread, Metrics, RateLimiter, RWLock
+from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
+from .shards import ShardedIndex
+from .synth import Generator
+
+log = logging.getLogger("docu.service")
+
+MAX_QUERY_CHARS = 1000
+DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+Ingestor = Callable[[bytes, str, str], tuple[list[Chunk], list[list[float]]]]
+"""``(pdf_bytes, filename, doc_id) -> (chunks, vectors)``."""
+
+
+@dataclass(frozen=True)
+class ApiKey:
+    tenant: str
+    groups: frozenset[str] = frozenset()
+    ingest: bool = False
+
+    @property
+    def principal(self) -> Principal:
+        return Principal(self.tenant, self.groups)
+
+
+def load_api_keys(raw: str | None) -> dict[str, ApiKey]:
+    """Parse ``DOCU_API_KEYS``; keys are stored only as SHA-256 digests."""
+    if not raw:
+        return {}
+    keys: dict[str, ApiKey] = {}
+    for key, spec in json.loads(raw).items():
+        if len(key) < 16:
+            raise ValueError("API keys must be at least 16 characters")
+        keys[hashlib.sha256(key.encode()).hexdigest()] = ApiKey(
+            tenant=str(spec["tenant"]),
+            groups=frozenset(map(str, spec.get("groups", []))),
+            ingest=bool(spec.get("ingest", False)),
+        )
+    return keys
+
+
+T = TypeVar("T")
+
+
+@dataclass
+class ServiceState:
+    index: HybridIndex | ShardedIndex
+    retriever: Retriever
+    api_keys: dict[str, ApiKey]
+    generator: Generator | None = None
+    ingestor: Ingestor | None = None
+    max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
+    persist: Callable[[], None] | None = None
+    rw: RWLock = field(default_factory=RWLock)
+    # One long-lived inference thread: torch ran ~1.5-2x slower in short-lived
+    # pool threads (each pays its own OpenMP warm-up), see docs/benchmarks.
+    executor: ThreadPoolExecutor | InferenceThread | None = None
+    limiter: RateLimiter = field(default_factory=lambda: RateLimiter(0.0, 1))
+    metrics: Metrics = field(default_factory=Metrics)
+    metrics_token: str = ""
+    answer_contexts: int = 5
+    jobs: JobRunner = field(default_factory=JobRunner)
+
+    def run(self, work: Callable[[], T]) -> T:
+        if self.executor is None:
+            return work()
+        return self.executor.submit(work).result()
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=MAX_QUERY_CHARS)
+
+
+class HitOut(BaseModel):
+    chunk_id: str
+    doc_id: str
+    page_start: int
+    page_end: int
+    section: str | None
+    score: float
+    text: str
+
+
+class SearchResponse(BaseModel):
+    hits: list[HitOut]
+    cache_hit: bool
+    reranked: bool
+    stage_ms: dict[str, float]
+    index_version: str
+
+
+class AnswerResponse(BaseModel):
+    answer: str
+    abstained: bool
+    citations: list[HitOut]
+
+
+def doc_id_for(tenant: str, data: bytes) -> str:
+    """Content hash namespaced by tenant: two tenants uploading the same file must
+    never share (or overwrite) one document record."""
+    return fingerprint_bytes(tenant.encode() + b"\x00" + data)[:16]
+
+
+class JobOut(BaseModel):
+    job_id: str
+    doc_id: str
+    status: str
+    chunks: int | None = None
+    error: str | None = None
+    index_version: str | None = None
+
+
+class AclBody(BaseModel):
+    acl_groups: list[str] = Field(max_length=100)
+
+
+class DocumentOut(BaseModel):
+    doc_id: str
+    chunks: int
+    index_version: str
+
+
+def _hit_out(hit: Any, rank: int) -> HitOut:
+    chunk = hit.chunk
+    return HitOut(
+        chunk_id=chunk.chunk_id,
+        doc_id=chunk.doc_id,
+        page_start=chunk.page_start,
+        page_end=chunk.page_end,
+        section=chunk.section,
+        score=float(hit.score),
+        text=chunk.text,
+    )
+
+
+def get_caller(request: Request) -> ApiKey:
+    state: ServiceState = request.app.state.docu
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(401, "missing bearer token")
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    for known, key in state.api_keys.items():
+        if hmac.compare_digest(known, digest):
+            allowed, retry = state.limiter.allow(known)
+            if not allowed:
+                state.metrics.observe_rate_limited()
+                raise HTTPException(
+                    429,
+                    "rate limit exceeded",
+                    headers={"Retry-After": str(max(1, round(retry)))},
+                )
+            return key
+    raise HTTPException(401, "invalid API key")
+
+
+Caller = Annotated[ApiKey, Depends(get_caller)]
+
+
+def create_app(state: ServiceState) -> FastAPI:
+    app = FastAPI(title="doc-understanding", docs_url=None, redoc_url=None)
+    app.state.docu = state
+    state.retriever.read_lock = state.rw.read
+
+    @app.middleware("http")
+    async def count_requests(request: Request, call_next: Callable[..., Any]) -> Any:
+        response = await call_next(request)
+        route = request.scope.get("route")
+        path = getattr(route, "path", "unmatched")  # template, never the raw URL
+        state.metrics.observe_request(f"{request.method} {path}", response.status_code)
+        return response
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    def metrics(request: Request) -> str:
+        if not state.metrics_token:
+            raise HTTPException(404, "not found")
+        header = request.headers.get("authorization", "")
+        supplied = header[7:] if header.lower().startswith("bearer ") else ""
+        if not hmac.compare_digest(supplied.encode(), state.metrics_token.encode()):
+            raise HTTPException(401, "invalid token")
+        with state.rw.read():
+            return state.metrics.render(len(state.index))
+
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz")
+    def readyz() -> dict[str, Any]:
+        with state.rw.read():
+            return {
+                "status": "ready" if len(state.index) else "empty",
+                "chunks": len(state.index),
+                "index_version": state.index.index_version,
+                "generation": state.generator is not None,
+            }
+
+    @app.post("/v1/search", response_model=SearchResponse)
+    def search(body: SearchRequest, who: Caller) -> SearchResponse:
+        start = time.perf_counter()
+
+        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
+        with state.rw.read():
+            version = state.index.index_version
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        state.metrics.observe_search(elapsed_ms, result.cache_hit, result.reranked)
+        log.info(
+            "search tenant=%s hits=%d cache=%s ms=%.0f",
+            who.tenant,
+            len(result.hits),
+            result.cache_hit,
+            elapsed_ms,
+        )
+        return SearchResponse(
+            hits=[_hit_out(h, i) for i, h in enumerate(result.hits, 1)],
+            cache_hit=result.cache_hit,
+            reranked=result.reranked,
+            stage_ms={k: round(v, 1) for k, v in result.stage_ms.items()},
+            index_version=version,
+        )
+
+    @app.post("/v1/answer", response_model=AnswerResponse)
+    def answer(body: SearchRequest, who: Caller) -> AnswerResponse:
+        if state.generator is None:
+            raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
+
+        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
+        hits = result.hits[: state.answer_contexts]
+        if not hits:
+            return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
+        try:
+            raw = state.generator.generate(build_messages(body.query, hits))
+        except Exception as error:  # noqa: BLE001 - never leak provider detail
+            log.warning("generation failed: %s", type(error).__name__)
+            raise HTTPException(502, "generation provider failed") from None
+        parsed = parse_answer(raw, len(hits))
+        if parsed.abstained or parsed.invalid_cited or not parsed.cited:
+            return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
+        return AnswerResponse(
+            answer=parsed.text,
+            abstained=False,
+            citations=[_hit_out(hits[i - 1], i) for i in parsed.cited],
+        )
+
+    def sse(event: str, data: dict[str, Any]) -> str:
+        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    @app.post("/v1/answer/stream")
+    def answer_stream(body: SearchRequest, who: Caller) -> StreamingResponse:
+        """Two-beat answer: ``sources`` as soon as retrieval ends, then ``token``
+        deltas, then ``done`` with the validated answer and citations."""
+        generator = state.generator
+        if generator is None or not hasattr(generator, "stream"):
+            raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
+
+        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
+        hits = result.hits[: state.answer_contexts]
+
+        def events() -> Iterator[str]:
+            yield sse(
+                "sources",
+                {
+                    "hits": [
+                        _hit_out(h, i).model_dump() for i, h in enumerate(hits, 1)
+                    ],
+                    "stage_ms": {k: round(v, 1) for k, v in result.stage_ms.items()},
+                },
+            )
+            if not hits:
+                yield sse(
+                    "done", {"answer": ABSTAIN, "abstained": True, "citations": []}
+                )
+                return
+            parts: list[str] = []
+            try:
+                for delta in generator.stream(build_messages(body.query, hits)):
+                    parts.append(delta)
+                    yield sse("token", {"text": delta})
+            except Exception as error:  # noqa: BLE001 - never leak provider detail
+                log.warning("generation stream failed: %s", type(error).__name__)
+                yield sse("error", {"detail": "generation provider failed"})
+                return
+            parsed = parse_answer("".join(parts), len(hits))
+            if parsed.abstained or parsed.invalid_cited or not parsed.cited:
+                yield sse(
+                    "done", {"answer": ABSTAIN, "abstained": True, "citations": []}
+                )
+                return
+            yield sse(
+                "done",
+                {
+                    "answer": parsed.text,
+                    "abstained": False,
+                    "citations": [
+                        _hit_out(hits[i - 1], i).model_dump() for i in parsed.cited
+                    ],
+                },
+            )
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/v1/documents", response_model=None)
+    def add_document(
+        who: Caller,
+        file: Annotated[UploadFile, File()],
+        acl_groups: Annotated[str, Form()] = "",
+        wait: bool = False,
+    ) -> Any:
+        if not who.ingest:
+            raise HTTPException(403, "this key may not ingest documents")
+        if state.ingestor is None:
+            raise HTTPException(503, "ingestion is not configured")
+        data = file.file.read(state.max_upload_bytes + 1)
+        if len(data) > state.max_upload_bytes:
+            raise HTTPException(413, "file too large")
+        if not data.startswith(b"%PDF-"):
+            raise HTTPException(422, "only PDF files are accepted")
+        doc_id = doc_id_for(who.tenant, data)
+        filename = file.filename or "document.pdf"
+        groups = frozenset(g.strip() for g in acl_groups.split(",") if g.strip())
+        ingestor = state.ingestor
+
+        def work() -> int:
+            chunks, vectors = ingestor(data, filename, doc_id)
+            record = DocumentRecord(doc_id, who.tenant, "v1", groups)
+            with state.rw.write():
+                state.index.add_document(record, chunks, vectors)
+                if state.persist:
+                    state.persist()
+            return len(chunks)
+
+        if wait:  # synchronous: the caller can afford the minutes
+            count = work()
+            with state.rw.write():
+                version = state.index.index_version
+            return DocumentOut(doc_id=doc_id, chunks=count, index_version=version)
+        try:
+            job = state.jobs.submit(
+                who.tenant, doc_id, work, variant=",".join(sorted(groups))
+            )
+        except QueueFullError:
+            raise HTTPException(
+                429, "ingestion queue is full", headers={"Retry-After": "30"}
+            ) from None
+        return JSONResponse(_job_out(job).model_dump(), status_code=202)
+
+    def _job_out(job: Any) -> JobOut:
+        version = None
+        if job.status == "done":
+            with state.rw.read():
+                version = state.index.index_version
+        return JobOut(
+            job_id=job.job_id,
+            doc_id=job.doc_id,
+            status=job.status,
+            chunks=job.chunks,
+            error=job.error,
+            index_version=version,
+        )
+
+    @app.get("/v1/jobs/{job_id}", response_model=JobOut)
+    def get_job(job_id: str, who: Caller) -> JobOut:
+        job = state.jobs.get(job_id, who.tenant)
+        if job is None:
+            raise HTTPException(404, "unknown job")
+        return _job_out(job)
+
+    @app.put("/v1/documents/{doc_id}/acl", response_model=DocumentOut)
+    def update_acl(doc_id: str, body: AclBody, who: Caller) -> DocumentOut:
+        if not who.ingest:
+            raise HTTPException(403, "this key may not change document access")
+        with state.rw.write():
+            record = state.index.record(doc_id)
+            if record is None or record.tenant != who.tenant:
+                raise HTTPException(404, "unknown document")
+            groups = frozenset(g.strip() for g in body.acl_groups if g.strip())
+            state.index.set_acl(doc_id, groups)
+            if state.persist:
+                state.persist()
+            chunks = sum(1 for c in state.index.all_chunks() if c.doc_id == doc_id)
+            return DocumentOut(
+                doc_id=doc_id, chunks=chunks, index_version=state.index.index_version
+            )
+
+    @app.delete("/v1/documents/{doc_id}", status_code=204)
+    def delete_document(doc_id: str, who: Caller) -> None:
+        if not who.ingest:
+            raise HTTPException(403, "this key may not delete documents")
+        with state.rw.write():
+            record = state.index.record(doc_id)
+            if record is None or record.tenant != who.tenant:
+                raise HTTPException(404, "unknown document")
+            state.index.remove_document(doc_id)
+            if state.persist:
+                state.persist()
+
+    return app
+
+
+def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
+    """Read service settings; generation stays off unless explicitly enabled."""
+    e = env if env is not None else dict(os.environ)
+    gateway = e.get("PRIVACY_MODE", "strict") == "gateway" and bool(
+        e.get("LLM_GATEWAY_URL")
+    )
+    return {
+        "api_keys": load_api_keys(e.get("DOCU_API_KEYS")),
+        "gateway_enabled": gateway,
+        "gateway_url": e.get("LLM_GATEWAY_URL", ""),
+        "gateway_key": e.get("LLM_GATEWAY_KEY", ""),
+        "llm_model": e.get("LLM_MODEL", ""),
+        "cache_size": int(e.get("DOCU_CACHE_SIZE", "1024")),
+        "rate_limit_rps": float(e.get("DOCU_RATE_LIMIT_RPS", "10")),
+        "rate_limit_burst": int(e.get("DOCU_RATE_LIMIT_BURST", "20")),
+        "metrics_token": e.get("DOCU_METRICS_TOKEN", ""),
+        "llm_timeout": float(e.get("DOCU_LLM_TIMEOUT", "60")),
+        "answer_contexts": int(e.get("DOCU_ANSWER_CONTEXTS", "5")),
+    }
+
+
+__all__ = [
+    "ApiKey",
+    "Ingestor",
+    "ServiceState",
+    "create_app",
+    "load_api_keys",
+    "settings_from_env",
+]

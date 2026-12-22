@@ -15,6 +15,7 @@ from bench.docs_qa_baseline import (
     percentile,
     render_markdown,
     run_questions,
+    span_coverage,
     summarize,
 )
 from docu.bm25 import BM25Index
@@ -46,18 +47,32 @@ class ReverseReranker:
 
 
 def _chunk(i: int, doc: str, text: str, page: int) -> Chunk:
-    return Chunk(chunk_id=f"{doc}:{i}", doc_id=doc, text=text, page_start=page,
-                 page_end=page, section=None, ordinal=i)
+    return Chunk(
+        chunk_id=f"{doc}:{i}",
+        doc_id=doc,
+        text=text,
+        page_start=page,
+        page_end=page,
+        section=None,
+        ordinal=i,
+    )
 
 
 @pytest.fixture()
 def store() -> InMemoryStore:
     s = InMemoryStore(lambda chunk, score: Hit(chunk=chunk, score=score))
-    chunks_a = [_chunk(0, "a", "luong nghi phep", 1), _chunk(1, "a", "hop dong2 lao dong", 2)]
+    chunks_a = [
+        _chunk(0, "a", "luong nghi phep", 1),
+        _chunk(1, "a", "hop dong2 lao dong", 2),
+    ]
     chunks_b = [_chunk(0, "b", "bao hiem lao", 7)]
     emb = BagEmbedder()
-    s.add_document("a", "a.pdf", chunks_a, emb.embed_documents([c.text for c in chunks_a]))
-    s.add_document("b", "b.pdf", chunks_b, emb.embed_documents([c.text for c in chunks_b]))
+    s.add_document(
+        "a", "a.pdf", chunks_a, emb.embed_documents([c.text for c in chunks_a])
+    )
+    s.add_document(
+        "b", "b.pdf", chunks_b, emb.embed_documents([c.text for c in chunks_b])
+    )
     return s
 
 
@@ -91,7 +106,9 @@ class _VectorRetriever:
         self.store, self.embedder, self.top_k = store, embedder, top_k
 
     def retrieve(self, query, doc_ids=None):
-        return self.store.search_vector(self.embedder.embed_query(query), self.top_k, doc_ids)
+        return self.store.search_vector(
+            self.embedder.embed_query(query), self.top_k, doc_ids
+        )
 
 
 class _RerankRetriever:
@@ -104,9 +121,17 @@ class _RerankRetriever:
 
 def _questions() -> list[Question]:
     def q(i, text, span, split="dev", cat="fact"):
-        return Question(id=f"q{i}", text=text, ground_truth="x", category=cat,
-                        gold_pages=[1], gold_spans=[span] if span else [],
-                        author_date="2026-12-20", split=split)
+        return Question(
+            id=f"q{i}",
+            text=text,
+            ground_truth="x",
+            category=cat,
+            gold_pages=[1],
+            gold_spans=[span] if span else [],
+            author_date="2026-12-20",
+            split=split,
+        )
+
     return [
         q(1, "bao hiem", "bao hiem"),
         q(2, "luong nghi phep", "nghi phep"),
@@ -123,8 +148,15 @@ def test_run_questions_scores_and_times_stages(store: InMemoryStore) -> None:
         "v1": _VectorRetriever(store, emb, 5),
         "v2a": _RerankRetriever(_VectorRetriever(store, emb, 50), rr),
     }
-    rows = run_questions(_questions(), retrievers, timer, retrieval_metrics,
-                         ["v1", "v2a"], repeats=2, warmup=1)
+    rows = run_questions(
+        _questions(),
+        retrievers,
+        timer,
+        retrieval_metrics,
+        ["v1", "v2a"],
+        repeats=2,
+        warmup=1,
+    )
     assert len(rows) == 8
     v1 = [r for r in rows if r.config == "v1"]
     assert all(r.hit_at_5 for r in v1)
@@ -138,11 +170,14 @@ def test_run_questions_scores_and_times_stages(store: InMemoryStore) -> None:
     summary = summarize(rows)  # dev only
     assert summary["v1"]["n_questions"] == 3
     assert summary["v1"]["hit_at_5"] == 1.0
-    md = render_markdown(summary, {
-        "machine": {"cpu": "test", "logical_cpus": 1, "torch_threads": None},
-        "corpus": {"documents": 2, "pages": 3, "chunks": 3},
-        "docs_qa_commit": "abc",
-    })
+    md = render_markdown(
+        summary,
+        {
+            "machine": {"cpu": "test", "logical_cpus": 1, "torch_threads": None},
+            "corpus": {"documents": 2, "pages": 3, "chunks": 3},
+            "docs_qa_commit": "abc",
+        },
+    )
     assert "| v1 |" in md and "| v2a |" in md
 
 
@@ -150,8 +185,16 @@ def test_out_of_scope_excluded_from_accuracy(store: InMemoryStore) -> None:
     timer = StageTimer()
     retrievers = {"v1": _VectorRetriever(store, TimedEmbedder(BagEmbedder(), timer), 5)}
     qs = _questions()[:1] + [
-        Question(id="oos", text="thoi tiet", ground_truth="x", category="out_of_scope",
-                 gold_pages=[99], gold_spans=[], author_date="2026-12-20", split="dev")
+        Question(
+            id="oos",
+            text="thoi tiet",
+            ground_truth="x",
+            category="out_of_scope",
+            gold_pages=[99],
+            gold_spans=[],
+            author_date="2026-12-20",
+            split="dev",
+        )
     ]
     rows = run_questions(qs, retrievers, timer, retrieval_metrics, ["v1"], warmup=0)
     s = summarize(rows)["v1"]
@@ -180,3 +223,28 @@ def test_timed_bm25_proxies_and_times(store: InMemoryStore) -> None:
     assert "bm25" in timer.current
     info = machine_info(4)
     assert info["torch_threads"] == 4 and isinstance(info["cpu"], str) and info["cpu"]
+
+
+def _q(qid: str, spans: list[str]) -> Question:
+    return Question(
+        id=qid,
+        text="q",
+        ground_truth="a",
+        category="fact",
+        gold_pages=[1],
+        gold_spans=spans,
+        author_date="2026-12-21",
+        split="dev",
+    )
+
+
+def test_span_coverage_counts_spans_in_chunks() -> None:
+    total, covered, missed = span_coverage(
+        [_q("a", ["Nghỉ Phép"]), _q("b", ["không có", "lương"]), _q("c", [""])],
+        ["Quy định nghỉ phép năm", "tiền lương tháng"],
+    )
+    assert (total, covered, missed) == (3, 2, ["b"])
+
+
+def test_span_coverage_full_when_all_present() -> None:
+    assert span_coverage([_q("a", ["abc"])], ["xxABCxx"]) == (1, 1, [])
