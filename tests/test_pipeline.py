@@ -246,7 +246,8 @@ def test_load_rejects_inconsistent_files(setup, tmp_path):
     index.save(tmp_path)
     import numpy as np
 
-    np.save(tmp_path / "vectors.npy", np.zeros((1, 10), dtype=np.float32))
+    (vectors_file,) = tmp_path.glob("vectors-*.npy")
+    np.save(vectors_file, np.zeros((1, 10), dtype=np.float32))
     with pytest.raises(ValueError):
         HybridIndex.load(tmp_path)
 
@@ -628,3 +629,39 @@ def test_reranker_receives_the_accent_restored_query():
     assert (
         seen and "thử" in seen[0]
     )  # accents restored before the cross-encoder sees it
+
+
+def test_failed_reingest_keeps_the_old_document(setup):
+    emb, index = setup
+    before = ids(Retriever(index, emb, None).retrieve("thu viec", ALICE))
+    with pytest.raises(ValueError, match="dimension"):
+        index.add_document(
+            DocumentRecord("pub", "t1", "v2"), [chunk("pub", 0, "moi")], [[1.0, 2.0]]
+        )
+    assert ids(Retriever(index, emb, None).retrieve("thu viec", ALICE)) == before
+    assert index.record("pub").version == "v1"
+
+
+def test_save_replaces_vectors_atomically_and_removes_stale_files(setup, tmp_path):
+    _, index = setup
+    index.save(tmp_path)
+    index.save(tmp_path)
+    files = sorted(p.name for p in tmp_path.iterdir())
+    assert len([f for f in files if f.startswith("vectors")]) == 1
+    assert "meta.json" in files and not any(f.endswith(".tmp") for f in files)
+    assert len(HybridIndex.load(tmp_path)) == len(index)
+
+
+def test_rerank_skips_chunks_deleted_or_revoked_during_the_cross_encoder(setup):
+    emb, index = setup
+    cfg = RetrievalConfig(cache_size=0, skip_rerank_when_agree=False, rerank_n=3)
+
+    class Mutating:
+        def score(self, query, passages):
+            index.remove_document("pub")  # concurrent delete while reranking
+            return [0.0] * len(passages)
+
+    result = Retriever(index, emb, Mutating(), cfg).retrieve("thu viec", ALICE)
+    assert all(
+        h.chunk.doc_id != "pub" for h in result.hits
+    )  # no KeyError, no stale hit

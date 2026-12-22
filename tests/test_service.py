@@ -697,3 +697,19 @@ def test_embed_batch_is_configurable(monkeypatch):
 
     make_ingestor(Spy(), batch=5)(b"%PDF-1", "a.pdf", "doc")
     assert max(sizes) == 5 and len(sizes) > 1
+
+
+def test_metrics_with_non_ascii_authorization_is_401_not_500(tmp_path):
+    from docu.serve import build_state
+
+    env_vars = {
+        "DOCU_API_KEYS": json.dumps({KEY_ADMIN: {"tenant": "t1"}}),
+        "DOCU_DATA_DIR": str(tmp_path / "data"),
+        "DOCU_METRICS_TOKEN": "m" * 24,
+    }
+    state = build_state(env_vars, Bag(), None, embedder_id="bag")
+    client = TestClient(create_app(state))
+    response = client.get(
+        "/metrics", headers={"Authorization": "Bearer é".encode("latin-1")}
+    )
+    assert response.status_code == 401

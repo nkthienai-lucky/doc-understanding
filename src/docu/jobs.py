@@ -27,6 +27,7 @@ class Job:
     job_id: str
     tenant: str
     doc_id: str
+    variant: str = ""  # what distinguishes two uploads of the same bytes (the ACL)
     status: str = "queued"  # queued | running | done | failed
     chunks: int | None = None
     error: str | None = None
@@ -52,17 +53,20 @@ class JobRunner:
             )
             self._worker.start()
 
-    def submit(self, tenant: str, doc_id: str, work: Callable[[], int]) -> Job:
+    def submit(
+        self, tenant: str, doc_id: str, work: Callable[[], int], variant: str = ""
+    ) -> Job:
         """Queue ``work`` (returns the chunk count). Reuses an unfinished job for the same document."""
         with self._lock:
             for job in self._jobs.values():
                 if (
                     job.tenant == tenant
                     and job.doc_id == doc_id
+                    and job.variant == variant
                     and job.status in ("queued", "running")
                 ):
                     return job
-            job = Job(uuid.uuid4().hex, tenant, doc_id)
+            job = Job(uuid.uuid4().hex, tenant, doc_id, variant)
             if self._inline:
                 self._remember(job)
             else:

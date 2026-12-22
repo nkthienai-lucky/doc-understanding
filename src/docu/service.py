@@ -208,7 +208,7 @@ def create_app(state: ServiceState) -> FastAPI:
             raise HTTPException(404, "not found")
         header = request.headers.get("authorization", "")
         supplied = header[7:] if header.lower().startswith("bearer ") else ""
-        if not hmac.compare_digest(supplied, state.metrics_token):
+        if not hmac.compare_digest(supplied.encode(), state.metrics_token.encode()):
             raise HTTPException(401, "invalid token")
         with state.rw.read():
             return state.metrics.render(len(state.index))
@@ -371,7 +371,9 @@ def create_app(state: ServiceState) -> FastAPI:
                 version = state.index.index_version
             return DocumentOut(doc_id=doc_id, chunks=count, index_version=version)
         try:
-            job = state.jobs.submit(who.tenant, doc_id, work)
+            job = state.jobs.submit(
+                who.tenant, doc_id, work, variant=",".join(sorted(groups))
+            )
         except QueueFullError:
             raise HTTPException(
                 429, "ingestion queue is full", headers={"Retry-After": "30"}

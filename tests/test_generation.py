@@ -346,3 +346,17 @@ def test_openai_generator_stream_yields_content_deltas(monkeypatch):
     with pytest.raises(GeneratorError) as caught:
         list(gen.stream([]))
     assert "private-token" not in str(caught.value)
+
+
+def test_stream_ignores_usage_only_and_null_delta_events(monkeypatch):
+    import docu.provider_http as http
+    from docu.generation import OpenAICompatibleGenerator
+
+    events = [
+        {"choices": [{"delta": None}]},
+        {"choices": [{"delta": {"content": "Chào [1]"}}]},
+        {"choices": [], "usage": {"total_tokens": 5}},
+    ]
+    monkeypatch.setattr(http, "post_json_stream", lambda *a, **k: iter(events))
+    gen = OpenAICompatibleGenerator("https://host/v1", "m", "private-token-123")
+    assert list(gen.stream([])) == ["Chào [1]"]

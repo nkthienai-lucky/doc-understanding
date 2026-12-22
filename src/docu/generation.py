@@ -162,7 +162,10 @@ class OpenAICompatibleGenerator:
                 },
                 self.timeout,
             ):
-                delta = event["choices"][0].get("delta", {}).get("content")
+                choices = event.get("choices") or []  # usage-only chunks have none
+                if not choices:
+                    continue
+                delta = (choices[0].get("delta") or {}).get("content")
                 if isinstance(delta, str) and delta:
                     produced = True
                     yield delta

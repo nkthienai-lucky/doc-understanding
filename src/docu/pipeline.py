@@ -21,6 +21,7 @@ import os
 import statistics
 import threading
 import time
+import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
@@ -204,6 +205,13 @@ class HybridIndex:
         if existing is not None and existing.tenant != record.tenant:
             # Defence in depth: a document id must never move between tenants.
             raise ValueError("document id belongs to another tenant")
+        if (
+            len(chunks)
+            and self._buffer is not None
+            and rows.shape[1] != self._buffer.shape[1]
+        ):
+            # Validate before mutating: a failed re-ingest must not lose the old rows.
+            raise ValueError("vector dimension differs from the index")
         if existing is not None:
             self._soft_remove(record.doc_id)
         self._docs[record.doc_id] = record
@@ -406,12 +414,18 @@ class HybridIndex:
             matrix = self._buffer[: len(self._chunks)][self._live_rows()]
         else:
             matrix = self._buffer[: len(self._chunks)]
+        save_id = uuid.uuid4().hex[:12]
+        vectors_name = f"vectors-{save_id}.npy"
+        meta["vectors"] = vectors_name
+        # The vectors file has a fresh name and is written first; ``meta.json`` (which
+        # names it) is replaced last in one atomic rename, so a crash leaves either the
+        # old consistent pair or the new one, never a new meta with old vectors.
         for name, write in (
+            (vectors_name, lambda f: np.save(f, matrix, allow_pickle=False)),
             (
                 "meta.json",
                 lambda f: f.write(json.dumps(meta, ensure_ascii=False).encode()),
             ),
-            ("vectors.npy", lambda f: np.save(f, matrix, allow_pickle=False)),
         ):
             tmp = directory / (name + ".tmp")
             with tmp.open("wb") as handle:
@@ -419,11 +433,16 @@ class HybridIndex:
                 handle.flush()
                 os.fsync(handle.fileno())
             tmp.replace(directory / name)  # atomic: readers never see a partial file
+        for stale in directory.glob("vectors*.npy"):
+            if stale.name != vectors_name:
+                stale.unlink(missing_ok=True)
 
     @classmethod
     def load(cls, directory: Path) -> HybridIndex:
         meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
-        matrix = np.load(directory / "vectors.npy", allow_pickle=False)
+        matrix = np.load(
+            directory / str(meta.get("vectors", "vectors.npy")), allow_pickle=False
+        )
         if matrix.shape[0] != len(meta["chunks"]):
             raise ValueError("index files are inconsistent")
         index = cls()
@@ -577,10 +596,17 @@ class Retriever:
             timings["rerank"] = (time.perf_counter() - t2) * 1000
             with self.read_lock():
                 index = self.index.shard_for(principal)
-                hits = [
-                    Hit(chunk=index.chunk(cid), score=1.0 / (rank + 1))
-                    for rank, cid in enumerate(ranked[: cfg.top_k])
-                ]
+                allowed = index.allowed_docs(
+                    principal
+                )  # may have changed during rerank
+                hits = []
+                for cid in ranked[: cfg.top_k]:
+                    try:
+                        chunk = index.chunk(cid)
+                    except KeyError:  # deleted while the cross-encoder ran
+                        continue
+                    if chunk.doc_id in allowed:  # ADR-005: re-check on every hit
+                        hits.append(Hit(chunk=chunk, score=1.0 / (len(hits) + 1)))
         if cfg.cache_size:
             with self._cache_lock:
                 self._cache[key] = hits

@@ -62,3 +62,17 @@ def test_same_document_reuses_an_unfinished_job_but_not_a_finished_one():
     assert runner.wait_idle()
     assert runner.submit("t", "d", lambda: 4) is not first
     assert runner.wait_idle()
+
+
+def test_same_document_with_a_different_variant_is_not_deduplicated():
+    import threading
+
+    from docu.jobs import JobRunner
+
+    gate = threading.Event()
+    runner = JobRunner(max_queue=4)
+    first = runner.submit("t", "d", lambda: gate.wait(5) and 1, variant="")
+    again = runner.submit("t", "d", lambda: 1, variant="")
+    restricted = runner.submit("t", "d", lambda: 1, variant="hr")
+    assert again is first and restricted is not first
+    gate.set()
