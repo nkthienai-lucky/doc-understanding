@@ -298,3 +298,40 @@ def verify_split(questions: list[Question], path: Path) -> None:
         raise DatasetError("frozen split is missing its content hash")
     if recorded_content_hash != _content_hash(questions):
         raise DatasetError("question content differs from frozen split content hash")
+
+
+def summarize(questions: list[Question]) -> str:
+    """Counts per split and category, as the owner sees them before freezing."""
+    lines = [f"{len(questions)} questions"]
+    for split in ("dev", "held_out"):
+        counts = Counter(q.category for q in questions if q.split == split)
+        detail = ", ".join(f"{c}={counts[c]}" for c in CATEGORIES)
+        lines.append(f"  {split}: {sum(counts.values())} ({detail})")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m docu.eval.dataset QUESTIONS.jsonl [--policy docs|pilot] [--freeze SPLIT.json]``."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("questions", type=Path)
+    parser.add_argument("--policy", choices=("docs", "pilot"), default="docs")
+    parser.add_argument("--freeze", type=Path, help="write the frozen split file here")
+    args = parser.parse_args(argv)
+    policy = DOCS_POLICY if args.policy == "docs" else PILOT_POLICY
+    try:
+        questions = load_questions(args.questions)
+        print(summarize(questions))
+        validate_dataset(questions, policy)
+        if args.freeze is not None:
+            print("split sha256:", freeze_split(questions, args.freeze, policy))
+    except DatasetError as error:
+        print(f"INVALID: {error}")
+        return 1
+    print(f"OK ({args.policy} policy)")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
