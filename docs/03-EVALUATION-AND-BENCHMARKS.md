@@ -19,7 +19,7 @@ Chưa benchmark công khai nào có PDF tiếng Việt, và phần lớn số tr
 | `held-out` | Kết luận cuối cùng | Câu hỏi **thật**, viết tay, cùng quy trình với `dev` |
 | `dev-unaccented`, `dev-typo` | Đo độ bền với câu gõ không dấu và gõ sai (ADR-007) | Sinh tự động từ `dev`, không phải câu mới |
 
-Câu hỏi sinh bằng model **không bao giờ** vào `dev` hay `held-out`. **Ngoại lệ có chủ đích (`2026-12-22`):** chủ repo chỉ đạo dùng subagent Claude soạn bộ `dev` (150 câu) và `held_out` (100 câu) cho hai văn bản luật công khai để không phải chờ câu hỏi thật; ghi ở [ADR-010](./adr/ADR-010-bo-dev-held-out-do-subagent-soan.md) (trạng thái `Proposed`), kèm các rủi ro. Số đo trên bộ này phải nêu rõ nguồn gốc.
+Câu hỏi sinh bằng model **không bao giờ** vào `dev` hay `held-out`. **Ngoại lệ có chủ đích (`2026-12-22`):** chủ repo chỉ đạo dùng subagent Claude soạn bộ `dev` (150 câu) và `held_out` (100 câu) cho hai văn bản luật công khai để không phải chờ câu hỏi thật; ghi ở [ADR-010](./adr/ADR-010-bo-dev-held-out-do-subagent-soan.md) (trạng thái `Accepted`), kèm các rủi ro. Số đo trên bộ này phải nêu rõ nguồn gốc.
 
 ## 3. Quy trình tạo bộ câu hỏi
 

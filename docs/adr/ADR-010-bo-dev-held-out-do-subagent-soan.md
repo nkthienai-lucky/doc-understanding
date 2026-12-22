@@ -1,6 +1,6 @@
 # ADR-010 — Bộ `dev` và `held_out` do subagent Claude soạn thay cho câu hỏi thật
 
-- **Trạng thái:** Proposed (`2026-12-22`; chủ repo đã chỉ đạo làm, chờ duyệt chính thức)
+- **Trạng thái:** Accepted (`2026-12-22`; chủ repo duyệt qua chỉ đạo trực tiếp: "cảm thấy ok thì duyệt đi" và giao quyền tự chốt cỡ `held_out`)
 - **Ngày:** `2026-12-22`
 - **Nguồn:** chỉ đạo của chủ repo ngày `2026-12-22` ("cho các subagent chuyên gia làm đi, không tự làm đâu, quá mất thời gian"); [docs/03 §2–3](../03-EVALUATION-AND-BENCHMARKS.md); câu hỏi mở Q12 ở [STATUS.md](../../STATUS.md).
 
@@ -9,7 +9,7 @@
 
 ## Quyết định
 1. Soạn **150 câu `dev`** và **100 câu `held_out`** cho hai văn bản công khai đang dùng (Bộ luật Lao động `45/2019/QH14`, Luật BHXH `41/2024/QH15`), do 10 subagent Claude viết song song theo [eval/GUIDELINE.md](../../eval/GUIDELINE.md) (mỗi agent một phần văn bản và loại câu; `held_out` do nhóm agent khác, phần văn bản khác, không đọc `dev`). Mỗi câu ghi `origin: "claude-subagent"`.
-2. Cỡ `held_out` = 100 là **đề xuất của tôi**, chưa được chủ repo chỉ định (docs/03 không ấn định); đổi được trước khi chạy `held_out`.
+2. Cỡ `held_out` = **100 câu** được chốt (`2026-12-22`): chủ repo giao quyền tự quyết ("held out như nào chả được"); chọn 100 để cùng cỡ xấp xỉ `dev` (khoảng tin cậy của hiệu MRR@5 ghép cặp ở cỡ này rộng ~±0,05–0,07, đủ phân biệt chênh lệch cỡ 0,05). Đổi cỡ sau khi đã chạy `held_out` là không được phép.
 3. Quy trình bảo đảm chất lượng trước khi đóng băng: (a) bộ kiểm cơ học `check.py` (span nguyên văn trong một khối, trang đúng, đủ loại, không trùng); (b) loại 5 câu gần trùng bộ `smoke`/trùng nhau và viết lại; (c) **5 giám khảo Claude độc lập** thẩm định từng câu (tự rút đáp án từ điều luật rồi so với đáp án vàng); (d) một agent áp dụng sửa đổi; (e) kiểm lại độ phủ `gold_spans` trong chính các đoạn 512/64 (199/199 và 142/142) và `DOCS_POLICY` (`python -m docu.eval.dataset`).
 4. Đóng băng cách chia và nội dung bằng `eval/split.json` (`sha256` cách chia, `content_sha256` nội dung); kiểm bằng `docu.eval.dataset.verify_split`.
 5. Số đo trên bộ này **phải ghi rõ** "`dev` do model soạn (ADR-010)" ở mọi nơi trích dẫn, không trình bày như số trên câu hỏi người dùng thật.
