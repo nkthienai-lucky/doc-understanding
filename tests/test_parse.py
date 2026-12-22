@@ -182,3 +182,20 @@ def test_parse_worker_pins_cpus_when_asked(monkeypatch):
     assert pinned == [{2, 3}]
     monkeypatch.setenv("DOCU_PARSE_CPUS", "x")
     parse._lower_priority()  # invalid values are ignored
+
+
+def test_page_precheck_rejects_oversized_pdf_before_spawning_a_worker(
+    tmp_path, monkeypatch
+):
+    from docu import parse
+
+    pdf = tmp_path / "huge.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n" + b"<< /Type /Page >>\n" * 50 + b"%%EOF")
+    assert parse.estimate_pages(pdf.read_bytes()) == 50
+    # /Type /Pages (the page tree node) must not be counted as a page
+    assert parse.estimate_pages(b"<< /Type /Pages /Count 9 >>") == 0
+    monkeypatch.setattr(
+        parse.mp, "get_context", lambda *_: pytest.fail("worker must not start")
+    )
+    with pytest.raises(IngestError, match="page limit"):
+        parse.parse_pdf(pdf, max_pages=10)

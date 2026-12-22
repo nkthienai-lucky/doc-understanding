@@ -367,7 +367,7 @@ def create_app(state: ServiceState) -> FastAPI:
 
         if wait:  # synchronous: the caller can afford the minutes
             count = work()
-            with state.rw.write():
+            with state.rw.read():
                 version = state.index.index_version
             return DocumentOut(doc_id=doc_id, chunks=count, index_version=version)
         try:

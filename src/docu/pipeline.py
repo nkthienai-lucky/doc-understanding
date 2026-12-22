@@ -172,7 +172,9 @@ class HybridIndex:
         self._next_code = 0
         self._id_map: dict[str, Chunk] | None = None
         self._bm25 = SparseBM25()
-        self.restorer = AccentRestorer()
+        # One restorer per tenant: statistics of one tenant's documents must not steer
+        # another tenant's query restoration (ADR-005 isolation).
+        self._restorers: dict[str, AccentRestorer] = {}
         self._version: str | None = None
         self._allowed: dict[tuple[str, frozenset[str]], set[str]] = {}
         # Soft deletion: a removed document disappears at once (its rows lose their
@@ -227,7 +229,9 @@ class HybridIndex:
         block = f"{record.doc_id}#{self._generation}"
         self._block_of[record.doc_id] = block
         self._bm25.add_block(block, chunks)
-        self.restorer.add_texts(c.text for c in chunks)
+        self._restorers.setdefault(record.tenant, AccentRestorer()).add_texts(
+            c.text for c in chunks
+        )
         self._invalidate()
         self._maybe_compact()
 
@@ -339,6 +343,10 @@ class HybridIndex:
             cached = {d.doc_id for d in self._docs.values() if d.readable_by(principal)}
             self._allowed[key] = cached
         return cached
+
+    def restore_accents(self, query: str, tenant: str) -> str:
+        restorer = self._restorers.get(tenant)
+        return restorer.restore(query) if restorer is not None else query
 
     def shard_for(self, principal: Principal) -> HybridIndex:
         """The index that serves ``principal`` (itself; see ``ShardedIndex``)."""
@@ -532,7 +540,9 @@ class Retriever:
                 # ADR-005 §4: re-check every cited document on a hit.
                 hits = [h for h in cached if h.chunk.doc_id in allowed]
                 return RetrievalResult(hits=hits, cache_hit=True)
-            dense_query = index.restorer.restore(query) if unaccented else query
+            dense_query = (
+                index.restore_accents(query, principal.tenant) if unaccented else query
+            )
 
         # B: model work, on the inference thread, without the index lock.
         t0 = time.perf_counter()

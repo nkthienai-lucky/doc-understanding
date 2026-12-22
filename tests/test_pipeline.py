@@ -665,3 +665,22 @@ def test_rerank_skips_chunks_deleted_or_revoked_during_the_cross_encoder(setup):
     assert all(
         h.chunk.doc_id != "pub" for h in result.hits
     )  # no KeyError, no stale hit
+
+
+def test_accent_restoration_uses_only_the_callers_tenant_statistics():
+    emb = BagEmbedder()
+    index = HybridIndex()
+    for doc, tenant, text in (
+        ("a", "t1", "thử việc tối đa 60 ngày"),
+        ("b", "t2", "thủ tục đăng ký"),
+    ):
+        index.add_document(
+            DocumentRecord(doc, tenant, "v1"),
+            [chunk(doc, 0, text)],
+            emb.embed_documents([text]),
+        )
+    assert "thử" in index.restore_accents("thu viec", "t1")
+    assert "thủ" not in index.restore_accents("thu viec", "t1")  # t2's vocabulary
+    other = index.restore_accents("thu tuc", "t1")
+    assert "tục" not in other and "thủ" not in other  # t2's words never leak to t1
+    assert index.restore_accents("thu viec", "nobody") == "thu viec"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import multiprocessing as mp
 import os
+import re
 import time
 from pathlib import Path
 from queue import Empty
@@ -206,6 +207,19 @@ def _stop_worker(process: Any, grace_s: float = 5.0) -> None:
         process.join()
 
 
+_PAGE_MARKER = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
+
+
+def estimate_pages(data: bytes) -> int:
+    """Lower-bound page count from ``/Type /Page`` markers (no PDF parser needed).
+
+    Pages inside compressed object streams are invisible here, so this can only
+    undercount: it rejects clearly oversized files before Docling spends minutes on
+    them, and the exact count is still checked after conversion.
+    """
+    return len(_PAGE_MARKER.findall(data))
+
+
 def parse_pdf(path: Path, max_pages: int = 300, timeout_s: int = 300) -> list[Block]:
     if timeout_s <= 0:
         raise IngestError("parse timed out")
@@ -219,6 +233,9 @@ def parse_pdf(path: Path, max_pages: int = 300, timeout_s: int = 300) -> list[Bl
         raise IngestError("input is not a PDF")
     if b"/Encrypt" in data[:100_000] or b"/Encrypt" in data[-100_000:]:
         raise IngestError("encrypted PDFs are not supported")
+
+    if estimate_pages(data) > max_pages:
+        raise IngestError(f"PDF exceeds page limit of {max_pages}")
 
     context = mp.get_context("spawn")
     queue = context.Queue()
