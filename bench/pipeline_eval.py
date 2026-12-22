@@ -145,6 +145,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--min-hit", type=float, default=0.0)
     parser.add_argument("--min-mrr", type=float, default=0.0)
     parser.add_argument("--allow-uncovered", action="store_true")
+    parser.add_argument(
+        "--also-unaccented",
+        action="store_true",
+        help="also evaluate the same questions with diacritics stripped "
+        "(`dev-unaccented`, ADR-007)",
+    )
     args = parser.parse_args(argv)
     repo_root = Path(__file__).resolve().parents[1]
     if args.out.resolve().is_relative_to(repo_root):
@@ -179,6 +185,18 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         results[name] = evaluate(
             Retriever(index, embedder, rr, cfg), questions, args.repeats
         )
+    if args.also_unaccented:
+        from dataclasses import replace
+
+        from docu.corpus import strip_accents
+
+        stripped = [replace(q, text=strip_accents(q.text)) for q in questions]
+        for name, rr in (("no_rerank", None), ("rerank", reranker)):
+            results[f"unaccented_{name}"] = evaluate(
+                Retriever(index, embedder, rr, RetrievalConfig(cache_size=0)),
+                stripped,
+                args.repeats,
+            )
     summary = {k: summarize(v) for k, v in results.items()}
     mean, lo, hi = paired_bootstrap_ci(
         [r.reciprocal_rank for r in results["rerank"]],
@@ -189,10 +207,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     (args.out / "summary.json").write_text(
         json.dumps({"index": info, "summary": summary}, indent=2), encoding="utf-8"
     )
-    for name in ("no_rerank", "rerank"):
+    for name in [k for k in results]:
         s = summary[name]
         print(
-            f"{name:10s} Hit@5={s['hit_at_5']:.3f} MRR@5={s['mrr_at_5']:.3f} "
+            f"{name:20s} Hit@5={s['hit_at_5']:.3f} MRR@5={s['mrr_at_5']:.3f} "
             f"p50={s['p50_ms']:.0f} p95={s['p95_ms']:.0f} ms rerank_fraction={s['rerank_fraction']:.2f}"
         )
     print(f"dMRR rerank vs no_rerank: {mean:+.3f} [{lo:+.3f}, {hi:+.3f}]")
