@@ -2,9 +2,9 @@
 
 Heavy imports (``torch``, ``sentence_transformers``) are deferred to
 construction so importing :mod:`docu` stays cheap and the unit tests need no
-models. Both adapters run in-process in bf16 (AMX on supporting CPUs); the
-benchmarks showed an out-of-process embedder (Ollama) on the same cores slowed
-the rerank step about 2x.
+models. Both adapters run in-process (bf16 on CPUs with native bf16, float32
+otherwise, see ``compute_dtype``); the benchmarks showed an out-of-process
+embedder (Ollama) on the same cores slowed the rerank step about 2x.
 """
 
 from __future__ import annotations
@@ -27,10 +27,46 @@ QWEN_QUERY_INSTRUCTION = (
 )
 
 
-def _bf16() -> Any:
+def cpu_has_fast_bf16(cpuinfo: str | None = None) -> bool:
+    """True when the CPU has native bf16 maths (AMX or AVX512-BF16).
+
+    Without it PyTorch emulates bf16 matmuls: measured 25x slower than float32 on a
+    4 vCPU Xeon with AVX512F only (5.3 s instead of 0.2 s per 512-word chunk,
+    docs/benchmarks, round 32). ``cpuinfo`` is injectable for tests.
+    """
+    if cpuinfo is None:
+        try:
+            with open("/proc/cpuinfo", encoding="utf-8") as handle:
+                cpuinfo = handle.read()
+        except OSError:
+            return False
+    flags: set[str] = set()
+    for line in cpuinfo.splitlines():
+        if line.startswith("flags"):
+            flags.update(line.partition(":")[2].split())
+            break
+    return bool(flags & {"amx_bf16", "avx512_bf16"})
+
+
+def compute_dtype(choice: str | None = None, cpuinfo: str | None = None) -> Any:
+    """Model dtype: ``DOCU_DTYPE`` = ``auto`` (default), ``bfloat16`` or ``float32``.
+
+    ``auto`` picks bfloat16 only on CPUs with native bf16 (see ``cpu_has_fast_bf16``)
+    and float32 otherwise, so the same image is fast on AMX hardware and not
+    pathologically slow elsewhere.
+    """
+    import os
+
     import torch
 
-    return torch.bfloat16
+    choice = (choice or os.environ.get("DOCU_DTYPE") or "auto").lower()
+    if choice in ("bfloat16", "bf16"):
+        return torch.bfloat16
+    if choice in ("float32", "fp32"):
+        return torch.float32
+    if choice != "auto":
+        raise ValueError("DOCU_DTYPE must be auto, bfloat16 or float32")
+    return torch.bfloat16 if cpu_has_fast_bf16(cpuinfo) else torch.float32
 
 
 def prepare_text(text: str) -> str:
@@ -62,7 +98,7 @@ class SentenceEmbedder:
         from sentence_transformers import SentenceTransformer
 
         self._model = SentenceTransformer(
-            model, device="cpu", model_kwargs={"torch_dtype": _bf16()}
+            model, device="cpu", model_kwargs={"torch_dtype": compute_dtype()}
         )
         self._model.max_seq_length = max_seq_length
         self._query_prefix = query_prefix
@@ -98,7 +134,7 @@ class CrossEncoderReranker:
         from sentence_transformers import CrossEncoder
 
         self._model = CrossEncoder(model, device="cpu", max_length=max_length)
-        self._model.model.to(_bf16())
+        self._model.model.to(compute_dtype())
         self._model.predict([("a", "b")] * 4, batch_size=4)  # warm-up
 
     def score(self, query: str, passages: Sequence[str]) -> list[float]:

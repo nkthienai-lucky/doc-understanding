@@ -1,6 +1,6 @@
 # 04 — Vận hành dịch vụ
 
-Hướng dẫn chạy, cấu hình và theo dõi dịch vụ `docu.serve`. Mọi số liệu dưới đây rút từ [benchmark](./benchmarks/) trên máy 4 vCPU Xeon (AMX) dùng chung với bộ câu hỏi do model soạn; **chưa phải số của máy đích** và không nằm trong Ledger của [STATUS.md](../STATUS.md).
+Hướng dẫn chạy, cấu hình và theo dõi dịch vụ `docu.serve`. Mọi số liệu dưới đây rút từ [benchmark](./benchmarks/) trên máy 4 vCPU Xeon **có AMX** dùng chung (phần cứng không có AMX chậm hơn nhiều: xem [vòng 32](./benchmarks/2026-12-21-scaling.md)) với bộ câu hỏi do model soạn; **chưa phải số của máy đích** và không nằm trong Ledger của [STATUS.md](../STATUS.md).
 
 ## 1. Dựng và chạy ảnh Docker
 
@@ -27,6 +27,7 @@ docker run -d --name docu -p 8080:8080 \
 | `DOCU_CACHE_SIZE` | `1024` | bộ đệm kết quả (khóa theo tenant + phạm vi quyền + phiên bản chỉ mục; quyền kiểm lại mỗi lần trúng); đặt `0` khi đo tải |
 | `DOCU_RATE_LIMIT_RPS` / `DOCU_RATE_LIMIT_BURST` | `10` / `20` | giới hạn theo khóa API, trả `429` + `Retry-After`; `0` để tắt |
 | `DOCU_TORCH_THREADS` | số lõi | số luồng PyTorch của luồng suy luận |
+| `DOCU_DTYPE` | `auto` | kiểu số của mô hình: `auto` chọn bf16 nếu CPU có `amx_bf16`/`avx512_bf16`, ngược lại float32; `bfloat16`/`float32` để ép (bf16 trên CPU không có bf16 gốc chậm gấp ~25 lần) |
 | `DOCU_EMBED_BATCH` | `2` | số đoạn mỗi lô nhúng khi nạp (lô nhỏ chặn thời gian một truy vấn phải chờ) |
 | `DOCU_PARSE_NICE` / `DOCU_PARSE_THREADS` / `DOCU_PARSE_CPUS` | `10` / `2` / (tắt) | ưu tiên, số luồng và lõi cho tiến trình phân tích PDF (việc nền) |
 | `DOCU_RERANK` | tắt | `1`: bật xếp hạng lại (xem §5) |
