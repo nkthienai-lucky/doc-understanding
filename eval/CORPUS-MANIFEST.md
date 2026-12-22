@@ -18,3 +18,5 @@ Chỉ ghi metadata và SHA-256; **không commit PDF** (AGENTS.md). Tải lại t
 | `ldn.pdf` (cục bộ) | Công báo số 1105–1106 (có Luật `76/2025/QH15` sửa đổi Luật Doanh nghiệp) | https://congbaocdn.chinhphu.vn/CongBaoCP/CongBao/2025/8/45864/58268-1-1105-1106.pdf | 96 | `11c0ff2d6dae76644f90df7ab7d5a6e739bd7c1a8689f01616c348c824fb2d33` |
 
 - Ngày tải: `2026-12-22`. Không commit PDF. Dùng ở vòng 29 của [benchmark xếp hạng lại](../docs/benchmarks/2026-12-21-m1-rerank-experiments.md).
+
+- Bộ `dev` (150 câu) và `held_out` (100 câu) trong [eval/](./README.md) chỉ hỏi về hai văn bản ở bảng trên (ADR-010); tài liệu nhiễu ở mục dưới không có câu hỏi.
