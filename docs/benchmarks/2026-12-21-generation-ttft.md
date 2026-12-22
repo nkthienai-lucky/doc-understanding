@@ -85,3 +85,16 @@ Chạy lại đúng 8 câu bị chấm `wrong` hoặc `abstain_wrong` ở vòng 
 
 - Với 3 đoạn: `smoke-bhxh2-02` vẫn sai (60 ngày theo Điều 97), `smoke-bhxh3-10` vẫn sai (12 tháng cho nhóm tự nguyện); `smoke-blld3-06` chuyển từ từ chối sang trả lời mở đầu đúng (55 tuổi 04 tháng, mỗi năm thêm 04 tháng) nhưng câu trả lời bị cắt trước khi đến kết luận 56 tuổi nên chưa chấm được. Với 8 đoạn: vẫn từ chối 6/8, trả lời 2 câu (`bhxh2-02` vẫn sai và `blld3-06` lạc sang lộ trình đến 60 tuổi vào 2035); hai câu `smoke-bhxh3-01`, `smoke-bhxh3-06` từ chối vì đoạn vàng không có trong 8 đoạn đầu (truy xuất hụt).
 - Kết luận: tăng hay giảm số đoạn **không sửa** từ chối thừa hay trả lời sai của mô hình 4B (n = 8, nhiều câu bị cắt ở 200 token); giữ `DOCU_ANSWER_CONTEXTS` mặc định 5. Điểm nghẽn là năng lực suy luận của mô hình nhỏ và độ trễ (giây mỗi câu tăng gần tuyến tính theo số đoạn); chỉ cổng LLM mạnh hơn mới có thể cải thiện.
+
+### Vòng 25e — mô hình lớn hơn tại chỗ (`qwen3:8b`) trên các câu khó của 4B
+
+Cùng 8 câu bị chấm `wrong` hoặc `abstain_wrong` ở vòng 25c, cùng 5 đoạn ngữ cảnh, `num_ctx` 4096, `think: false`, `num_predict` 200, `qwen3:8b` (5,2 GB) qua Ollama trên 4 vCPU; chấm bởi cùng cách (một subagent Claude `sonnet`, 8 mục).
+
+| Mô hình | correct | partial | wrong | abstain_wrong | giây mỗi câu |
+|---|---|---|---|---|---|
+| `qwen3:4b-instruct` (vòng 25c) | 0 | 0 | 3 | 5 | 40–66 |
+| `qwen3:8b` | 2 | 1 | 4 | 1 | 49–115 |
+
+- 8B giảm mạnh từ chối thừa (5 → 1 trên 8 câu) và đúng được 2 câu (`smoke-bhxh2-02`: 45 ngày, đúng Điều 62; `smoke-bhxh3-01`: 15 năm, dù đoạn vàng không nằm trong 5 đoạn, nên có thể từ kiến thức nền, không hẳn từ ngữ cảnh), nhưng phần còn lại **bịa hoặc đảo ngược chi tiết** thay vì từ chối: `smoke-bhxh3-10` đảo hai điều kiện (12 và 60 tháng), `smoke-blld3-06` dùng số của lao động nam (60 tuổi 03 tháng) cho lao động nữ, `smoke-bhxh2-06` tính 2,75 năm × 2% (không đúng cách làm tròn của Điều 66).
+- Giải thích thận trọng: mẫu là các câu 4B vốn làm sai (chọn theo kết quả của 4B, nên 8B có lợi thế hồi quy về trung bình trên tập này); n = 8; một giám khảo. Không kết luận được chất lượng tổng thể của 8B. Điều đo được: **mô hình lớn hơn đổi từ chối thừa thành trả lời cả đúng lẫn sai**, độ trễ gần gấp đôi (~1–2 phút mỗi câu trên 4 vCPU, không dùng được cho mốc A/B), và giám sát trích dẫn/kiểm chứng đáp án vẫn cần (hạn chế của ADR-004: trả lời phải có trích dẫn kiểm chứng được, từ chối đúng cách khi thiếu).
+- Hệ quả: chọn mô hình cho cổng nội bộ phải đo trên `dev` set thật với cả lỗi bịa và từ chối thừa; không chọn chỉ theo số tham số.
