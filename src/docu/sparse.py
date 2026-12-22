@@ -230,6 +230,17 @@ class SparseBM25:
         self._stats = (total_len / max(n, 1), average_idf, idf)
         return self._stats
 
+    def warm(self) -> None:
+        """Build the segments and global statistics now instead of at the first query.
+
+        The first build copies and sorts every posting (a 1.9 GB transient peak at 500k
+        chunks, several seconds): better paid at start-up than by the first user.
+        """
+        with self._build_lock:
+            segments = self._segments()
+            if segments:
+                self._global(segments)
+
     def scores(self, query: str) -> npt.NDArray[np.float64]:
         """Dense BM25 scores for every row (for tests and small corpora)."""
         with self._build_lock:

@@ -348,6 +348,10 @@ class HybridIndex:
         restorer = self._restorers.get(tenant)
         return restorer.restore(query) if restorer is not None else query
 
+    def warm(self) -> None:
+        """Pay the lazy BM25 build now (see ``SparseBM25.warm``)."""
+        self._bm25.warm()
+
     def shard_for(self, principal: Principal) -> HybridIndex:
         """The index that serves ``principal`` (itself; see ``ShardedIndex``)."""
         return self

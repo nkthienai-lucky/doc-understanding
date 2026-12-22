@@ -160,3 +160,25 @@ def test_segmented_index_equals_single_index_through_adds_removals_and_compactio
         assert len(index) == len(kept)
     assert len(compactions) > 2  # main grew: compaction really happened
     assert index._tail is None or index._tail.n_rows < 40
+
+
+def test_warm_builds_the_segments_so_the_first_query_builds_nothing(monkeypatch):
+    from docu.chunking import Chunk
+    from docu.sparse import SparseBM25
+
+    index = SparseBM25()
+    index.add_block(
+        "d#1",
+        [Chunk(f"c{i}", "d", f"thử việc điều {i}", 1, 1, None, i) for i in range(3)],
+    )
+    assert index._main is None  # nothing built yet: blocks only
+    index.warm()
+    assert index._main is not None and index._stats is not None
+    built: list[int] = []
+    original = index._segment
+    monkeypatch.setattr(
+        index, "_segment", lambda keys: built.append(1) or original(keys)
+    )
+    assert index.search("điều 1", 2)  # first query after warm-up (a rare term)
+    assert built == []  # no (re)build on the query path
+    SparseBM25().warm()  # an empty index warms without error

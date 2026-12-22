@@ -137,6 +137,7 @@ def build_state(
             f"service uses {embedder_id!r}: re-ingest the documents or set DOCU_EMBED_MODEL"
         )
     index.embedder_id = embedder_id
+    index.warm()  # build BM25 at start-up, not at the first user's query
     generator: Any = None
     if settings["gateway_enabled"]:
         if not settings["gateway_key"] or not settings["llm_model"]:
