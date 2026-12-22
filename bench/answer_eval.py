@@ -38,6 +38,9 @@ class AnswerRow:
     question: str
     reference: str
     answer: str
+    contexts: list[
+        str
+    ]  # the passages given to the model (faithfulness is judged against them)
 
 
 def answer_questions(
@@ -68,6 +71,7 @@ def answer_questions(
             question.text,
             question.ground_truth,
             strip_citation_markers(parsed.text),
+            [hit.chunk.text for hit in hits],
         )
         rows.append(row)
         if on_row is not None:

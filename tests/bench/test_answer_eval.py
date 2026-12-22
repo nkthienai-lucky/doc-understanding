@@ -76,6 +76,11 @@ def test_summary_handles_missing_groups_and_rows_are_written_as_jsonl(
     write_rows(rows, path)
     record = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
     assert record["question_id"] == "a1" and record["reference"] == "đáp án a1"
+    assert record["contexts"] == [
+        "đoạn 0",
+        "đoạn 1",
+        "đoạn 2",
+    ]  # kept for faithfulness judging
 
 
 def test_on_row_receives_each_row_as_soon_as_it_exists() -> None:
