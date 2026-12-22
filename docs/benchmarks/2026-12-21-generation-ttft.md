@@ -72,3 +72,16 @@ Thêm vào system prompt: "nếu các đoạn chỉ chứa một phần thông t
 - Trong 32 câu có đáp án trong văn bản: **72% đúng** (23/32), 3% đúng một phần, **9% sai** (3/32), **16% từ chối thừa** (5/32); 8/8 câu ngoài phạm vi từ chối đúng. Số từ chối thừa trùng với vòng 25 (5 câu, trong đó 2 do truy xuất hụt).
 - Ba câu sai: `smoke-bhxh2-02` (nêu 60 ngày kể từ ngày sinh con, đáp án vàng là 45 ngày kể từ khi hết nghỉ thai sản; mô hình trích Điều 97 trong khi đáp án vàng nêu Điều 62; **đã đối chiếu với văn bản gốc**: Điều 62 áp dụng cho người tham gia BHXH bắt buộc nộp hồ sơ qua người sử dụng lao động (45 ngày sau khi hết nghỉ thai sản), còn Điều 97 là trợ cấp thai sản của người tham gia BHXH tự nguyện (60 ngày kể từ ngày sinh con); câu hỏi nói "nộp cho công ty" nên đáp án vàng đúng và mô hình dùng nhầm điều của nhóm tự nguyện), `smoke-bhxh3-10` (lẫn điều kiện trợ cấp mai táng với trợ cấp tuất một lần), `smoke-blld2-11` (xếp em 14 tuổi vào nhóm 15–18 tuổi). **Cả ba đáp án vàng đã được đối chiếu với văn bản gốc và đúng** (`smoke-bhxh3-10`: Điều 109 khoản 1 điểm a quy định trợ cấp mai táng cho người có từ đủ 60 tháng đóng, Điều 111 khoản 1 điểm c quy định từ đủ 12 tháng đóng bắt buộc cho người vừa có thời gian đóng bắt buộc vừa tự nguyện; `smoke-blld2-11`: Điều 143 khoản 3 cho người từ đủ 13 đến chưa đủ 15 tuổi chỉ làm việc nhẹ theo danh mục, Điều 146 khoản 1 giới hạn 04 giờ/ngày và 20 giờ/tuần cho người chưa đủ 15 tuổi). Cả ba đều **có** đoạn vàng trong ngữ cảnh: sai do mô hình 4B suy luận/đọc nhầm, không phải do truy xuất.
 - Chất lượng đo đúng bằng số lượng nhỏ (n = 40, 8 mỗi loại), một mô hình 4B tại chỗ và một người chấm; chỉ để định hướng, không vào Ledger. Muốn kết luận cần người chấm thật hoặc LLM nội bộ lớn hơn và bộ `dev` thật.
+
+### Vòng 25d — số đoạn đưa vào prompt (`top_k` ngữ cảnh) không sửa lỗi của mô hình 4B
+
+Chạy lại đúng 8 câu bị chấm `wrong` hoặc `abstain_wrong` ở vòng 25c (5 từ chối thừa + 3 sai) với 3 và 8 đoạn ngữ cảnh thay vì 5 (`num_ctx` 8192 khi 8 đoạn, 4096 khi 3 đoạn; cùng prompt và mô hình `qwen3:4b-instruct`).
+
+| Số đoạn | trả lời (không từ chối) | từ chối | đoạn vàng có trong ngữ cảnh | giây mỗi câu |
+|---|---|---|---|---|
+| 5 (vòng 25) | 3 (cả ba sai) | 5 | 6/8 | 40–66 |
+| 3 | 3 | 5 | 5/8 | 12–46 |
+| 8 | 2 | 6 | 6/8 | 60–119 |
+
+- Với 3 đoạn: `smoke-bhxh2-02` vẫn sai (60 ngày theo Điều 97), `smoke-bhxh3-10` vẫn sai (12 tháng cho nhóm tự nguyện); `smoke-blld3-06` chuyển từ từ chối sang trả lời mở đầu đúng (55 tuổi 04 tháng, mỗi năm thêm 04 tháng) nhưng câu trả lời bị cắt trước khi đến kết luận 56 tuổi nên chưa chấm được. Với 8 đoạn: vẫn từ chối 6/8, trả lời 2 câu (`bhxh2-02` vẫn sai và `blld3-06` lạc sang lộ trình đến 60 tuổi vào 2035); hai câu `smoke-bhxh3-01`, `smoke-bhxh3-06` từ chối vì đoạn vàng không có trong 8 đoạn đầu (truy xuất hụt).
+- Kết luận: tăng hay giảm số đoạn **không sửa** từ chối thừa hay trả lời sai của mô hình 4B (n = 8, nhiều câu bị cắt ở 200 token); giữ `DOCU_ANSWER_CONTEXTS` mặc định 5. Điểm nghẽn là năng lực suy luận của mô hình nhỏ và độ trễ (giây mỗi câu tăng gần tuyến tính theo số đoạn); chỉ cổng LLM mạnh hơn mới có thể cải thiện.
