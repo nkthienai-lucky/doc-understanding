@@ -84,3 +84,16 @@ Kho 223 đoạn thật (2 tài liệu luật), `Vietnamese_Embedding`, `Inferenc
 - **Sửa:** `Dockerfile` cài `fontconfig fonts-liberation` rồi `fc-cache -f` (giấy phép SIL OFL); kiểm bằng `apt-get install` trong container thật rồi phân tích lại PDF (1169 khối). Ảnh dựng lại chạy ở job `image` của CI. Bài học: ảnh triển khai phải có phông chữ cho PDF không nhúng; PDF có phông nhúng không bị ảnh hưởng.
 - Hệ quả: các số benchmark trong repo (đo bằng máy phát triển có phông) là số của ảnh **sau** khi sửa; ảnh trước khi sửa kém ~0,08 MRR. Vẫn nên đo lại trong đúng ảnh triển khai trước khi vào Ledger và thêm kiểm tra hồi quy cho phân tích PDF (đếm khối trên một PDF mẫu).
 - **Xác nhận sau khi sửa:** dựng lại ảnh từ `Dockerfile` đã sửa (bước `fc-match "Times New Roman" | grep -qi liberation` chạy trong lúc dựng), phân tích cả hai văn bản trong container rồi truy xuất bằng pipeline mặc định trên 96 + 96 câu: **223 đoạn, gốc Hit@5 / MRR@5 0,958 / 0,880, diễn đạt lại 0,833 / 0,698, giống hệt máy phát triển**. Số đo trong repo vì vậy áp dụng được cho ảnh triển khai (với bộ nhúng và cấu hình như đã nêu).
+
+## Đo trong ảnh container (vòng 27)
+
+Ảnh `docker build` từ `Dockerfile` đã sửa phông, chạy `--network host` (uid 10001), `DOCU_SHARD_BY_TENANT=1`, `DOCU_CACHE_SIZE=0`, `DOCU_RATE_LIMIT_RPS=0`, `Vietnamese_Embedding` từ bộ đệm HF chỉ đọc, 4 vCPU dùng chung. Nạp qua `POST /v1/documents?wait=true`: `41-2024-QH15.pdf` ~100 s, `45-2019-QH14.pdf` 100 s (Docling thật trong container, `nice 10` + 2 luồng). Tải từ máy chủ bằng `bench.service_load` (96 câu mỗi vòng, 2 vòng, 0 lỗi):
+
+| Client | QPS | p50 | p95 | Hit@5 / MRR@5 |
+|---|---|---|---|---|
+| 1 | 14,9 | 58 ms | 101 ms | 0,958 / 0,871 |
+| 2 | 18,2 | 109 ms | 131 ms | 0,958 / 0,871 |
+| 4 | 18,7 | 211 ms | 257 ms | 0,958 / 0,871 |
+
+- Số trong container (17–19 QPS bão hòa, p95 ≤ 0,26 s ở 4 client, chất lượng qua HTTP đúng bằng offline: 0,958 / 0,871) **khớp** các số đo ngoài container ở vòng trước (17–19 QPS, p95 71 ms ở 1 client): ảnh không làm chậm dịch vụ đáng kể.
+- Giới hạn: kho 223 đoạn, máy dùng chung, bộ câu hỏi do model soạn (nhãn `split` của tệp dùng cho `bench.service_load` là `dev` nhưng không phải `dev` thật); không vào Ledger.
