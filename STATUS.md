@@ -69,7 +69,7 @@ Các câu dưới đây chưa có câu trả lời; thiết kế hiện tính ch
 | Q7 | Giấy phép mã nguồn của repo (các repo CV dùng `MIT`) | Repo **public** từ `2026-12-20` | **Đã chốt** (`2026-12-20`): `MIT`, xem [LICENSE](./LICENSE); giấy phép này không áp dụng cho kho tài liệu, model hay dataset bên ngoài |
 | Q8 | **Quyền truy cập và tenant:** người dùng có thấy toàn kho không, hay mỗi người/nhóm chỉ thấy một phần | Lọc quyền sau top-k làm mất kết quả; bộ đệm không theo quyền có thể lộ tài liệu (ADR-005) | **Chưa biết** |
 | Q9 | **Máy mục tiêu và ngân sách:** loại máy (có AMX/AVX-512 không), giá vCPU, trần chi phí tháng, cloud hay on-prem | M1–M2 phải đo trên đúng máy này; các ước lượng số nhân phụ thuộc vào nó | **Chưa biết** |
-| Q10 | **Có dùng thương mại không** | Một số model ứng viên có giấy phép phi thương mại hoặc chỉ cho nghiên cứu (cần kiểm trên model card: jina-reranker-v2, Vi-Qwen2-RAG, ViRanker, jina-colbert-v2, MinerU, ColEmbed) | **Chưa biết** |
+| Q10 | **Có dùng thương mại không** | Một số model ứng viên có giấy phép phi thương mại hoặc chỉ cho nghiên cứu (cần kiểm trên model card: jina-reranker-v2, Vi-Qwen2-RAG, ViRanker, jina-colbert-v2, MinerU, ColEmbed) | **Chưa biết** việc dùng thương mại. Giấy phép các mô hình **đang dùng** đã kiểm trên model card qua API Hugging Face (`2026-12-22`): xem §3.2. Các mô hình ứng viên phi thương mại ở cột trước **không dùng** trong mã. |
 | Q11 | Tài liệu có **dữ liệu cá nhân** không; ai làm giao diện | Quy tắc log, lưu trữ, xóa; thiết kế hai nhịp cần giao diện hỗ trợ stream | **Chưa biết** |
 | Q12 | Có **đợt dùng thử** để lấy câu hỏi thật không, và giữ nhật ký câu hỏi bao lâu | Cổng `M4` cần lượng câu hỏi thật; tỉ lệ trúng bộ đệm 30% trong R03 chưa có cơ sở (red-team đề nghị lập kế hoạch với 0–10%) | **Chưa biết** |
 
@@ -87,7 +87,24 @@ Các điểm dưới đây rút từ [benchmark vòng 18–25](./docs/benchmarks
 | Tự rà soát PR #7 (`code-review`, mức medium): các điểm còn lại đã xử lý ở PR sửa lỗi sau rà soát (gateway bắt `https`, tiền kiểm số trang, khôi phục dấu theo tenant, `?wait=true` dùng khóa đọc) | đã sửa | tổng thời gian yêu cầu gateway giờ bị chặn (4× timeout; chậm nhỏ giọt bị cắt) | PR #7, PR sửa lỗi |
 | Mọi chất lượng đo trên bộ do model soạn (96 + 96 câu, 2 văn bản luật), cấu hình chọn trên cùng bộ | thiên lệch chọn lọc chưa kiểm chéo độc lập | cần `dev` set thật (Q12), `held-out` chạy đúng một lần cuối M5 | rerank, vòng 16–24 |
 | Bộ nhúng `Vietnamese_Embedding`: dữ liệu huấn luyện không công bố, chưa loại trừ rò rỉ | rủi ro đánh giá | `bge-m3` là phương án thay thế thận trọng (chỉ vector: MRR@5 0,747 so với 0,838 trên bộ gốc) | rerank vòng 16 |
-| Giấy phép: model card ghi Apache-2.0/MIT cho các mô hình dùng, chưa ghi chính thức vào đây | Q10 mở | kiểm lại trước khi thương mại hóa | rerank vòng 16, 23 |
+| Giấy phép các mô hình đang dùng đã ghi ở §3.2 (Apache-2.0/MIT/CDLA theo model card) | thấp; Q10 (dùng thương mại) vẫn mở | kiểm lại trước khi thương mại hóa | §3.2 |
+
+### 3.2. Giấy phép các mô hình và phụ thuộc đang dùng (kiểm `2026-12-22`)
+
+Đọc từ trường `license` của model card qua `https://huggingface.co/api/models/<id>` (siêu dữ liệu do chủ mô hình tự khai; **không phải tư vấn pháp lý**; cần kiểm lại trước khi thương mại hóa và khi đổi phiên bản).
+
+| Thành phần | Dùng để | Giấy phép (model card) | Ghi chú |
+|---|---|---|---|
+| `AITeamVN/Vietnamese_Embedding` | nhúng mặc định | Apache-2.0 | dữ liệu huấn luyện không công bố, chưa loại trừ rò rỉ khỏi bộ đánh giá (§3.1) |
+| `BAAI/bge-m3` | phương án nhúng thay thế | MIT | |
+| `intfloat/multilingual-e5-large` | thử nghiệm nhúng | MIT | |
+| `Qwen/Qwen3-Embedding-0.6B` | thử nghiệm nhúng | Apache-2.0 | |
+| `BAAI/bge-reranker-v2-m3` | xếp hạng lại tùy chọn | Apache-2.0 | |
+| `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | xếp hạng lại mặc định của mã (tắt) | Apache-2.0 | |
+| `docling-project/docling-layout-heron` | bố cục PDF (Docling) | Apache-2.0 | |
+| `docling-project/docling-models` | bảng, v.v. (Docling) | `cdla-permissive-2.0` và Apache-2.0 | |
+| `Qwen/Qwen3-8B`, `Qwen/Qwen3-4B-Instruct-2507` | LLM tại chỗ chỉ để thử (không dùng sản xuất) | Apache-2.0 | cổng nội bộ (ADR-004) quyết định LLM sản xuất |
+| `fonts-liberation` (gói Debian) | phông thay Times New Roman trong ảnh Docker | SIL OFL 1.1 (theo gói Debian) | chưa kiểm lại bằng `dpkg -L`/tệp bản quyền trong ảnh |
 
 ## 4. Audit
 
