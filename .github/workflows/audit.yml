@@ -1,0 +1,32 @@
+name: Dependency audit
+
+# Weekly and on dependency changes: known vulnerabilities in the locked dependencies
+# (OSV, via pip-audit). Not part of the required CI gate: a new advisory can appear at any
+# time without any change in this repository. Only package names and versions leave the
+# runner. Accepted advisories are listed in STATUS.md (section 3.1) and ignored below.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  pull_request:
+    branches: [main]
+    paths: ["uv.lock", "pyproject.toml", ".github/workflows/audit.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Export the locked requirements
+        run: uv export --frozen --extra service --extra models --extra parse --no-hashes --no-emit-project > requirements-audit.txt
+      - name: pip-audit
+        # pillow 13.0.0 ImageMath (no fixed release yet): see STATUS.md section 3.1.
+        run: uvx pip-audit -r requirements-audit.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940

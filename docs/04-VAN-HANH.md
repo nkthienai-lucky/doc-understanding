@@ -84,3 +84,7 @@ docker run -d --name docu -p 8080:8080 \
 | `python -m docu.eval.dataset … [--policy docs] [--freeze …]` | kiểm và đóng băng bộ câu hỏi (xem [docs/03](./03-EVALUATION-AND-BENCHMARKS.md)) |
 
 Tệp xuất ra phải nằm **ngoài** repo (các lệnh từ chối `--out` trong repo).
+
+## 8. Kiểm lỗ hổng phụ thuộc
+
+`.github/workflows/audit.yml` chạy `pip-audit` (nguồn OSV) trên các gói khóa trong `uv.lock` hằng tuần và khi `uv.lock`/`pyproject.toml` đổi; không thuộc cổng CI bắt buộc vì lỗ hổng mới có thể xuất hiện mà repo không đổi. Chỉ tên gói và phiên bản rời máy chạy. Lỗ hổng đã chấp nhận (hiện chỉ `pillow` 13.0.0, chưa có bản vá) liệt kê ở [STATUS.md](../STATUS.md) §3.1 và được bỏ qua bằng `--ignore-vuln` trong tệp workflow; bỏ khi có bản vá.
