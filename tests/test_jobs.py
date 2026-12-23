@@ -105,6 +105,7 @@ def test_job_state_survives_restart_and_unfinished_become_interrupted(tmp_path):
     raw = path.read_text()
     assert "pdf" not in raw and "d1" in raw  # metadata only
     assert not list(tmp_path.glob("*.tmp"))
+    first._state_path = None  # the "dead" process writes nothing more
     second = JobRunner(state_path=path)  # restart
     again = second.get(done.job_id, "t")
     assert again is not None and again.status == "done" and again.chunks == 3
