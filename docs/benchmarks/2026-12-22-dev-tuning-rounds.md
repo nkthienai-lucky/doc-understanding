@@ -300,3 +300,18 @@ Tập kiểm tổng hợp theo câu hỏi: MRR 0,726 → **0,805** (`lam`=3, 50 
 - **Câu hỏi:** cải thiện truy xuất có chuyển thành câu trả lời đúng hơn không? Cấu hình đường **mặc định**: 5 đoạn, không xếp hạng lại, **có** bộ điều hợp, bộ sinh `subq-savant-1.4:free`, lời nhắc `v1`, 150 câu `dev`. Đường cơ sở: vòng 35 (đúng 112/125, `multi_chunk` 23/30, từ chối đúng 25/25, không bám 0).
 - **Tiêu chí chấp nhận (đăng ký trước):** (a) tổng đúng ≥ **116/125** (+4); (b) từ chối đúng ≥ 24/25 theo giám khảo; (c) số câu không bám ≤ 1. Đạt thì khuyến nghị bật bộ điều hợp cho đường mặc định.
 
+### Kết quả đo đầu cuối với bộ điều hợp (`2026-12-23`, `26e202d`, một lần chạy, 150 câu `dev`; đường mặc định: 5 đoạn, không xếp hạng lại, lời nhắc `v1`)
+
+| Chỉ số | vòng 35 (không bộ điều hợp) | **có bộ điều hợp** |
+|---|---|---|
+| đúng, 125 câu trong phạm vi | 112 | **116** |
+| `fact` / `rare_keyword` / `reasoning` / `multi_chunk` đúng | 39/40 · 22/25 · 28/30 · 23/30 | **40/40 · 23/25 · 29/30 · 24/30** |
+| từ chối thừa / sai | 4 / 1 | 2 / 1 |
+| từ chối đúng, câu ngoài phạm vi (giám khảo / dấu hiệu tự động) | 25/25 · 23/25 | 25/25 · 24/25 |
+| faithfulness: bám trọn / một phần / không bám | 120 / 3 / 0 | 120 / 2 / **1** (`dev-bh-reas-05`) |
+
+- **Theo tiêu chí đăng ký trước: ĐẠT** — (a) đúng 116 ≥ 116; (b) từ chối đúng 25/25 ≥ 24; (c) không bám 1 ≤ 1 (và là câu `dev-bh-reas-05` vốn sai ở mọi lần chạy).
+- **Quyết định:** khuyến nghị dùng bộ điều hợp cho kho cố định (`DOCU_QUERY_ADAPTER`), **không bật mặc định** vì cần bước huấn luyện theo kho (sinh câu hỏi tổng hợp bằng LLM rồi `bench.adapter_train`). Đây là cải thiện đầu cuối rõ nhất không tốn thêm token, thêm lời gọi LLM nào, hay độ trễ lúc phục vụ: +4 câu đúng so với đường mặc định.
+- Quy trình triển khai (ghi trong `docs/04`): (1) `qbank_eval generate --per-chunk 8` (qua cổng LLM, chỉ dữ liệu cho phép gửi đi); (2) `adapter_train --split question`; (3) đặt `DOCU_QUERY_ADAPTER=adapter.npy`.
+- Giới hạn: câu trả lời cải thiện +4 là nhỏ so với độ nhiễu của một giám khảo (chênh lệch này nên được xác nhận lại); bộ điều hợp học từ câu hỏi do cùng họ mô hình với `dev` sinh ra; chưa kiểm trên câu hỏi thật; chưa kiểm khi chồng với `8 đoạn + xếp hạng lại` ở bước câu trả lời (truy xuất xếp chồng cho MRR@5 0,906). Artifact (ngoài repo, tạm thời): `answers.jsonl` sha256 `5029aa07a5b0…`, `judge_output_adapter.json` `76cf1b153106…`, `faith_output_adapter.json` `273c41e20e6b…`.
+
