@@ -9,7 +9,7 @@ from docu.chunking import Chunk
 from docu.corpus import strip_accents
 from docu.generation import ABSTAIN
 from docu.jobs import JobRunner
-from docu.pipeline import DocumentRecord, HybridIndex, Retriever
+from docu.pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from docu.service import (
     ServiceState,
     create_app,
@@ -1232,3 +1232,28 @@ def test_lifespan_shutdown_marks_unfinished_jobs_interrupted(env):
     gate.set()
     job = next(j for j in state.jobs._jobs.values() if j.job_id == job_id)
     assert job is not None and job.status == "interrupted"
+
+
+def test_answer_contexts_above_five_reach_the_llm_but_search_still_shows_five(tmp_path):
+    from docu.serve import build_state
+
+    env_vars = {
+        "DOCU_API_KEYS": json.dumps({KEY_ADMIN: {"tenant": "t1", "ingest": True}}),
+        "DOCU_DATA_DIR": str(tmp_path / "data"),
+        "DOCU_ANSWER_CONTEXTS": "8",
+    }
+    state = build_state(env_vars, Bag(), None, ingestor=fake_ingestor, embedder_id="b")
+    assert state.retriever.config.top_k == 8 and state.answer_contexts == 8
+    rec = DocumentRecord("many", "t1", "v1")
+    texts = [f"thu viec dieu {i}" for i in range(10)]
+    state.index.add_document(
+        rec,
+        [chunk("many", i, t) for i, t in enumerate(texts)],
+        Bag().embed_documents(texts),
+    )
+    client = TestClient(create_app(state))
+    r = client.post(
+        "/v1/search", json={"query": "thu viec"}, headers=auth(KEY_ADMIN)
+    ).json()
+    assert len(r["hits"]) == 5
+    assert len(state.retriever.retrieve("thu viec", Principal("t1")).hits) == 8

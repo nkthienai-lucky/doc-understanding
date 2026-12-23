@@ -39,6 +39,9 @@ from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from .shards import ShardedIndex
 from .synth import Generator
 
+SEARCH_RESULTS = (
+    5  # hits shown by /v1/search (the retriever may fetch more for /v1/answer)
+)
 MAX_LLM_TIMEOUT_S = 120.0  # the HTTP transport rejects anything longer
 log = logging.getLogger("docu.service")
 
@@ -352,7 +355,9 @@ def create_app(state: ServiceState) -> FastAPI:
             elapsed_ms,
         )
         return SearchResponse(
-            hits=[_hit_out(h, i) for i, h in enumerate(result.hits, 1)],
+            hits=[
+                _hit_out(h, i) for i, h in enumerate(result.hits[:SEARCH_RESULTS], 1)
+            ],
             cache_hit=result.cache_hit,
             reranked=result.reranked,
             stage_ms={k: round(v, 1) for k, v in result.stage_ms.items()},

@@ -35,7 +35,13 @@ from .pipeline import (
     Retriever,
     remove_stale_tmp,
 )
-from .service import Ingestor, ServiceState, create_app, settings_from_env
+from .service import (
+    SEARCH_RESULTS,
+    Ingestor,
+    ServiceState,
+    create_app,
+    settings_from_env,
+)
 from .shards import ShardedIndex
 
 CHUNK_SIZE = 512
@@ -178,6 +184,9 @@ def build_state(
             reranker,
             RetrievalConfig(
                 cache_size=settings["cache_size"],
+                # the retriever returns at most top_k hits: it must reach the number of
+                # contexts given to the LLM (DOCU_ANSWER_CONTEXTS), /v1/search still shows 5
+                top_k=max(SEARCH_RESULTS, settings["answer_contexts"]),
                 rerank_n=int(env.get("DOCU_RERANK_N", "6")),
                 skip_rerank_when_agree=env.get("DOCU_RERANK_ALWAYS", "") != "1",
                 rank_prior_weight=float(env.get("DOCU_RERANK_PRIOR", "4.0")),

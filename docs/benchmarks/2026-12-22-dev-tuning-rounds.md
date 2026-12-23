@@ -185,3 +185,32 @@ Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở to
 - **Tiêu chí chấp nhận để xét tiếp (đăng ký trước):** (a) `multi_chunk` R@5 tăng ≥ **+0,06** và số câu phủ đủ ở top-5 tăng ≥ **+4** (so với 21/30); (b) `rare_keyword` R@5 tăng ≥ **+0,04**; (c) MRR@5 tổng không giảm quá 0,01 (khoảng tin cậy ghép cặp không nằm hoàn toàn dưới −0,01); (d) `fact`, `reasoning` R@5 mỗi loại giảm không quá 0,02. Đạt thì đo tiếp tác động lên câu trả lời và bàn cách giảm độ trễ (model nhanh hơn, chỉ áp cho câu có độ tin cậy truy xuất thấp); không đạt thì ghi kết quả âm.
 - **Chi phí/độ trễ (nêu trước, không phải tiêu chí):** thêm một lời gọi LLM ~10–20 s trước truy xuất nên **không thể bật mặc định** nếu không giảm độ trễ; câu hỏi gửi ra cổng ngoài (chỉ dữ liệu công khai trong đo thử).
 - Chỉ `dev`; không `held-out`. Vòng 1 của hướng này.
+
+### Kết quả viết lại truy vấn bằng LLM (`2026-12-23`, `9adfb44`, một lần chạy, 125 câu `dev`, top-5, không xếp hạng lại)
+
+| Chỉ số | không viết lại | viết lại bằng LLM |
+|---|---|---|
+| MRR@5 | 0,848 | 0,869 (dMRR +0,021 [−0,009; +0,052]) |
+| `multi_chunk` R@5 / phủ đủ top-5 | 0,819 / 21/30 | **0,897** / **24/30** |
+| `rare_keyword` R@5 / phủ đủ | 0,840 / 21/25 | 0,840 / 21/25 |
+| `fact`, `reasoning` R@5 | 0,975 · 0,972 | không đổi |
+
+- **Theo tiêu chí đăng ký trước: KHÔNG đạt** — (a) `multi_chunk` R@5 +0,078 đạt nhưng số câu phủ đủ chỉ +3 (cần +4); (b) `rare_keyword` không tăng (cần +0,04). (c), (d) đạt. Gần đạt ở `multi_chunk` nhưng không đạt theo quy tắc nên **không đưa vào dịch vụ**; chi phí thêm ~19 s mỗi câu (model suy luận) cũng khiến nó không bật mặc định được. 3/125 câu không có truy vấn viết lại dùng được. Artifact `summary.json` sha256 `ce6fbad612b6…` (ngoài repo, tạm thời).
+- Hiểu biết: viết lại bằng thuật ngữ pháp lý giúp phủ ý phụ (+3 câu) nhưng câu `rare_keyword` thất bại vì lý do khác (từ khóa hiếm đời thường như "cầm cố sổ", "ruộng muối" không khớp văn bản dù đã viết lại).
+
+### Kết quả 8 đoạn + xếp hạng lại cho ngữ cảnh của LLM (`2026-12-23`, `790d8f8`, một lần chạy, 150 câu `dev`)
+
+| Chỉ số | v1 (5 đoạn, không xếp hạng lại; vòng 35) | **8 đoạn + `bge` cửa sổ 160, n=10** |
+|---|---|---|
+| đúng, 125 câu trong phạm vi | 112 | **119** |
+| `fact` / `rare_keyword` / `reasoning` / `multi_chunk` đúng | 39/40 · 22/25 · 28/30 · 23/30 | **40/40 · 23/25 · 29/30 · 27/30** |
+| từ chối thừa (giám khảo) / sai | 4 / 1 | 2 / 1 |
+| từ chối đúng, 25 câu ngoài phạm vi (giám khảo / dấu hiệu tự động) | 25 / 23 | 24 / **24** |
+| faithfulness (câu đã trả lời): bám trọn / một phần / không bám | 120 / 3 / 0 | 118 / 6 / **1** |
+| thời gian lời gọi LLM, trung bình theo loại | 6–17 s | 6–15 s (cộng ~1,6 s xếp hạng lại p95) |
+
+- **Theo tiêu chí đăng ký trước:** (a) `multi_chunk` ≥ 26/30: **đạt** (27); (b) tổng đúng ≥ 112: **đạt** (119); (c) từ chối đúng ≥ 24/25 theo giám khảo: **đạt** (24; một câu `dev-oos-03` bị giám khảo lần này chấm `wrong` còn các lần trước chấm `abstain_ok`: giám khảo không nhất quán ở ca biên); (d) không câu không bám = 0: **KHÔNG đạt** (1 câu: `dev-bh-reas-05`, nêu 100% thay vì 65%; chính câu này sai ở mọi lần chạy kể cả `v1`, giám khảo faithfulness lần này đọc đủ ngữ cảnh hơn).
+- **Kết luận (không nới tiêu chí):** theo quy tắc là **chưa đạt trọn vẹn** vì (d). Bằng chứng cải thiện rất rõ (+7 câu đúng, `multi_chunk` +4, `fact` 40/40) và câu vi phạm (d) vốn đã sai ở đường cơ sở, nên khuyến nghị làm **chế độ chất lượng tùy chọn**, không đổi mặc định: `DOCU_ANSWER_CONTEXTS=8 DOCU_RERANK=1 DOCU_RERANK_WINDOW=160 DOCU_RERANK_N=10`. Chi phí: ~60% token đầu vào nhiều hơn, thêm một mô hình xếp hạng lại 2+ GB và p95 bước xếp hạng lại ~1,6 s; cần xác nhận lại trên bộ câu hỏi thật trước khi đổi mặc định.
+- Giới hạn: một giám khảo mỗi tiêu chí (hai giám khảo khác nhau giữa các lần chạy), một lần chạy, `dev` do model soạn và đã dùng cho nhiều vòng; hai giám khảo độ đúng lần này đọc 600–900 ký tự đầu của nhiều câu trả lời. Artifact: `answers.jsonl` sha256 `798f20a3156e…`, `judge_output_ctx8.json` `60f1a393a0e7…`, `faith_output_ctx8.json` `27e9c706bddb…`.
+- **Lỗi phát hiện khi chuẩn bị:** `DOCU_ANSWER_CONTEXTS` lớn hơn 5 trước đây không có tác dụng trong dịch vụ (truy xuất chỉ trả 5 đoạn); đã sửa (`top_k = max(5, DOCU_ANSWER_CONTEXTS)`, `/v1/search` vẫn trả 5).
+
