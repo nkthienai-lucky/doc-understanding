@@ -312,7 +312,43 @@ def create_app(state: ServiceState) -> FastAPI:
         if generator is None or not hasattr(generator, "stream"):
             raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
 
-        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
+        principal = who.principal
+        # Same key and entry format as /v1/answer, so the two endpoints share entries.
+        cache_key = (
+            *state.retriever.cache_key(body.query, principal),
+            str(getattr(generator, "model", "")),
+            str(state.answer_contexts),
+        )
+        cached = state.answer_cache.get(
+            cache_key,
+            lambda ids: set(ids) <= state.retriever.readable_doc_ids(principal),
+        )
+        if cached is not None:
+            state.metrics.observe_answer_cache(True)
+            cited = [c for c in cached.citations if isinstance(c, HitOut)]
+
+            def replay() -> Iterator[str]:
+                yield sse(
+                    "sources",
+                    {"hits": [c.model_dump() for c in cited], "stage_ms": {}},
+                )
+                yield sse(
+                    "done",
+                    {
+                        "answer": cached.answer,
+                        "abstained": False,
+                        "citations": [c.model_dump() for c in cited],
+                    },
+                )
+
+            return StreamingResponse(
+                replay(),
+                media_type="text/event-stream",
+                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            )
+        state.metrics.observe_answer_cache(False)
+
+        result = state.retriever.retrieve(body.query, principal, run=state.run)
         hits = result.hits[: state.answer_contexts]
 
         def events() -> Iterator[str]:
@@ -345,14 +381,22 @@ def create_app(state: ServiceState) -> FastAPI:
                     "done", {"answer": ABSTAIN, "abstained": True, "citations": []}
                 )
                 return
+            citations = [_hit_out(hits[i - 1], i) for i in parsed.cited]
+            state.answer_cache.put(
+                cache_key,
+                CachedAnswer(
+                    parsed.text,
+                    False,
+                    tuple(citations),
+                    frozenset(c.doc_id for c in citations),
+                ),
+            )
             yield sse(
                 "done",
                 {
                     "answer": parsed.text,
                     "abstained": False,
-                    "citations": [
-                        _hit_out(hits[i - 1], i).model_dump() for i in parsed.cited
-                    ],
+                    "citations": [c.model_dump() for c in citations],
                 },
             )
 

@@ -822,3 +822,73 @@ def test_answer_cache_does_not_store_failures_or_abstentions(env):
     assert not client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()[
         "abstained"
     ]
+
+
+def test_answer_stream_cache_replays_without_llm_and_shares_with_answer(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    ask = {"query": "thu viec toi da"}
+    first = parse_sse(
+        client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A)).text
+    )
+    assert state.generator.calls == 1
+    second = parse_sse(
+        client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A)).text
+    )
+    assert state.generator.calls == 1  # replayed, no second LLM call
+    assert [n for n, _ in second] == ["sources", "done"]
+    assert second[1][1] == first[-1][1]
+    assert second[0][1]["hits"] == first[-1][1]["citations"]
+    assert (state.metrics.answer_cache_hits, state.metrics.answer_cache_misses) == (
+        1,
+        1,
+    )
+    # the plain endpoint reuses the streamed entry
+    plain = client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()
+    assert state.generator.calls == 1 and plain["answer"] == first[-1][1]["answer"]
+
+
+def test_answer_stream_cache_never_crosses_permission_scopes(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    ask = {"query": "luong giam doc bao mat"}
+    hr = parse_sse(
+        client.post("/v1/answer/stream", json=ask, headers=auth(KEY_HR)).text
+    )
+    assert hr[-1][1]["citations"][0]["doc_id"] == "hr"
+    plain = parse_sse(
+        client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A)).text
+    )
+    assert state.generator.calls == 2
+    assert all(c["doc_id"] != "hr" for c in plain[-1][1]["citations"])
+
+
+def test_answer_stream_cache_is_invalidated_when_document_removed(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    ask = {"query": "thu viec toi da"}
+    client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A))
+    state.index.remove_document("pub")
+    after = parse_sse(
+        client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A)).text
+    )
+    assert after[-1][1]["abstained"] and after[-1][1]["citations"] == []
+
+
+def test_answer_stream_cache_does_not_store_abstentions_or_errors(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    ask = {"query": "thu viec"}
+    state.generator = FakeGen(ABSTAIN)
+    for _ in range(2):
+        client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A))
+    assert state.generator.calls == 2
+    state.generator = FakeGen(RuntimeError("down"))
+    for _ in range(2):
+        r = client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A))
+        assert parse_sse(r.text)[-1][0] == "error"
+    assert state.generator.calls == 2
+    state.generator = FakeGen()
+    assert not parse_sse(
+        client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A)).text
+    )[-1][1]["abstained"]
