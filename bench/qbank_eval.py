@@ -111,7 +111,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             os.environ["LLM_MODEL"],
             os.environ["LLM_GATEWAY_KEY"],
             max_tokens=args.max_tokens,
-            timeout=180,
+            timeout=120,  # provider_http rejects anything above 120 s
         )
         questions, stats = generate_parallel(
             generator,
