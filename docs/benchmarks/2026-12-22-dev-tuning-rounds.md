@@ -123,3 +123,20 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 - **Cấu hình thử:** `bench.answer_eval --prompt-version v2 --max-tokens 2000 --retries 10` trên đủ 150 câu `dev`, cùng bộ sinh `subq-savant-1.4:free` và cùng 5 đoạn ngữ cảnh như vòng 35 (đường cơ sở `v1`: đúng 112/125, `multi_chunk` 23/30, từ chối đúng 25/25 theo giám khảo). Chấm bằng cùng quy trình hai giám khảo Claude.
 - **Tiêu chí chấp nhận (đăng ký trước):** (a) `multi_chunk` đúng ≥ **27/30** (+4 so với 23); (b) tổng câu đúng trong phạm vi không giảm (≥ 112/125); (c) từ chối đúng câu ngoài phạm vi ≥ 24/25 theo giám khảo; (d) không câu `không bám` mới (tối đa 0). Đạt cả bốn thì khuyến nghị `v2` (đổi mặc định ở PR sau, kèm cờ quay về `v1`); không thì giữ `v1` và ghi kết quả âm.
 - Giới hạn: một giám khảo, `dev` do model soạn, một lần chạy, nhiễu ngẫu nhiên của LLM (nhiệt độ 0 nhưng không tất định hoàn toàn). `held-out` không dùng.
+
+### Kết quả lời nhắc `v2` (`2026-12-23`, một lần chạy, 150 câu `dev`, `main` tại `b9b4bca`)
+
+| Chỉ số | `v1` (vòng 35) | `v2` |
+|---|---|---|
+| đúng, 125 câu trong phạm vi | 112 | **113** |
+| `multi_chunk` đúng / 30 | 23 | **24** |
+| `reasoning` đúng / 30 | 28 | 28 |
+| từ chối thừa (giám khảo) | 4 | 4 |
+| sai | 1 | 1 |
+| từ chối đúng, câu ngoài phạm vi (giám khảo / dấu hiệu tự động) | 25/25 / 23/25 | 25/25 / **21/25** |
+| faithfulness: bám trọn / một phần / không bám (câu đã trả lời) | 120 / 3 / 0 | 122 / 5 / 0 |
+
+- **Theo tiêu chí đăng ký trước: KHÔNG đạt** — (a) `multi_chunk` đúng ≥ 27/30 không đạt (24/30, chỉ +1); (b) tổng đúng ≥ 112 đạt (113); (c) từ chối đúng ≥ 24/25 theo giám khảo đạt (25/25); (d) không câu không bám đạt (0). Điều kiện (a) là điều kiện chính của thay đổi nên không đạt thì **giữ `v1` làm mặc định** (cờ `--prompt-version v2` vẫn có để thử lại).
+- Quan sát: phần lớn câu `multi_chunk` "một phần" vẫn thiếu ý phụ vì **đoạn chứa ý đó không có trong 5 đoạn được truy xuất** (không phải do lời nhắc); số từ chối đúng tự động giảm 23 → 21 (model trả lời kèm thông tin BHXH rồi nói không có thông tin BHYT: giám khảo coi là từ chối đúng, dấu hiệu tự động thì không). Cải thiện `multi_chunk` có lẽ cần truy xuất nhiều đoạn hơn hoặc truy vấn con, không phải chỉnh lời nhắc.
+- Giới hạn: một giám khảo, `dev` do model soạn, một lần chạy; chênh lệch +1 câu nằm trong nhiễu. Artifact (ngoài repo, tạm thời): `answers.jsonl` sha256 `0ef17999b85e…`, `judge_output_subq_v2.json` `2bb6392ca925…`, `faith_output_subq_v2.json` `256b10806665…`.
+
