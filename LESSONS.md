@@ -122,3 +122,9 @@
 - What happened: ngưỡng chấp nhận ở `docs/03` §7 (Recall@20, faithfulness, bộ định tuyến) vẫn `TBD` khi ba vòng tinh chỉnh trên `dev` đã chạy; ngưỡng và `registered-configs.json` của `held-out` được đăng ký sau các vòng đó.
 - Why: lộ trình làm số đo trước, tài liệu giao thức sau; không có chốt nào buộc điền ngưỡng trước vòng đầu.
 - Next time: điền ngưỡng §7 trước vòng tinh chỉnh đầu tiên của mỗi phiên bản giao thức (cổng thủ công); nay thêm chốt cơ học `bench/heldout_guard.py` (chỉ chạy `held_out` một lần, cần `--confirm-held-out-once`, kiểm hash tệp chia, ghi dấu trước khi đọc câu hỏi). Ngưỡng đặt muộn nên không độc lập với `dev`; kết quả `held-out` ghi rõ điều đó.
+
+2026-12-23 [SUCCESS]
+- What happened: `held-out` được chạy đúng một lần (`pipeline_eval` và `answer_eval`, mỗi công cụ một lần) với cấu hình và ngưỡng đăng ký trước; mọi ngưỡng đạt (xem benchmark).
+- Why: chốt cơ học `bench/heldout_guard.py` (xác nhận, hash tệp chia, dấu chạy ghi trước khi đọc câu hỏi) buộc chạy một lần; lỗi thiết kế dấu chung cho hai công cụ được phát hiện và sửa **trước** khi chạy (PR #71).
+- Next time: thử chốt end-to-end trên `dev` với đúng các công cụ cần dùng trước khi đăng ký; ngưỡng phải điền trước vòng tinh chỉnh đầu tiên (xem mục cùng ngày).
+
