@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from bench.docs_qa_baseline import percentile, span_coverage
+from bench.heldout_guard import HeldOutError, guard_for_cli
 from docu.chunking import Chunk, chunk_blocks
 from docu.corpus import doc_id_from_bytes
 from docu.eval.metrics import retrieval_metrics
@@ -145,6 +146,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--min-hit", type=float, default=0.0)
     parser.add_argument("--min-mrr", type=float, default=0.0)
     parser.add_argument("--allow-uncovered", action="store_true")
+    parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
+    parser.add_argument("--confirm-held-out-once", action="store_true")
     parser.add_argument(
         "--rerank-model",
         default=None,
@@ -164,6 +167,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         "(`dev-unaccented`, ADR-007)",
     )
     args = parser.parse_args(argv)
+    try:
+        guard_for_cli(args.split, args.confirm_held_out_once, "pipeline_eval")
+    except HeldOutError as error:
+        parser.error(str(error))
     repo_root = Path(__file__).resolve().parents[1]
     if args.out.resolve().is_relative_to(repo_root):
         parser.error("--out must be outside the repository")
@@ -188,7 +195,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     questions = [
         q
         for q in load_questions(args.questions)
-        if q.split == "dev" and q.category != "out_of_scope"
+        if q.split == args.split and q.category != "out_of_scope"
     ]
     total, covered, uncovered = span_coverage(
         questions, (c.text for c in index.all_chunks())

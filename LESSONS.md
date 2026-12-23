@@ -117,3 +117,8 @@
 - What happened: review đối kháng PR #52 thấy câu "200 nghìn đoạn đạt 5 QPS" lấy từ thông lượng bão hòa vòng kín (không dư địa), và bảng dung lượng cũ (VM có AMX) vẫn nằm trong tài liệu vận hành.
 - Why: đọc QPS bão hòa như năng lực phục vụ; chỉ sửa tài liệu có chữ AMX mà không tìm các số QPS cũ.
 - Next time: ghi rõ vòng kín/vòng mở cạnh mọi QPS; khi đổi máy mục tiêu, `grep` cả các con số cũ, không chỉ từ khóa.
+
+2026-12-23 [WARNING]
+- What happened: ngưỡng chấp nhận ở `docs/03` §7 (Recall@20, faithfulness, bộ định tuyến) vẫn `TBD` khi ba vòng tinh chỉnh trên `dev` đã chạy; ngưỡng và `registered-configs.json` của `held-out` được đăng ký sau các vòng đó.
+- Why: lộ trình làm số đo trước, tài liệu giao thức sau; không có chốt nào buộc điền ngưỡng trước vòng đầu.
+- Next time: điền ngưỡng §7 trước vòng tinh chỉnh đầu tiên của mỗi phiên bản giao thức (cổng thủ công); nay thêm chốt cơ học `bench/heldout_guard.py` (chỉ chạy `held_out` một lần, cần `--confirm-held-out-once`, kiểm hash tệp chia, ghi dấu trước khi đọc câu hỏi). Ngưỡng đặt muộn nên không độc lập với `dev`; kết quả `held-out` ghi rõ điều đó.
