@@ -177,6 +177,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         help="answers.jsonl of an earlier run: reuse its stored contexts (no retrieval), "
         "so generators are compared on identical evidence",
     )
+    parser.add_argument("--adapter", type=Path, help="query adapter matrix (.npy)")
     parser.add_argument("--rerank-model", default=None)
     parser.add_argument("--rerank-window", type=int, default=0)
     parser.add_argument("--rerank-n", type=int, default=6)
@@ -267,6 +268,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             reranker = CrossEncoderReranker(args.rerank_model)
             if args.rerank_window > 0:
                 reranker = WindowedReranker(reranker, args.rerank_window)
+        from docu.adapter import QueryAdapter
+
         assert index is not None and embedder is not None
         retriever = Retriever(
             index,
@@ -276,6 +279,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             RetrievalConfig(
                 cache_size=0, top_k=max(args.contexts, 5), rerank_n=args.rerank_n
             ),
+            query_transform=QueryAdapter.load(args.adapter) if args.adapter else None,
         )
 
         def retrieve(text: str) -> list[Hit]:

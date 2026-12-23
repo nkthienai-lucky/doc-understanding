@@ -20,6 +20,7 @@ from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
 from . import _env  # noqa: F401  (must run before numpy is imported)
+from .adapter import QueryAdapter
 from .answer_cache import AnswerCache
 from .chunking import Chunk, chunk_blocks
 from .cpu import usable_cpus
@@ -192,6 +193,7 @@ def build_state(
                 rank_prior_weight=float(env.get("DOCU_RERANK_PRIOR", "4.0")),
             ),
             vector_matmul=vector_matmul,
+            query_transform=load_query_adapter(env, embedder),
         ),
         api_keys=settings["api_keys"],
         generator=generator,
@@ -223,6 +225,25 @@ def build_state(
         wait_timeout_s=settings["wait_timeout_s"],
         shutdown_wait_s=settings["shutdown_wait_s"],
     )
+
+
+def load_query_adapter(
+    env: dict[str, str] | os._Environ[str], embedder: Embedder
+) -> QueryAdapter | None:
+    """``DOCU_QUERY_ADAPTER=path/to/adapter.npy`` (see ``bench.adapter_train``): a map
+    trained for the corpus and the embedder in use; refuse a mismatched file rather
+    than silently degrade retrieval."""
+    path = env.get("DOCU_QUERY_ADAPTER", "")
+    if not path:
+        return None
+    adapter = QueryAdapter.load(Path(path))
+    probe = embedder.embed_query("kiểm tra")
+    if len(probe) != adapter.dim:
+        raise SystemExit(
+            f"DOCU_QUERY_ADAPTER is {adapter.dim}-dim but the embedder returns "
+            f"{len(probe)}-dim vectors: it was trained for another embedder"
+        )
+    return adapter
 
 
 def make_reranker(

@@ -262,3 +262,56 @@ MRR@5 0,841 (−0,007 so với 0,848), phủ đủ tổng 109/125 (không đổi
 ### Chẩn đoán thêm: xếp hạng lại 20 ứng viên (`2026-12-23`, không phải vòng tinh chỉnh, không đổi mặc định)
 
 Độ phủ `gold_span` sau xếp hạng lại `bge` cửa sổ 160 với `rerank_n` 20 so với 10: `multi_chunk` phủ đủ ở top-5 23/30 (như n=10), `rare_keyword` 23/25 ở top-5 và 24/25 ở top-10 (n=10: 23/25), `reasoning` 30/30, `fact` 40/40. Tăng ứng viên xếp hạng lại thêm 10 chỉ cứu thêm một câu `rare_keyword` ở top-10, trong khi độ trễ xếp hạng lại gấp đôi: không đáng. Trần của đường truy xuất hiện tại cho 8 đoạn là khoảng 24/30 câu `multi_chunk` phủ đủ (R@8 0,88); 6 câu còn lại cần ứng viên tốt hơn từ tầng truy xuất (R@20 mới 0,95), tức cần bộ nhúng/chỉ mục khác hoặc dữ liệu thật.
+
+## Bộ điều hợp truy vấn huấn luyện trên câu hỏi tổng hợp (đăng ký trước, `2026-12-23`)
+
+- **Cơ sở:** trần của tầng truy xuất là sự lệch giữa cách hỏi đời thường và thuật ngữ luật (R@20 mới 0,95). Không có người dùng thật nên thích nghi theo kho bằng dữ liệu tổng hợp đúng như ADR-006 (c): LLM (`subq-savant-1.4:free`) sinh 8 câu hỏi đời thường cho mỗi đoạn (chỉ từ văn bản luật công khai; không đọc câu hỏi `dev`/`held-out`; bằng chứng phải chép nguyên văn từ đoạn), rồi huấn luyện **một ma trận `d × d` áp lên vector truy vấn** (khởi tạo bằng ma trận đơn vị, kéo về gần đơn vị bằng `lam`), vector đoạn giữ nguyên nên không cần dựng lại chỉ mục (`docu.adapter.QueryAdapter`, `bench.adapter_train`).
+- **Chọn siêu tham số chỉ trên dữ liệu tổng hợp:** tách 20% đoạn làm tập kiểm (câu hỏi của chúng không bao giờ được huấn luyện), `lam` ∈ {0,3; 3; 30}, số bước tối đa 300; chọn theo MRR trên tập kiểm tổng hợp; nếu không cấu hình nào hơn ma trận đơn vị thì không tạo bộ điều hợp (kết quả âm). Ma trận cuối huấn luyện trên toàn bộ cặp với cấu hình đã chọn. **Một lần**, không quét thêm trên `dev`.
+- **Đánh giá:** `bench.multiquery_eval --modes off --adapter adapter.npy` trên 125 câu `dev` (truy xuất mặc định, top-5, không xếp hạng lại), so với 0,848 / 109 phủ đủ.
+- **Tiêu chí chấp nhận (đăng ký trước):** (a) tổng số câu phủ đủ `gold_span` ở top-5 tăng ≥ **+3** (từ 109/125) **hoặc** MRR@5 tăng ≥ **+0,02**; (b) MRR@5 không giảm quá 0,01 (khoảng tin cậy ghép cặp không hoàn toàn dưới −0,01); (c) không loại nào có R@5 giảm quá 0,02. Đạt thì đưa vào dịch vụ như tùy chọn (`DOCU_QUERY_ADAPTER=đường dẫn`, tắt mặc định, kèm cách huấn luyện lại sau khi đổi kho); không thì ghi kết quả âm.
+- **Cảnh báo công bằng:** huấn luyện trên chính kho đang đánh giá (đúng ý nghĩa "thích nghi theo kho") nhưng bằng câu hỏi do LLM sinh, không phải câu hỏi `dev`; người sinh (cùng họ mô hình với người soạn `dev`) có thể gần cách diễn đạt của `dev`: kết quả dương cần kiểm lại trên câu hỏi thật. Chỉ `dev`; không `held-out`.
+
+### Bộ điều hợp truy vấn, vòng 1: kết quả âm theo quy tắc đăng ký (`2026-12-23`)
+
+Sinh được 1563 câu hỏi hợp lệ cho 203/223 đoạn (19 đoạn lỗi gọi, 11 câu bị loại vì bằng chứng không nguyên văn; không câu nào trùng nguyên văn với câu `dev`). Tập kiểm tổng hợp tách theo **đoạn**: MRR của ma trận đơn vị 0,710 và **không cấu hình `lam` nào (0,3; 3; 30) vượt ma trận đơn vị**, nên theo quy tắc đã đăng ký **không tạo bộ điều hợp** (kết quả âm; không đánh giá trên `dev`). Một ma trận tuyến tính học trên câu hỏi của 80% đoạn không tổng quát hóa sang câu hỏi của đoạn chưa thấy.
+
+### Bộ điều hợp truy vấn, vòng 2 (đăng ký trước)
+
+- **Lý do đổi:** triển khai thực tế thích nghi với **chính kho đang phục vụ**: câu hỏi mới về những đoạn đã biết, chứ không phải đoạn chưa từng thấy; tách theo đoạn đo sai kịch bản này. Vòng này tách tập kiểm theo **câu hỏi** (20% câu hỏi ngẫu nhiên, `--split question`), mọi thứ khác như vòng 1 (cùng `lam`, cùng tiêu chí chọn).
+- **Tiêu chí đánh giá trên `dev`:** như đã đăng ký ở trên (a)(b)(c); đây là vòng cuối cho hướng này. Nếu ma trận đơn vị vẫn không bị vượt trên tập kiểm theo câu hỏi thì không đánh giá trên `dev`.
+- Rủi ro đã biết: tách theo câu hỏi cho phép ma trận học thuộc đoạn nên điểm kiểm lạc quan; câu hỏi `dev` mới là phép thử độc lập.
+
+### Kết quả bộ điều hợp vòng 2 trên `dev` (`2026-12-23`, `ad12842`, một lần chạy, 125 câu, truy xuất mặc định top-5, không xếp hạng lại)
+
+Tập kiểm tổng hợp theo câu hỏi: MRR 0,726 → **0,805** (`lam`=3, 50 bước). Trên `dev` (câu hỏi độc lập):
+
+| | MRR@5 | phủ đủ top-5 (tổng) | `fact` R@5 | `multi_chunk` R@5 | `rare_keyword` R@5 | `reasoning` R@5 |
+|---|---|---|---|---|---|---|
+| mặc định | 0,848 | 109/125 | 0,975 | 0,819 | 0,840 | 0,972 |
+| **+ bộ điều hợp** | **0,865** | **114/125** | **1,000** | 0,847 | **0,920** | **1,000** |
+
+- **Theo tiêu chí đăng ký trước: ĐẠT** — (a) phủ đủ +5 (cần ≥ +3); (b) MRR@5 tăng, không giảm; (c) không loại nào giảm (mọi loại tăng hoặc giữ). Hit@5 0,952 → **0,984**.
+- Xếp chồng với xếp hạng lại `bge` (`pipeline_eval --adapter`): cửa sổ 160, n=10: MRR@5 **0,906** (Hit@5 0,992; trước: 0,887); cửa sổ 64, n=4: 0,878 (trước 0,876, xếp hạng lại gần như không thêm gì khi truy xuất đã tốt hơn). Độ trễ bước xếp hạng lại không đổi.
+- Không tốn lời gọi LLM nào lúc chạy; chi phí là một phép nhân ma trận 1024×1024 mỗi truy vấn (< 1 ms). Ma trận (4 MB) là sản phẩm **theo kho và theo bộ nhúng**: phải huấn luyện lại khi đổi kho hoặc bộ nhúng, không commit vào repo (như trọng số model), vận hành bằng `DOCU_QUERY_ADAPTER=đường dẫn` (kiểm khớp chiều với bộ nhúng khi khởi động).
+- Giới hạn: câu hỏi huấn luyện do `subq-savant-1.4:free` sinh (cùng họ mô hình với người soạn `dev`) có thể gần cách diễn đạt của `dev`; vòng 1 (tách theo đoạn) là âm; tách tập kiểm vòng 2 đổi sau khi vòng 1 âm (đã đăng ký trước khi chạy vòng 2); nguy cơ học thuộc đoạn khi kho nhỏ (223 đoạn); chưa kiểm trên câu hỏi thật. Artifact (ngoài repo, tạm thời): `summary.json` sha256 `81b16ff5312e…`, `adapter.npy` `aceabe514372…`.
+
+### Đo đầu cuối với bộ điều hợp (đăng ký trước)
+
+- **Câu hỏi:** cải thiện truy xuất có chuyển thành câu trả lời đúng hơn không? Cấu hình đường **mặc định**: 5 đoạn, không xếp hạng lại, **có** bộ điều hợp, bộ sinh `subq-savant-1.4:free`, lời nhắc `v1`, 150 câu `dev`. Đường cơ sở: vòng 35 (đúng 112/125, `multi_chunk` 23/30, từ chối đúng 25/25, không bám 0).
+- **Tiêu chí chấp nhận (đăng ký trước):** (a) tổng đúng ≥ **116/125** (+4); (b) từ chối đúng ≥ 24/25 theo giám khảo; (c) số câu không bám ≤ 1. Đạt thì khuyến nghị bật bộ điều hợp cho đường mặc định.
+
+### Kết quả đo đầu cuối với bộ điều hợp (`2026-12-23`, `26e202d`, một lần chạy, 150 câu `dev`; đường mặc định: 5 đoạn, không xếp hạng lại, lời nhắc `v1`)
+
+| Chỉ số | vòng 35 (không bộ điều hợp) | **có bộ điều hợp** |
+|---|---|---|
+| đúng, 125 câu trong phạm vi | 112 | **116** |
+| `fact` / `rare_keyword` / `reasoning` / `multi_chunk` đúng | 39/40 · 22/25 · 28/30 · 23/30 | **40/40 · 23/25 · 29/30 · 24/30** |
+| từ chối thừa / sai | 4 / 1 | 2 / 1 |
+| từ chối đúng, câu ngoài phạm vi (giám khảo / dấu hiệu tự động) | 25/25 · 23/25 | 25/25 · 24/25 |
+| faithfulness: bám trọn / một phần / không bám | 120 / 3 / 0 | 120 / 2 / **1** (`dev-bh-reas-05`) |
+
+- **Theo tiêu chí đăng ký trước: ĐẠT** — (a) đúng 116 ≥ 116; (b) từ chối đúng 25/25 ≥ 24; (c) không bám 1 ≤ 1 (và là câu `dev-bh-reas-05` vốn sai ở mọi lần chạy).
+- **Quyết định:** khuyến nghị dùng bộ điều hợp cho kho cố định (`DOCU_QUERY_ADAPTER`), **không bật mặc định** vì cần bước huấn luyện theo kho (sinh câu hỏi tổng hợp bằng LLM rồi `bench.adapter_train`). Đây là cải thiện đầu cuối rõ nhất không tốn thêm token, thêm lời gọi LLM nào, hay độ trễ lúc phục vụ: +4 câu đúng so với đường mặc định.
+- Quy trình triển khai (ghi trong `docs/04`): (1) `qbank_eval generate --per-chunk 8` (qua cổng LLM, chỉ dữ liệu cho phép gửi đi); (2) `adapter_train --split question`; (3) đặt `DOCU_QUERY_ADAPTER=adapter.npy`.
+- Giới hạn: câu trả lời cải thiện +4 là nhỏ so với độ nhiễu của một giám khảo (chênh lệch này nên được xác nhận lại); bộ điều hợp học từ câu hỏi do cùng họ mô hình với `dev` sinh ra; chưa kiểm trên câu hỏi thật; chưa kiểm khi chồng với `8 đoạn + xếp hạng lại` ở bước câu trả lời (truy xuất xếp chồng cho MRR@5 0,906). Artifact (ngoài repo, tạm thời): `answers.jsonl` sha256 `5029aa07a5b0…`, `judge_output_adapter.json` `76cf1b153106…`, `faith_output_adapter.json` `273c41e20e6b…`.
+
