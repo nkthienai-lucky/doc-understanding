@@ -23,3 +23,6 @@ Bản M0 sinh cặp hỏi đáp lúc nạp nhưng chỉ dùng làm bộ đệm. 
 
 ## Cổng thử trên `dev`
 Bản pilot 200 tài liệu; embedder/reranker tinh chỉnh tăng ít nhất +3 nDCG@10 trên câu hỏi thật của `dev`.
+
+## Cập nhật số đo (`2026-12-23`)
+Kênh ngân hàng câu hỏi (658 câu hỏi sinh bởi LLM, 3 câu/đoạn, trọng số RRF 1,0) cho ΔMRR@5 +0,014 [−0,016; +0,044] trên `dev`: **không đạt** tiêu chí đăng ký trước (khoảng tin cậy chứa 0); xem [kết quả](../benchmarks/2026-12-23-question-bank.md). Việc tinh chỉnh embedder/reranker theo kho và nhãn cho bộ định tuyến chưa thử. Giữ `Proposed`; không thêm vào dịch vụ.

@@ -19,3 +19,6 @@ LLM là khoản CPU lớn nhất: model 1,7B tốn khoảng 27 giây-nhân mỗi
 
 ## Cổng thử trên `dev`
 Token/giây và thời gian ra token đầu trên máy mục tiêu ở 1 / 8 / 32 người dùng; đầu ra giống hệt khi bật/tắt suy đoán ở temperature 0; trích dẫn hợp lệ về cú pháp 100% và tỉ lệ trích dẫn đúng đạt ngưỡng ở docs/03 §7; faithfulness không thấp hơn bản gốc.
+
+## Cập nhật số đo (`2026-12-23`)
+Chưa thử giải mã suy đoán và trích dẫn ép bằng grammar. Số liên quan: LLM tại chỗ `qwen3:4b-instruct` trên CPU 4 vCPU cần ~167 s mỗi câu (không AMX) và đúng 75% trên mẫu 50 câu `dev`; qua cổng ngoài (đo thử) đúng 80–90% ở ~6–10 s; xem [vòng 33–35](../benchmarks/2026-12-21-generation-ttft.md). Giữ `Proposed`.
