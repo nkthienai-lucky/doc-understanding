@@ -18,12 +18,14 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Annotated, Any, NoReturn, TypeVar
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -31,7 +33,7 @@ from .answer_cache import AnswerCache, CachedAnswer, SingleFlight
 from .chunking import Chunk
 from .corpus import fingerprint_bytes
 from .generation import ABSTAIN, build_messages, parse_answer
-from .jobs import JobRunner, QueueFullError
+from .jobs import JobRunner, QueueFullError, ShuttingDownError
 from .ops import InferenceThread, Metrics, RateLimiter, RWLock
 from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from .shards import ShardedIndex
@@ -129,6 +131,8 @@ class ServiceState:
     )
     llm_wait_s: float = 60.0
     jobs: JobRunner = field(default_factory=JobRunner)
+    wait_timeout_s: float = 300.0  # ?wait=true: how long a request waits for its job
+    shutdown_wait_s: float = 25.0  # grace for running jobs on SIGTERM
 
     def run(self, work: Callable[[], T]) -> T:
         if self.executor is None:
@@ -272,7 +276,14 @@ Caller = Annotated[ApiKey, Depends(get_caller)]
 
 
 def create_app(state: ServiceState) -> FastAPI:
-    app = FastAPI(title="doc-understanding", docs_url=None, redoc_url=None)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        await run_in_threadpool(state.jobs.shutdown, state.shutdown_wait_s)
+
+    app = FastAPI(
+        title="doc-understanding", docs_url=None, redoc_url=None, lifespan=lifespan
+    )
     app.state.docu = state
     state.retriever.read_lock = state.rw.read
 
@@ -560,19 +571,33 @@ def create_app(state: ServiceState) -> FastAPI:
             flush()
             return len(chunks)
 
-        if wait:  # synchronous: the caller can afford the minutes
-            count = work()
-            with state.rw.read():
-                version = state.index.index_version
-            return DocumentOut(doc_id=doc_id, chunks=count, index_version=version)
         try:
             job = state.jobs.submit(
-                who.tenant, doc_id, work, variant=",".join(sorted(groups))
+                who.tenant,
+                doc_id,
+                work,
+                variant=",".join(sorted(groups)),
+                size=len(data),
             )
         except QueueFullError:
             raise HTTPException(
                 429, "ingestion queue is full", headers={"Retry-After": "30"}
             ) from None
+        except ShuttingDownError:
+            raise HTTPException(
+                503, "service is shutting down", headers={"Retry-After": "30"}
+            ) from None
+        if wait and state.jobs.wait_for(job, state.wait_timeout_s):
+            # same queue and limits as an async upload; the request only waits for it
+            if job.status == "done":
+                with state.rw.read():
+                    version = state.index.index_version
+                return DocumentOut(
+                    doc_id=doc_id, chunks=job.chunks or 0, index_version=version
+                )
+            if job.status == "interrupted":
+                raise HTTPException(503, job.error or "ingestion interrupted")
+            raise HTTPException(500, "ingestion failed")
         return JSONResponse(_job_out(job).model_dump(), status_code=202)
 
     def _begin_persist() -> Callable[[], None]:
@@ -680,6 +705,9 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         "metrics_token": e.get("DOCU_METRICS_TOKEN", ""),
         "llm_timeout": llm_timeout,
         "answer_contexts": int(e.get("DOCU_ANSWER_CONTEXTS", "5")),
+        "wait_timeout_s": float(e.get("DOCU_WAIT_TIMEOUT_S", "300")),
+        "shutdown_wait_s": float(e.get("DOCU_SHUTDOWN_WAIT_S", "25")),
+        "queue_bytes": int(e.get("DOCU_INGEST_QUEUE_BYTES", str(150 * 1024 * 1024))),
     }
 
 

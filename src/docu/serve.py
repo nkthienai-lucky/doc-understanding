@@ -201,12 +201,18 @@ def build_state(
             settings["auth_fail_rps"], settings["auth_fail_burst"]
         ),
         trust_proxy=settings["trust_proxy"],
-        jobs=JobRunner(per_tenant=settings["ingest_queue_per_tenant"]),
         metrics_token=settings["metrics_token"],
         answer_contexts=max(1, settings["answer_contexts"]),
         answer_cache=AnswerCache(max(0, int(env.get("DOCU_ANSWER_CACHE_SIZE", "256")))),
         llm_slots=threading.BoundedSemaphore(settings["llm_concurrency"]),
         llm_wait_s=settings["llm_timeout"],
+        jobs=JobRunner(
+            per_tenant=settings["ingest_queue_per_tenant"],
+            state_path=data_dir / "jobs.json",
+            max_queue_bytes=settings["queue_bytes"],
+        ),
+        wait_timeout_s=settings["wait_timeout_s"],
+        shutdown_wait_s=settings["shutdown_wait_s"],
     )
 
 
@@ -268,6 +274,8 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
         port=int(os.environ.get("PORT", "8080")),
         workers=1,
         log_level="info",
+        # open ?wait=true requests must not hold up the lifespan shutdown (job drain)
+        timeout_graceful_shutdown=5,
         access_log=False,  # access logs would carry nothing sensitive, but keep it quiet
     )
 
