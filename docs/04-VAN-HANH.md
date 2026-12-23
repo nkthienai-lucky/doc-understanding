@@ -120,3 +120,5 @@ Số đo (kho tổng hợp 256 chiều, 50 đoạn/tài liệu, một lần đ�
 | 50 nghìn đoạn, 2 tenant (80/20) | 282 ms → 0,9 ms | 282 ms → 220 ms |
 
 Độ trễ của chính yêu cầu ghi không giảm (vẫn ghi cả shard bị đổi); lợi ích là truy vấn không còn bị chặn. Phần cải thiện thứ hai (shard sạch không ghi lại) lớn khi có nhiều tenant và thay đổi chỉ chạm tenant nhỏ. Số đo bằng script ngoài repo trên máy phát triển, không phải số của `STATUS.md`.
+
+> **Chế độ chất lượng (tùy chọn, đã đo trên `dev`):** `DOCU_ANSWER_CONTEXTS=8 DOCU_RERANK=1 DOCU_RERANK_WINDOW=160 DOCU_RERANK_N=10` cho `/v1/answer` đúng 119/125 so với 112/125 của mặc định (5 đoạn, không xếp hạng lại) trên `dev`, đổi lại ~60% token đầu vào, một mô hình xếp hạng lại và p95 bước xếp hạng lại ~1,6 s; chưa đạt trọn tiêu chí không-bám-ngữ-cảnh nên chưa là mặc định ([nhật ký](./benchmarks/2026-12-22-dev-tuning-rounds.md)). `DOCU_ANSWER_CONTEXTS` > 5 chỉ có tác dụng từ phiên bản này (trước đó truy xuất trả tối đa 5 đoạn).

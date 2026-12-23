@@ -172,6 +172,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     )
     parser.add_argument("--rerank-n", type=int, default=6)
     parser.add_argument(
+        "--multi-query", choices=["off", "sentence", "clause"], default="off"
+    )
+    parser.add_argument(
         "--also-unaccented",
         action="store_true",
         help="also evaluate the same questions with diacritics stripped "
@@ -217,7 +220,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
 
     results: dict[str, list[Row]] = {}
     for name, rr in (("no_rerank", None), ("rerank", reranker)):
-        cfg = RetrievalConfig(cache_size=0, rerank_n=args.rerank_n)
+        cfg = RetrievalConfig(
+            cache_size=0, rerank_n=args.rerank_n, multi_query=args.multi_query
+        )
         results[name] = evaluate(
             Retriever(index, embedder, rr, cfg), questions, args.repeats
         )
@@ -233,7 +238,11 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
                     index,
                     embedder,
                     rr,
-                    RetrievalConfig(cache_size=0, rerank_n=args.rerank_n),
+                    RetrievalConfig(
+                        cache_size=0,
+                        rerank_n=args.rerank_n,
+                        multi_query=args.multi_query,
+                    ),
                 ),
                 stripped,
                 args.repeats,

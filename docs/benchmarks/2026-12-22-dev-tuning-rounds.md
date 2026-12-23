@@ -140,3 +140,77 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 - Quan sát: phần lớn câu `multi_chunk` "một phần" vẫn thiếu ý phụ vì **đoạn chứa ý đó không có trong 5 đoạn được truy xuất** (không phải do lời nhắc); số từ chối đúng tự động giảm 23 → 21 (model trả lời kèm thông tin BHXH rồi nói không có thông tin BHYT: giám khảo coi là từ chối đúng, dấu hiệu tự động thì không). Cải thiện `multi_chunk` có lẽ cần truy xuất nhiều đoạn hơn hoặc truy vấn con, không phải chỉnh lời nhắc.
 - Giới hạn: một giám khảo, `dev` do model soạn, một lần chạy; chênh lệch +1 câu nằm trong nhiễu. Artifact (ngoài repo, tạm thời): `answers.jsonl` sha256 `0ef17999b85e…`, `judge_output_subq_v2.json` `2bb6392ca925…`, `faith_output_subq_v2.json` `256b10806665…`.
 
+
+## Truy xuất nhiều truy vấn con cho câu nhiều ý (nghiên cứu nguyên nhân + đăng ký trước, `2026-12-23`)
+
+**Nguyên nhân gốc đã đo** (chẩn đoán trên `dev`, 125 câu trong phạm vi, truy xuất lai mặc định, `docs` nhật ký này): độ phủ `gold_span` trong top-k đoạn đưa cho LLM:
+
+| Loại | `gold_span`/câu | R@5 | R@10 | R@20 | câu phủ đủ ở top-5 / top-10 |
+|---|---|---|---|---|---|
+| `fact` | 1,1 | 0,97 | 1,00 | 1,00 | 39/40 · 40/40 |
+| `multi_chunk` | 2,4 | **0,82** | 0,88 | 0,95 | **21/30** · 24/30 |
+| `rare_keyword` | 1,1 | 0,84 | 0,92 | 1,00 | 21/25 · 23/25 |
+| `reasoning` | 1,9 | 0,97 | 1,00 | 1,00 | 28/30 · 30/30 |
+
+Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở top-5 tăng (`multi_chunk` 23/30, `rare_keyword` 23/25, `reasoning` 30/30, `fact` 40/40; tổng 116/125 so với 109/125). Nghĩa là phần lớn câu `multi_chunk` "một phần" là **thiếu bằng chứng trong ngữ cảnh** (ý thứ hai/ba nằm ở điều khoản khác, hạng 6–24; hai câu `dev-bh-multi-02` có span không nằm trong top 50), không phải lỗi lời nhắc (khớp kết quả `v2` âm). Một truy vấn gộp nhiều ý khiến vector nhúng bị "pha loãng".
+
+- **Giả thuyết:** tách câu hỏi thành các mệnh đề (không dùng LLM, không tốn lời gọi ngoài), truy xuất riêng cho mỗi mệnh đề cùng câu gốc rồi hợp nhất bằng RRF, nâng độ phủ ở top-5 cho câu nhiều ý mà không làm tệ câu một ý.
+- **Hai biến thể bộ tách (đăng ký, chỉ hai):** `sentence` (tách theo `?`, `.`, `;`, xuống dòng) và `clause` (thêm tách theo dấu phẩy và các liên từ ` và `, ` hay `, ` còn `, ` đồng thời `, ` hoặc ` khi mệnh đề đủ dài ≥ 4 từ). Mỗi mệnh đề < 4 từ bị gộp vào mệnh đề trước. Danh sách truy vấn = câu gốc + các mệnh đề (tối đa 4); mỗi truy vấn lấy 20 ứng viên vector + 20 BM25; trọng số RRF của câu gốc 1,0 và của mỗi mệnh đề con 0,5 (cố định, không quét).
+- **Tiêu chí chấp nhận (đăng ký trước, chọn biến thể tốt hơn nếu cả hai đạt):** trên `dev`: (a) R@5 của `multi_chunk` tăng ≥ **+0,05** và số câu `multi_chunk` phủ đủ ở top-5 tăng ≥ **+3** (so với 21/30); (b) MRR@5 tổng 125 câu không giảm quá **0,01** (khoảng tin cậy ghép cặp của hiệu không nằm hoàn toàn dưới −0,01); (c) R@5 của `fact`, `reasoning`, `rare_keyword` mỗi loại không giảm quá 0,02. Nếu đạt thì thêm vào dịch vụ như tùy chọn tắt mặc định (`DOCU_MULTIQUERY`) ở PR sau, rồi đo tác động lên câu trả lời (`multi_chunk` đúng) bằng quy trình hai giám khảo; nếu không đạt thì ghi kết quả âm.
+- Chỉ `dev`; không `held-out`. Vòng đầu tiên cho tính năng này.
+
+### Kết quả truy xuất nhiều truy vấn con (`2026-12-23`, `7310ba8`, một lần chạy, 125 câu `dev`, không xếp hạng lại)
+
+| Biến thể | MRR@5 | dMRR vs `off` | `multi_chunk` R@5 | `multi_chunk` phủ đủ top-5 | `rare_keyword` R@5 |
+|---|---|---|---|---|---|
+| `off` (mặc định) | 0,848 | — | 0,819 | 21/30 | 0,840 |
+| `sentence` | 0,839 | −0,009 [−0,031; +0,011] | 0,836 (+0,017) | 22/30 (+1) | 0,840 |
+| `clause` | 0,819 | −0,029 [−0,061; +0,003] | 0,819 (±0) | 21/30 (±0) | 0,880 |
+
+- **Theo tiêu chí đăng ký trước: KHÔNG đạt** cả hai biến thể (cần `multi_chunk` R@5 +0,05 và +3 câu phủ đủ; `sentence` chỉ +0,017 và +1; `clause` không tăng và còn làm giảm MRR@5). Quyết định: giữ `multi_query=off` (tùy chọn vẫn có trong mã để tái lập, **không khuyến nghị**).
+- Hiểu biết thêm: chỉ tách mệnh đề không đủ vì ý thứ hai/ba thường diễn đạt bằng ngôn ngữ đời thường khác với điều luật (ví dụ "công ty có phải trả lương cho anh ấy không" so với điều khoản về trợ cấp thai sản), nên cần **mở rộng/viết lại truy vấn theo ngôn ngữ văn bản** (LLM) hoặc lấy nhiều đoạn hơn cho LLM đọc, chứ không chỉ chia câu. Artifact: `summary.json` sha256 `47dafd693c66…` (ngoài repo, tạm thời).
+
+## Đưa nhiều đoạn hơn và xếp hạng lại vào ngữ cảnh của LLM (đăng ký trước, `2026-12-23`)
+
+- **Cơ sở:** chẩn đoán độ phủ ở trên cho thấy xếp hạng lại `bge` cửa sổ 160, n=10 làm số câu phủ đủ ở top-5 tăng 109 → 116/125; lấy 8 đoạn tăng độ phủ `multi_chunk` từ 0,82 lên 0,88 (R@8). `answer_eval` trước đây luôn dùng truy xuất mặc định, 5 đoạn, không xếp hạng lại.
+- **Cấu hình thử (duy nhất):** `answer_eval --contexts 8 --rerank-model BAAI/bge-reranker-v2-m3 --rerank-window 160 --rerank-n 10 --max-tokens 2000 --retries 10`, đủ 150 câu `dev`, bộ sinh `subq-savant-1.4:free` (cổng `api.cent-ai.dev`), lời nhắc `v1`. Đường cơ sở: vòng 35 (5 đoạn, không xếp hạng lại): đúng 112/125, `multi_chunk` 23/30, từ chối đúng 25/25, không bám 0.
+- **Tiêu chí chấp nhận (đăng ký trước):** (a) `multi_chunk` đúng ≥ **26/30** (+3); (b) tổng đúng trong phạm vi ≥ 112/125; (c) từ chối đúng ≥ 24/25 theo giám khảo; (d) số câu không bám = 0. Đạt cả bốn thì khuyến nghị cấu hình này cho `/v1/answer` (`DOCU_ANSWER_CONTEXTS=8` kèm xếp hạng lại; đổi mặc định ở PR sau, nêu rõ chi phí token và độ trễ); không thì ghi kết quả âm.
+- Giới hạn: một giám khảo, một lần chạy, `dev` do model soạn; 8 đoạn tăng chi phí token ~60%.
+
+
+## Viết lại truy vấn bằng LLM (nghiên cứu độ phủ, đăng ký trước, `2026-12-23`)
+
+- **Cơ sở:** tách mệnh đề không đủ (kết quả âm ở trên); ý thứ hai/ba của câu nhiều ý và câu `rare_keyword` dùng ngôn ngữ đời thường khác thuật ngữ điều luật. Thăm dò một lần với một câu cho thấy `subq-savant-1.4:free` viết lại tốt thành 4 truy vấn bằng thuật ngữ pháp lý (nghỉ thai sản của lao động nam, trợ cấp thai sản...), nhưng mất ~19 s mỗi câu (model suy luận, ~1300 token).
+- **Cấu hình thử (duy nhất):** `bench.rewrite_eval rewrite` (một lần, `subq-savant-1.4:free`, tối đa 4 truy vấn viết lại mỗi câu, `max_tokens` 3000) rồi `evaluate`: truy xuất = câu gốc + các truy vấn viết lại, hợp nhất RRF ở 0,5 lần trọng số kênh tương ứng (đường truy xuất `extra_queries`), không xếp hạng lại, top-5; 125 câu `dev` trong phạm vi.
+- **Tiêu chí chấp nhận để xét tiếp (đăng ký trước):** (a) `multi_chunk` R@5 tăng ≥ **+0,06** và số câu phủ đủ ở top-5 tăng ≥ **+4** (so với 21/30); (b) `rare_keyword` R@5 tăng ≥ **+0,04**; (c) MRR@5 tổng không giảm quá 0,01 (khoảng tin cậy ghép cặp không nằm hoàn toàn dưới −0,01); (d) `fact`, `reasoning` R@5 mỗi loại giảm không quá 0,02. Đạt thì đo tiếp tác động lên câu trả lời và bàn cách giảm độ trễ (model nhanh hơn, chỉ áp cho câu có độ tin cậy truy xuất thấp); không đạt thì ghi kết quả âm.
+- **Chi phí/độ trễ (nêu trước, không phải tiêu chí):** thêm một lời gọi LLM ~10–20 s trước truy xuất nên **không thể bật mặc định** nếu không giảm độ trễ; câu hỏi gửi ra cổng ngoài (chỉ dữ liệu công khai trong đo thử).
+- Chỉ `dev`; không `held-out`. Vòng 1 của hướng này.
+
+### Kết quả viết lại truy vấn bằng LLM (`2026-12-23`, `9adfb44`, một lần chạy, 125 câu `dev`, top-5, không xếp hạng lại)
+
+| Chỉ số | không viết lại | viết lại bằng LLM |
+|---|---|---|
+| MRR@5 | 0,848 | 0,869 (dMRR +0,021 [−0,009; +0,052]) |
+| `multi_chunk` R@5 / phủ đủ top-5 | 0,819 / 21/30 | **0,897** / **24/30** |
+| `rare_keyword` R@5 / phủ đủ | 0,840 / 21/25 | 0,840 / 21/25 |
+| `fact`, `reasoning` R@5 | 0,975 · 0,972 | không đổi |
+
+- **Theo tiêu chí đăng ký trước: KHÔNG đạt** — (a) `multi_chunk` R@5 +0,078 đạt nhưng số câu phủ đủ chỉ +3 (cần +4); (b) `rare_keyword` không tăng (cần +0,04). (c), (d) đạt. Gần đạt ở `multi_chunk` nhưng không đạt theo quy tắc nên **không đưa vào dịch vụ**; chi phí thêm ~19 s mỗi câu (model suy luận) cũng khiến nó không bật mặc định được. 3/125 câu không có truy vấn viết lại dùng được. Artifact `summary.json` sha256 `ce6fbad612b6…` (ngoài repo, tạm thời).
+- Hiểu biết: viết lại bằng thuật ngữ pháp lý giúp phủ ý phụ (+3 câu) nhưng câu `rare_keyword` thất bại vì lý do khác (từ khóa hiếm đời thường như "cầm cố sổ", "ruộng muối" không khớp văn bản dù đã viết lại).
+
+### Kết quả 8 đoạn + xếp hạng lại cho ngữ cảnh của LLM (`2026-12-23`, `790d8f8`, một lần chạy, 150 câu `dev`)
+
+| Chỉ số | v1 (5 đoạn, không xếp hạng lại; vòng 35) | **8 đoạn + `bge` cửa sổ 160, n=10** |
+|---|---|---|
+| đúng, 125 câu trong phạm vi | 112 | **119** |
+| `fact` / `rare_keyword` / `reasoning` / `multi_chunk` đúng | 39/40 · 22/25 · 28/30 · 23/30 | **40/40 · 23/25 · 29/30 · 27/30** |
+| từ chối thừa (giám khảo) / sai | 4 / 1 | 2 / 1 |
+| từ chối đúng, 25 câu ngoài phạm vi (giám khảo / dấu hiệu tự động) | 25 / 23 | 24 / **24** |
+| faithfulness (câu đã trả lời): bám trọn / một phần / không bám | 120 / 3 / 0 | 118 / 6 / **1** |
+| thời gian lời gọi LLM, trung bình theo loại | 6–17 s | 6–15 s (cộng ~1,6 s xếp hạng lại p95) |
+
+- **Theo tiêu chí đăng ký trước:** (a) `multi_chunk` ≥ 26/30: **đạt** (27); (b) tổng đúng ≥ 112: **đạt** (119); (c) từ chối đúng ≥ 24/25 theo giám khảo: **đạt** (24; một câu `dev-oos-03` bị giám khảo lần này chấm `wrong` còn các lần trước chấm `abstain_ok`: giám khảo không nhất quán ở ca biên); (d) không câu không bám = 0: **KHÔNG đạt** (1 câu: `dev-bh-reas-05`, nêu 100% thay vì 65%; chính câu này sai ở mọi lần chạy kể cả `v1`, giám khảo faithfulness lần này đọc đủ ngữ cảnh hơn).
+- **Kết luận (không nới tiêu chí):** theo quy tắc là **chưa đạt trọn vẹn** vì (d). Bằng chứng cải thiện rất rõ (+7 câu đúng, `multi_chunk` +4, `fact` 40/40) và câu vi phạm (d) vốn đã sai ở đường cơ sở, nên khuyến nghị làm **chế độ chất lượng tùy chọn**, không đổi mặc định: `DOCU_ANSWER_CONTEXTS=8 DOCU_RERANK=1 DOCU_RERANK_WINDOW=160 DOCU_RERANK_N=10`. Chi phí: ~60% token đầu vào nhiều hơn, thêm một mô hình xếp hạng lại 2+ GB và p95 bước xếp hạng lại ~1,6 s; cần xác nhận lại trên bộ câu hỏi thật trước khi đổi mặc định.
+- Giới hạn: một giám khảo mỗi tiêu chí (hai giám khảo khác nhau giữa các lần chạy), một lần chạy, `dev` do model soạn và đã dùng cho nhiều vòng; hai giám khảo độ đúng lần này đọc 600–900 ký tự đầu của nhiều câu trả lời. Artifact: `answers.jsonl` sha256 `798f20a3156e…`, `judge_output_ctx8.json` `60f1a393a0e7…`, `faith_output_ctx8.json` `27e9c706bddb…`.
+- **Lỗi phát hiện khi chuẩn bị:** `DOCU_ANSWER_CONTEXTS` lớn hơn 5 trước đây không có tác dụng trong dịch vụ (truy xuất chỉ trả 5 đoạn); đã sửa (`top_k = max(5, DOCU_ANSWER_CONTEXTS)`, `/v1/search` vẫn trả 5).
+

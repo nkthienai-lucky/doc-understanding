@@ -30,6 +30,7 @@ from docu.generation import (
     parse_answer,
     strip_citation_markers,
 )
+from docu.pipeline import Reranker
 from docu.types import Hit
 
 
@@ -169,6 +170,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--ollama-model", default="qwen3:4b-instruct")
     parser.add_argument("--contexts", type=int, default=5)
     parser.add_argument("--prompt-version", choices=["v1", "v2"], default="v1")
+    parser.add_argument("--rerank-model", default=None)
+    parser.add_argument("--rerank-window", type=int, default=0)
+    parser.add_argument("--rerank-n", type=int, default=6)
     parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
     parser.add_argument("--confirm-held-out-once", action="store_true")
     parser.add_argument(
@@ -223,7 +227,22 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
 
     embedder = SentenceEmbedder()
     index, _ = build_index(args.pdf_dir, embedder, args.blocks_cache)
-    retriever = Retriever(index, embedder, None, RetrievalConfig(cache_size=0))
+    reranker: Reranker | None = None
+    if args.rerank_model:
+        from docu.models import CrossEncoderReranker, WindowedReranker
+
+        reranker = CrossEncoderReranker(args.rerank_model)
+        if args.rerank_window > 0:
+            reranker = WindowedReranker(reranker, args.rerank_window)
+    retriever = Retriever(
+        index,
+        embedder,
+        reranker,
+        # top_k must reach --contexts: the retriever returns at most top_k hits
+        RetrievalConfig(
+            cache_size=0, top_k=max(args.contexts, 5), rerank_n=args.rerank_n
+        ),
+    )
     questions = [q for q in load_questions(args.questions) if q.split == args.split]
     if args.limit:
         seen: dict[str, int] = defaultdict(int)

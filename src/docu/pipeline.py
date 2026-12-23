@@ -36,6 +36,7 @@ from .accents import AccentRestorer, is_unaccented
 from .bm25 import reciprocal_rank_fusion
 from .chunking import Chunk
 from .corpus import normalize_text
+from .querysplit import split_query
 from .sparse import SparseBM25
 from .types import Hit
 
@@ -63,6 +64,9 @@ class Reranker(Protocol):
     def score(self, query: str, passages: Sequence[str]) -> Sequence[float]: ...
 
 
+MAX_EXTRA_QUERIES = 4
+
+
 @dataclass(frozen=True)
 class RetrievalConfig:
     candidates: int = 50
@@ -84,6 +88,11 @@ class RetrievalConfig:
     unaccented_bm25_weight: float = 1.0
     skip_rerank_when_agree: bool = True
     cache_size: int = 1024
+    # Multi-query retrieval for multi-part questions (docu.querysplit): ``off`` (default),
+    # ``sentence`` or ``clause``. Each clause adds its own dense and BM25 rankings to the
+    # fusion at ``sub_query_weight`` times the weight of the matching channel.
+    multi_query: str = "off"
+    sub_query_weight: float = 0.5
 
     def __post_init__(self) -> None:
         if min(self.candidates, self.top_k, self.rrf_k) <= 0:
@@ -92,6 +101,10 @@ class RetrievalConfig:
             raise ValueError("rerank_n and cache_size must not be negative")
         if self.rank_prior_weight < 0 or self.vector_weight < 0 or self.bm25_weight < 0:
             raise ValueError("weights must not be negative")
+        if self.multi_query not in ("off", "sentence", "clause"):
+            raise ValueError("multi_query must be off, sentence or clause")
+        if self.sub_query_weight < 0:
+            raise ValueError("sub_query_weight must not be negative")
 
 
 def fsync_dir(directory: Path) -> None:
@@ -658,17 +671,22 @@ class Retriever:
         with self.read_lock():
             return set(self.index.shard_for(principal).allowed_docs(principal))
 
-    def _cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
+    def _cache_key(
+        self, query: str, principal: Principal, extra: Sequence[str] = ()
+    ) -> tuple[str, str, str, str]:
         cfg = self.config
         shape = (
             f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
             f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}/"
             f"{cfg.vector_weight}/{cfg.bm25_weight}/{cfg.restore_accents}/"
-            f"{cfg.unaccented_bm25_weight}"
+            f"{cfg.unaccented_bm25_weight}/{cfg.multi_query}/{cfg.sub_query_weight}"
         )
         return (
             principal.tenant + ":" + principal.scope_hash,
-            canonical_query(query),
+            canonical_query(query)
+            + (
+                "\x1f" + "\x1f".join(canonical_query(e) for e in extra) if extra else ""
+            ),
             self.index.shard_for(principal).tenant_version(principal.tenant),
             shape + (":r" if self.reranker else ":n"),
         )
@@ -678,8 +696,12 @@ class Retriever:
         query: str,
         principal: Principal,
         run: Callable[[Callable[[], Any]], Any] = _run_here,
+        extra_queries: Sequence[str] = (),
     ) -> RetrievalResult:
+        """``extra_queries``: rewrites of the question (for example in the wording of the
+        law, produced by an LLM) searched like clauses of a multi-part question."""
         cfg = self.config
+        extra = [e for e in extra_queries if e.strip()][:MAX_EXTRA_QUERIES]
         timings: dict[str, float] = {}
         unaccented = cfg.restore_accents and is_unaccented(query)
 
@@ -687,7 +709,7 @@ class Retriever:
         with self.read_lock():
             index = self.index.shard_for(principal)
             allowed = index.allowed_docs(principal)
-            key = self._cache_key(query, principal)
+            key = self._cache_key(query, principal, extra)
             with self._cache_lock:
                 cached = self._cache.get(key) if cfg.cache_size else None
                 if cached is not None:
@@ -699,17 +721,25 @@ class Retriever:
             dense_query = (
                 index.restore_accents(query, principal.tenant) if unaccented else query
             )
+            clauses = [*split_query(query, cfg.multi_query), *extra]
+            dense_clauses = [
+                index.restore_accents(c, principal.tenant) if unaccented else c
+                for c in clauses
+            ]
 
         # B: model work, on the inference thread, without the index lock.
         t0 = time.perf_counter()
         qvec = run(partial(self.embedder.embed_query, dense_query))
+        clause_vecs = [
+            run(partial(self.embedder.embed_query, c)) for c in dense_clauses
+        ]
         t1 = time.perf_counter()
 
         # C: index search; parallel with other queries' searches.
         with self.read_lock():
             index = self.index.shard_for(principal)  # may have changed during B
             allowed = index.allowed_docs(principal)
-            key = self._cache_key(query, principal)
+            key = self._cache_key(query, principal, extra)
             if self.vector_matmul is not None:
                 vector_ids = run(
                     partial(
@@ -723,16 +753,18 @@ class Retriever:
             else:
                 vector_ids = index.search_vector(qvec, cfg.candidates, allowed)
             bm25_ids = index.search_bm25(query, cfg.candidates, allowed)
-            fused = [
-                cid
-                for cid, _ in reciprocal_rank_fusion(
-                    [vector_ids, bm25_ids],
-                    cfg.rrf_k,
-                    [
-                        cfg.vector_weight,
-                        cfg.unaccented_bm25_weight if unaccented else cfg.bm25_weight,
-                    ],
+            bm25_weight = cfg.unaccented_bm25_weight if unaccented else cfg.bm25_weight
+            rankings = [vector_ids, bm25_ids]
+            weights = [cfg.vector_weight, bm25_weight]
+            for clause, clause_vec in zip(clauses, clause_vecs, strict=True):
+                rankings.append(
+                    index.search_vector(clause_vec, cfg.candidates, allowed)
                 )
+                weights.append(cfg.vector_weight * cfg.sub_query_weight)
+                rankings.append(index.search_bm25(clause, cfg.candidates, allowed))
+                weights.append(bm25_weight * cfg.sub_query_weight)
+            fused = [
+                cid for cid, _ in reciprocal_rank_fusion(rankings, cfg.rrf_k, weights)
             ]
             agree = bool(vector_ids and bm25_ids and vector_ids[0] == bm25_ids[0])
             rerank = (
