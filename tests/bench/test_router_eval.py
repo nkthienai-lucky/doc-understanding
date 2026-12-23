@@ -34,3 +34,13 @@ def test_cross_validation_is_deterministic_and_bounded() -> None:
     first = cross_validate(rows, 0.1, repeats=10)
     assert first == cross_validate(rows, 0.1, repeats=10)
     assert 0.0 <= first["mean_stop_rate"] <= 1.0
+
+
+def test_cross_validate_reports_pooled_wrong_stop_rate() -> None:
+    rows = [row(0.9, True, True)] * 6 + [row(0.9, True, False)] * 2
+    result = cross_validate(rows, 1.0, 20)
+    assert 0.0 <= result["pooled_wrong_stop_rate"] <= 1.0
+    assert result["total_stops"] > 0
+    # pooled = total wrong / total stops, so it differs from the per-fold mean in general
+    assert "mean_wrong_stop_rate_when_stopping" in result
+    assert cross_validate([], 0.0, 3)["pooled_wrong_stop_rate"] == 0.0

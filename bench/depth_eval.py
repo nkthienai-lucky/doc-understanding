@@ -24,7 +24,11 @@ from docu.pipeline import Reranker, RetrievalConfig, Retriever
 
 
 def ndcg_at_k(relevant: Sequence[bool], k: int, n_relevant_total: int) -> float:
-    """Binary-relevance nDCG; the ideal list holds ``min(k, n_relevant_total)`` hits."""
+    """Binary-gain nDCG; the ideal list holds ``min(k, n_relevant_total)`` gains.
+
+    ``relevant[i]`` must be True only for the first chunk covering each gold span
+    (see ``_relevance``), so the result never exceeds 1.
+    """
     if k <= 0:
         raise ValueError("k must be positive")
     dcg = sum(
@@ -37,8 +41,19 @@ def ndcg_at_k(relevant: Sequence[bool], k: int, n_relevant_total: int) -> float:
 
 
 def _relevance(chunks: Sequence[Chunk], spans: Sequence[str]) -> list[bool]:
-    keys = [s.casefold() for s in spans if s]
-    return [any(s in c.text.casefold() for s in keys) for c in chunks]
+    """Binary gain per chunk: 1 only when it covers a gold span not covered by an earlier chunk.
+
+    Overlapping chunks that contain the same span give gain once, so nDCG stays <= 1.
+    """
+    keys = list(dict.fromkeys(s.casefold() for s in spans if s))
+    covered: set[str] = set()
+    gains: list[bool] = []
+    for c in chunks:
+        text = c.text.casefold()
+        new = {s for s in keys if s in text} - covered
+        covered |= new
+        gains.append(bool(new))
+    return gains
 
 
 def evaluate_depth(

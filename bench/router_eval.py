@@ -70,6 +70,8 @@ def cross_validate(
     rng = random.Random(seed)
     stop_rates: list[float] = []
     wrong_rates: list[float] = []
+    total_stops = 0
+    total_wrong = 0
     for _ in range(repeats):
         shuffled = list(rows)
         rng.shuffle(shuffled)
@@ -82,11 +84,17 @@ def cross_validate(
             stop_rates.append(float(result["stop_rate"]))
             if result["stops"]:
                 wrong_rates.append(float(result["wrong_stop_rate"]))
+            total_stops += int(result["stops"])
+            total_wrong += int(result["wrong_stops"])
     return {
         "mean_stop_rate": statistics.mean(stop_rates),
+        # optimistic: averages only over folds that stopped at least once
         "mean_wrong_stop_rate_when_stopping": statistics.mean(wrong_rates)
         if wrong_rates
         else 0.0,
+        # pooled over every fold: total wrong stops / total stops
+        "pooled_wrong_stop_rate": total_wrong / total_stops if total_stops else 0.0,
+        "total_stops": total_stops,
         "folds": len(stop_rates),
     }
 
@@ -97,14 +105,20 @@ def collect(
     shard = index.shard_for(PRINCIPAL)
     allowed = shard.allowed_docs(PRINCIPAL)
     n = len(shard._chunks)
+    if n == 0:
+        raise ValueError("the index holds no chunks; no document could be read")
     matrix = shard._buffer[:n].astype(np.float32)
     mask = shard._row_mask(allowed)
+    if not bool(mask.any()):
+        raise ValueError("no readable document for this principal")
     rows: list[Features] = []
     for q in questions:
         vec = np.asarray(embedder.embed_query(q.text), dtype=np.float32)
         vec = vec / max(float(np.linalg.norm(vec)), 1e-12)
         scores = np.where(mask, matrix @ vec, -np.inf)
         order = np.argsort(-scores)[:2]
+        if len(order) < 2:  # a single-chunk shard has no runner-up
+            order = np.concatenate([order, order])
         bm25 = shard._bm25.search(q.text, 1, mask)
         agree = bool(bm25) and int(bm25[0][0]) == int(order[0])
         keys = [s.casefold() for s in q.gold_spans if s]
@@ -115,7 +129,7 @@ def collect(
                 q.id,
                 q.category,
                 float(scores[order[0]]),
-                float(scores[order[0]] - scores[order[1]]),
+                float(scores[order[0]] - scores[order[1]]) if n > 1 else 0.0,
                 agree,
                 correct,
             )
@@ -144,6 +158,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     questions = [q for q in load_questions(args.questions) if q.split == "dev"]
     rows = collect(index, embedder, questions)
     in_scope = [r for r in rows if r.category != "out_of_scope"]
+    if not in_scope:
+        parser.error("no in-scope dev questions: nothing to study")
     tau = choose_tau(rows, args.max_wrong_stop)
     summary = {
         "index": info,

@@ -131,3 +131,37 @@ def test_transient_provider_failures_are_retried_then_propagate() -> None:
             retries=1,
             sleep=lambda _s: None,
         )
+
+
+def test_elapsed_excludes_retry_pauses() -> None:
+    from docu.generation import GeneratorError
+
+    now = {"t": 0.0}
+    calls = {"n": 0}
+
+    def clock() -> float:
+        return now["t"]
+
+    def sleep(seconds: float) -> None:
+        now["t"] += seconds
+
+    def flaky(_messages: list[dict[str, str]]) -> str:
+        calls["n"] += 1
+        now["t"] += 2.0
+        if calls["n"] == 1:
+            raise GeneratorError("transient")
+        return "Đáp án [1]"
+
+    rows = answer_questions(
+        [q("a1", "fact")], lambda _t: hits(), flaky, clock=clock, sleep=sleep
+    )
+    assert rows[0].seconds == 2.0  # not 2 + 5 (pause) + 2
+
+
+def test_load_rows_roundtrips_written_rows(tmp_path: Path) -> None:
+    from bench.answer_eval import load_rows
+
+    rows = answer_questions([q("a1", "fact")], lambda _t: hits(), fake_generate)
+    write_rows(rows, tmp_path / "answers.jsonl")
+    assert load_rows(tmp_path / "answers.jsonl") == rows
+    assert load_rows(tmp_path / "missing.jsonl") == []

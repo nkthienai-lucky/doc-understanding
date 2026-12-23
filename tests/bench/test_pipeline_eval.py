@@ -48,3 +48,12 @@ def test_evaluate_and_summarize():
     s = summarize(rows)
     assert s["n"] == 2 and s["hit_at_5"] == 1.0 and s["rerank_fraction"] == 0.0
     assert s["p95_ms"] >= s["p50_ms"] >= 0
+
+
+def test_gate_failed_checks_hit_and_mrr_minimums() -> None:
+    from bench.pipeline_eval import gate_failed
+
+    arm = {"hit_at_5": 0.8, "mrr_at_5": 0.6}
+    assert not gate_failed(arm, 0.8, 0.6)
+    assert gate_failed(arm, 0.81, 0.0)
+    assert gate_failed(arm, 0.0, 0.61)

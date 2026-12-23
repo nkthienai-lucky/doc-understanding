@@ -14,7 +14,7 @@ import argparse
 import json
 import os
 import statistics
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,21 @@ def rank_by_bank(
             best[cid] = score
     ordered = sorted(best, key=lambda cid: (-best[cid], cid))
     return ordered[:k]
+
+
+def validate_bank(
+    bank: Sequence[dict[str, Any]], known_chunk_ids: Iterable[str]
+) -> None:
+    """Fail loudly when ``bank.jsonl`` is empty or was built for another index."""
+    if not bank:
+        raise ValueError("bank.jsonl is empty; run `generate` first")
+    known = set(known_chunk_ids)
+    missing = sorted({str(b["chunk_id"]) for b in bank} - known)
+    if missing:
+        raise ValueError(
+            f"bank.jsonl does not match the index: {len(missing)} chunk_id(s) not found,"
+            f" e.g. {missing[:3]}; regenerate the bank for this corpus"
+        )
 
 
 def generate_parallel(
@@ -141,6 +156,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     bank = [
         json.loads(line) for line in bank_path.read_text("utf-8").splitlines() if line
     ]
+    try:
+        validate_bank(bank, (c.chunk_id for c in index.all_chunks()))
+    except ValueError as error:
+        parser.error(str(error))
     bank_vecs = _unit(embedder.embed_documents([b["question"] for b in bank]))
     bank_ids = [b["chunk_id"] for b in bank]
     shard = index.shard_for(PRINCIPAL)

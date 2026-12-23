@@ -43,3 +43,15 @@ def test_unconfirmed_or_changed_split_is_refused_and_leaves_no_marker(
     with pytest.raises(HeldOutError, match="differs"):
         claim_held_out_run(marker2, registered2, split2, True, "t", "s")
     assert not marker.exists() and not marker2.exists()
+
+
+def test_marker_created_exclusively_even_if_exists_check_is_bypassed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    marker, registered, split = setup(tmp_path)
+    marker.write_text("{}", encoding="utf-8")
+    # simulate losing the race: the exists() pre-check says "free" but the file is there
+    monkeypatch.setattr(Path, "exists", lambda self: False)
+    with pytest.raises(HeldOutError, match="already run"):
+        claim_held_out_run(marker, registered, split, True, "t", "s")
+    assert marker.read_text() == "{}"
