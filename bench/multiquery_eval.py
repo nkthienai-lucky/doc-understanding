@@ -31,6 +31,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--modes", nargs="+", default=["off", "sentence", "clause"])
     parser.add_argument("--repeat-heading", action="store_true")
     parser.add_argument("--glossary", action="store_true")
+    parser.add_argument("--glossary-max-df", type=int, default=0)
     args = parser.parse_args(argv)
 
     import torch
@@ -61,6 +62,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
                 multi_query=mode,
                 top_k=5,
                 glossary=args.glossary,
+                glossary_max_df=args.glossary_max_df,
             ),
         )
         per_cat: dict[str, list[tuple[float, bool]]] = defaultdict(list)

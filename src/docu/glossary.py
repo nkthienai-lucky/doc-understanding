@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -24,14 +25,17 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text.casefold()).strip()
 
 
+Glossary = list[tuple[tuple[str, ...], tuple[str, ...]]]
+
+
 @lru_cache(maxsize=4)
-def load_glossary(path: Path = DATA) -> list[tuple[tuple[str, ...], str]]:
-    """``[(lay phrases, expansion query)]``; the expansion joins the entry's legal terms."""
+def load_glossary(path: Path = DATA) -> Glossary:
+    """``[(lay phrases, legal phrases)]`` of every entry."""
     entries: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8"))
     return [
         (
             tuple(_norm(p) for p in entry["lay"] if p.strip()),
-            " ".join(entry["legal"]),
+            tuple(p for p in entry["legal"] if p.strip()),
         )
         for entry in entries
         if entry.get("lay") and entry.get("legal")
@@ -39,16 +43,23 @@ def load_glossary(path: Path = DATA) -> list[tuple[tuple[str, ...], str]]:
 
 
 def expand_query(
-    query: str, glossary: list[tuple[tuple[str, ...], str]] | None = None
+    query: str,
+    glossary: Glossary | None = None,
+    keep: Callable[[str], bool] | None = None,
 ) -> list[str]:
-    """Extra queries for ``query`` (at most ``MAX_QUERIES``, longest match first)."""
+    """Extra queries for ``query`` (at most ``MAX_QUERIES``, longest match first).
+
+    ``keep`` filters the legal phrases of a matching entry (for example to drop phrases
+    that occur in many passages: a generic phrase such as "lương hưu" ranks everything
+    and only blurs the query); an entry left without a phrase adds nothing."""
     entries = glossary if glossary is not None else load_glossary()
-    text = f" {_norm(query)} "
+    text = _norm(query)
     scored: list[tuple[int, str]] = []
-    for lays, expansion in entries:
-        best = max((len(p) for p in lays if f" {p} " in text or p in text), default=0)
-        if best:
-            scored.append((best, expansion))
+    for lays, legal in entries:
+        best = max((len(p) for p in lays if p in text), default=0)
+        phrases = [p for p in legal if keep is None or keep(p)]
+        if best and phrases:
+            scored.append((best, " ".join(phrases)))
     scored.sort(key=lambda item: (-item[0], item[1]))
     seen: set[str] = set()
     out: list[str] = []

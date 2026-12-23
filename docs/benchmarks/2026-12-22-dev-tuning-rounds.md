@@ -240,3 +240,21 @@ Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở to
 - **Cấu hình thử (duy nhất):** `bench.multiquery_eval --modes off --glossary`, 125 câu `dev`, top-5, không xếp hạng lại.
 - **Tiêu chí chấp nhận (đăng ký trước):** (a) `rare_keyword` R@5 tăng ≥ **+0,04** (từ 0,840) **và** số câu phủ đủ tổng tăng ≥ **+3** (từ 109/125); (b) MRR@5 không giảm quá 0,01; (c) không loại nào có R@5 giảm quá 0,02. Đạt thì khuyến nghị bật `glossary` (đổi mặc định ở PR sau); không thì ghi kết quả âm.
 - **Cảnh báo công bằng:** từ điển soạn không nhìn câu hỏi `dev`, nhưng người soạn (mô hình) cùng họ với người soạn câu hỏi nên có thể trùng cách diễn đạt; kết quả dương cần kiểm lại trên câu hỏi thật. Chỉ `dev`; không `held-out`.
+
+### Kết quả từ điển, vòng 1 (`2026-12-23`, `998ca88`, một lần chạy, 125 câu `dev`)
+
+| | MRR@5 | phủ đủ top-5 (tổng) | `rare_keyword` R@5 | `reasoning` R@5 |
+|---|---|---|---|---|
+| mặc định | 0,848 | 109/125 | 0,840 | 0,972 |
+| từ điển (mọi cụm khớp) | **0,783** | 105/125 | 0,800 | 0,939 |
+
+- **KHÔNG đạt, và còn làm tệ đi** (MRR@5 −0,065). Chẩn đoán: 76/125 câu (61%) kích hoạt ít nhất một mở rộng, nhiều mở rộng là cụm chung ("lương hưu", "quỹ bảo hiểm xã hội", "bảo hiểm xã hội bắt buộc") có mặt trong gần mọi đoạn, nên chỉ làm nhòe truy vấn. Artifact `summary.json` sha256 `a22818d1d4b3…`.
+
+### Từ điển, vòng 2 (đăng ký trước): chỉ giữ cụm pháp lý hiếm
+
+- **Thay đổi duy nhất (chọn theo thống kê kho, không theo nhãn `dev`):** chỉ giữ cụm `legal` xuất hiện trong **1–3 đoạn** của chỉ mục (`glossary_max_df=3`; con số ba chọn trước khi chạy, không quét); mở rộng không còn cụm nào thì bỏ. Mọi thứ khác như vòng 1. (Lưu ý quy mô: đếm tần suất cụm quét mọi đoạn một lần mỗi cụm và bản phiên chỉ mục; chấp nhận được ở vài nghìn đoạn, cần chỉ mục nghịch đảo ở quy mô lớn.)
+- **Tiêu chí:** như vòng 1 — (a) `rare_keyword` R@5 +0,04 và phủ đủ tổng +3; (b) MRR@5 không giảm quá 0,01; (c) loại nào cũng không giảm quá 0,02. Đây là vòng cuối cho từ điển: không đạt thì bỏ hướng này cho tới khi có câu hỏi thật.
+
+### Kết quả từ điển, vòng 2 (`2026-12-23`, một lần chạy, `glossary_max_df=3`)
+
+MRR@5 0,841 (−0,007 so với 0,848), phủ đủ tổng 109/125 (không đổi), `rare_keyword` R@5 0,840 (không đổi). **KHÔNG đạt** (không có cải thiện) — ngừng hướng từ điển: các câu `rare_keyword` hụt không phải do thiếu thuật ngữ trong từ điển mà do từ khóa đời thường không tương ứng cụm đơn lẻ trong luật. Mã `glossary` và dữ liệu giữ lại (tắt mặc định, có test) để thử lại khi có câu hỏi thật; không khuyến nghị bật. Artifact `summary.json` sha256 `999d5b44f7d6…`.
