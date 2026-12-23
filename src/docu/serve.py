@@ -29,6 +29,7 @@ from .ops import InferenceThread, RateLimiter
 from .pipeline import (
     Embedder,
     HybridIndex,
+    Persister,
     Reranker,
     RetrievalConfig,
     Retriever,
@@ -155,6 +156,7 @@ def build_state(
         )
     index.embedder_id = embedder_id
     index.warm()  # build BM25 at start-up, not at the first user's query
+    persister = Persister(index, data_dir, embedder_id)
     generator: Any = None
     if settings["gateway_enabled"]:
         if not settings["gateway_key"] or not settings["llm_model"]:
@@ -191,7 +193,8 @@ def build_state(
             (lambda work: _background(executor)(work).result()) if executor else None,
             batch=max(1, int(env.get("DOCU_EMBED_BATCH", str(EMBED_BATCH)))),
         ),
-        persist=lambda: index.save(data_dir, embedder_id),
+        persist=persister.save_now,
+        snapshot=persister.prepare,
         executor=executor,
         limiter=RateLimiter(settings["rate_limit_rps"], settings["rate_limit_burst"]),
         auth_fail_limiter=RateLimiter(
