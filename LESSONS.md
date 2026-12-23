@@ -107,3 +107,8 @@
 - What happened: `docker build` thất bại trên máy không có BuildKit/`buildx` (`RUN --mount`); lệnh `docker build ... ; echo` làm tác vụ nền báo mã 0 nên bước đo chạy tiếp khi chưa có ảnh. Máy chủ WSL cũng thiếu phông thay Times New Roman.
 - Why: mã thoát bị lệnh sau che (cùng kiểu lỗi ngày `2026-12-21`).
 - Next time: nối bằng `&&` hoặc `set -e`; không có BuildKit thì dựng từ bản sao `Dockerfile` bỏ `--mount`; đo trong ảnh triển khai để có đúng phông.
+
+2026-12-23 [WARNING]
+- What happened: không biến thể `int8` nào của bộ nhúng đạt tiêu chí đăng ký trước (nhanh hơn 2,1–2,5 lần nhưng cận dưới dMRR@5 từ −0,025 đến −0,069).
+- Why: 125 câu `dev` cho khoảng tin cậy rộng khoảng ±0,025, rộng hơn ngưỡng −0,02; lượng tử hóa cả kho còn làm `torch` int8 giảm chất lượng rõ.
+- Next time: trước khi đặt ngưỡng, ước lượng độ rộng khoảng tin cậy của bộ đo; `HF_HUB_OFFLINE` làm hỏng bước xuất ONNX; lớp `ORTModel` của `optimum` 2.1 đòi `last_hidden_state` trong khi đồ thị xuất ra `sentence_embedding`.

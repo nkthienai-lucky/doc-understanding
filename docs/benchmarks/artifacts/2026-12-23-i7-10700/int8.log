@@ -1,0 +1,6 @@
+RESULT onnx-fp32 same q_p50=81 q_p95=114 ingest=259s mrr=0.852 hit=0.952 unacc_mrr=0.824 pipe_p50=92 p95=137 rss={'VmHWM': 2703804, 'VmRSS': 2703804}
+RESULT onnx-int8 both-int8 q_p50=54 q_p95=84 ingest=216s mrr=0.841 hit=0.952 unacc_mrr=0.826 pipe_p50=63 p95=106 rss={'VmHWM': 1981224, 'VmRSS': 1981224}
+RESULT onnx-int8 query-only q_p50=54 q_p95=84 ingest=263s mrr=0.844 hit=0.960 unacc_mrr=0.816 pipe_p50=63 p95=101 rss={'VmHWM': 1981224, 'VmRSS': 1981224}
+RESULT torch-fp32 same q_p50=116 q_p95=268 ingest=166s mrr=0.852 hit=0.952 unacc_mrr=0.824 pipe_p50=112 p95=161 rss={'VmHWM': 2298608, 'VmRSS': 2195296}
+RESULT torch-int8 both-int8 q_p50=46 q_p95=66 ingest=120s mrr=0.813 hit=0.936 unacc_mrr=0.805 pipe_p50=68 p95=105 rss={'VmHWM': 5893796, 'VmRSS': 3736676}
+RESULT torch-int8 query-only q_p50=46 q_p95=66 ingest=189s mrr=0.853 hit=0.952 unacc_mrr=0.816 pipe_p50=68 p95=104 rss={'VmHWM': 5893796, 'VmRSS': 3736676}

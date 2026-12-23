@@ -91,7 +91,7 @@ Các điểm dưới đây rút từ [benchmark vòng 18–25](./docs/benchmarks
 
 | Rủi ro / giới hạn | Mức độ (đo được) | Cách giảm | Tài liệu |
 |---|---|---|---|
-| 500 nghìn đoạn trên CPU AVX2 (`i7-10700`): **chưa đạt 5 QPS** (một tiến trình 3,2 QPS, p95 451 ms ở 1 client; hai bản sao ~4 QPS, p95 757 ms). 200 nghìn đoạn đạt 5,3 QPS | **cao** cho mức khởi đầu thiết kế | thử `int8` cho bộ nhúng, vector `float16`, chia mảnh theo tenant, thêm máy (đều chưa đo ở đây) | [AVX2](./docs/benchmarks/2026-12-23-cpu-avx2.md) |
+| 500 nghìn đoạn trên CPU AVX2 (`i7-10700`): **chưa đạt 5 QPS** (một tiến trình 3,2 QPS, p95 451 ms ở 1 client; hai bản sao ~4 QPS, p95 757 ms). 200 nghìn đoạn đạt 5,3 QPS | **cao** cho mức khởi đầu thiết kế | `int8` cho bộ nhúng đã thử và chưa đạt tiêu chí; còn vector `float16`, chia mảnh theo tenant, thêm máy (chưa đo ở đây) | [AVX2](./docs/benchmarks/2026-12-23-cpu-avx2.md) |
 | Nạp tài liệu thật (Docling) cạnh truy vấn đẩy p99 từ ~0,15 s lên ~0,6 s | vẫn vượt `< 0,5 s` | nạp trên bản sao/vCPU riêng (chưa đo); bộ phân tích `nice 10`, lô nhúng 2, hàng đợi ưu tiên đã bật | scaling, vòng 21 |
 | Xếp hạng lại (`bge-reranker-v2-m3`) có lợi ích thống kê (dMRR +0,02…+0,06) nhưng làm thông lượng giảm 3–15 lần và độ trễ truy xuất 0,2–2 s | vượt mốc A | tùy chọn (`DOCU_RERANK=1`, cửa sổ 160, `n=6`); tắt mặc định | [rerank](./docs/benchmarks/2026-12-21-m1-rerank-experiments.md) vòng 23–24 |
 | Mô hình 4B tại chỗ: 40–66 s mỗi câu, 10% từ chối thừa ở câu có đoạn vàng, không nhạy với prompt | không dùng được cho mốc A/B | cổng LLM nội bộ (ADR-004); chưa đo | [generation](./docs/benchmarks/2026-12-21-generation-ttft.md) vòng 25 |
