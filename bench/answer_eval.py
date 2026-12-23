@@ -58,6 +58,7 @@ def answer_questions(
     on_row: Callable[[AnswerRow], None] | None = None,
     retries: int = 3,
     sleep: Callable[[float], None] = time.sleep,
+    prompt_version: str = "v1",
 ) -> list[AnswerRow]:
     """Answer every question; ``on_row`` sees each row as soon as it exists, so a long
     run (a slow local model takes minutes per answer) can persist progress and a crash
@@ -66,7 +67,7 @@ def answer_questions(
     rows = []
     for question in questions:
         hits = retrieve(question.text)[:n_contexts]
-        messages = build_messages(question.text, hits)
+        messages = build_messages(question.text, hits, prompt_version)
         for attempt in range(retries + 1):
             started = clock()  # only the successful attempt counts, not the pauses
             try:
@@ -167,6 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     )
     parser.add_argument("--ollama-model", default="qwen3:4b-instruct")
     parser.add_argument("--contexts", type=int, default=5)
+    parser.add_argument("--prompt-version", choices=["v1", "v2"], default="v1")
     parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
     parser.add_argument("--confirm-held-out-once", action="store_true")
     parser.add_argument(
@@ -258,6 +260,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         args.contexts,
         on_row=keep,
         retries=args.retries,
+        prompt_version=args.prompt_version,
     )
     progress.close()
     # the summary covers every row in answers.jsonl (earlier + new), not just this run

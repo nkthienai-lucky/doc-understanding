@@ -26,8 +26,24 @@ def sanitize_chunk_text(text: str) -> str:
     return _CONTEXT_TOKEN.sub("", _CONTEXT_TAG.sub("", text))
 
 
-def build_messages(question: str, hits: list[Hit]) -> list[dict[str, str]]:
+# Extra instructions of prompt ``v2`` (issue #82: multi-part questions answered with only
+# the main point, multi-step calculations). ``v1`` is the default and is unchanged.
+COMPLETENESS_RULES = (
+    " Câu hỏi có thể gồm nhiều ý hoặc nhiều điều kiện: hãy trả lời đủ TỪNG ý "
+    "(nêu số liệu, thời hạn, mức, cơ quan có thẩm quyền, chế tài, ngoại lệ nếu văn bản có nêu) "
+    "và trích dẫn từng ý. Chỉ nói không đủ thông tin khi KHÔNG ý nào trả lời được; nếu chỉ "
+    "thiếu một phần, hãy trả lời phần có trong văn bản rồi nêu rõ phần nào văn bản không nêu. "
+    "Với câu cần tính toán, hãy xác định đúng điều khoản và mức áp dụng cho trường hợp của "
+    "câu hỏi, trình bày từng bước tính rồi kết quả."
+)
+
+
+def build_messages(
+    question: str, hits: list[Hit], version: str = "v1"
+) -> list[dict[str, str]]:
     """Assemble the grounded chat: sanitized contexts as data, question last."""
+    if version not in ("v1", "v2"):
+        raise ValueError("prompt version must be v1 or v2")
     contexts = "\n\n".join(
         f'<context id="{index}">\n{sanitize_chunk_text(hit.chunk.text)}\n</context>'
         for index, hit in enumerate(hits, start=1)
@@ -46,6 +62,8 @@ def build_messages(question: str, hits: list[Hit]) -> list[dict[str, str]]:
         "Nếu các đoạn văn bản không chứa đủ thông tin để trả lời, "
         f"hãy trả lời đúng nguyên văn câu sau: {ABSTAIN}"
     )
+    if version == "v2":
+        system += COMPLETENESS_RULES
     user = f"{contexts}\n\nCâu hỏi: {question}"
     return [
         {"role": "system", "content": system},
