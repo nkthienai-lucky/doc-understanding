@@ -158,3 +158,22 @@ Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở to
 - **Hai biến thể bộ tách (đăng ký, chỉ hai):** `sentence` (tách theo `?`, `.`, `;`, xuống dòng) và `clause` (thêm tách theo dấu phẩy và các liên từ ` và `, ` hay `, ` còn `, ` đồng thời `, ` hoặc ` khi mệnh đề đủ dài ≥ 4 từ). Mỗi mệnh đề < 4 từ bị gộp vào mệnh đề trước. Danh sách truy vấn = câu gốc + các mệnh đề (tối đa 4); mỗi truy vấn lấy 20 ứng viên vector + 20 BM25; trọng số RRF của câu gốc 1,0 và của mỗi mệnh đề con 0,5 (cố định, không quét).
 - **Tiêu chí chấp nhận (đăng ký trước, chọn biến thể tốt hơn nếu cả hai đạt):** trên `dev`: (a) R@5 của `multi_chunk` tăng ≥ **+0,05** và số câu `multi_chunk` phủ đủ ở top-5 tăng ≥ **+3** (so với 21/30); (b) MRR@5 tổng 125 câu không giảm quá **0,01** (khoảng tin cậy ghép cặp của hiệu không nằm hoàn toàn dưới −0,01); (c) R@5 của `fact`, `reasoning`, `rare_keyword` mỗi loại không giảm quá 0,02. Nếu đạt thì thêm vào dịch vụ như tùy chọn tắt mặc định (`DOCU_MULTIQUERY`) ở PR sau, rồi đo tác động lên câu trả lời (`multi_chunk` đúng) bằng quy trình hai giám khảo; nếu không đạt thì ghi kết quả âm.
 - Chỉ `dev`; không `held-out`. Vòng đầu tiên cho tính năng này.
+
+### Kết quả truy xuất nhiều truy vấn con (`2026-12-23`, `7310ba8`, một lần chạy, 125 câu `dev`, không xếp hạng lại)
+
+| Biến thể | MRR@5 | dMRR vs `off` | `multi_chunk` R@5 | `multi_chunk` phủ đủ top-5 | `rare_keyword` R@5 |
+|---|---|---|---|---|---|
+| `off` (mặc định) | 0,848 | — | 0,819 | 21/30 | 0,840 |
+| `sentence` | 0,839 | −0,009 [−0,031; +0,011] | 0,836 (+0,017) | 22/30 (+1) | 0,840 |
+| `clause` | 0,819 | −0,029 [−0,061; +0,003] | 0,819 (±0) | 21/30 (±0) | 0,880 |
+
+- **Theo tiêu chí đăng ký trước: KHÔNG đạt** cả hai biến thể (cần `multi_chunk` R@5 +0,05 và +3 câu phủ đủ; `sentence` chỉ +0,017 và +1; `clause` không tăng và còn làm giảm MRR@5). Quyết định: giữ `multi_query=off` (tùy chọn vẫn có trong mã để tái lập, **không khuyến nghị**).
+- Hiểu biết thêm: chỉ tách mệnh đề không đủ vì ý thứ hai/ba thường diễn đạt bằng ngôn ngữ đời thường khác với điều luật (ví dụ "công ty có phải trả lương cho anh ấy không" so với điều khoản về trợ cấp thai sản), nên cần **mở rộng/viết lại truy vấn theo ngôn ngữ văn bản** (LLM) hoặc lấy nhiều đoạn hơn cho LLM đọc, chứ không chỉ chia câu. Artifact: `summary.json` sha256 `47dafd693c66…` (ngoài repo, tạm thời).
+
+## Đưa nhiều đoạn hơn và xếp hạng lại vào ngữ cảnh của LLM (đăng ký trước, `2026-12-23`)
+
+- **Cơ sở:** chẩn đoán độ phủ ở trên cho thấy xếp hạng lại `bge` cửa sổ 160, n=10 làm số câu phủ đủ ở top-5 tăng 109 → 116/125; lấy 8 đoạn tăng độ phủ `multi_chunk` từ 0,82 lên 0,88 (R@8). `answer_eval` trước đây luôn dùng truy xuất mặc định, 5 đoạn, không xếp hạng lại.
+- **Cấu hình thử (duy nhất):** `answer_eval --contexts 8 --rerank-model BAAI/bge-reranker-v2-m3 --rerank-window 160 --rerank-n 10 --max-tokens 2000 --retries 10`, đủ 150 câu `dev`, bộ sinh `subq-savant-1.4:free` (cổng `api.cent-ai.dev`), lời nhắc `v1`. Đường cơ sở: vòng 35 (5 đoạn, không xếp hạng lại): đúng 112/125, `multi_chunk` 23/30, từ chối đúng 25/25, không bám 0.
+- **Tiêu chí chấp nhận (đăng ký trước):** (a) `multi_chunk` đúng ≥ **26/30** (+3); (b) tổng đúng trong phạm vi ≥ 112/125; (c) từ chối đúng ≥ 24/25 theo giám khảo; (d) số câu không bám = 0. Đạt cả bốn thì khuyến nghị cấu hình này cho `/v1/answer` (`DOCU_ANSWER_CONTEXTS=8` kèm xếp hạng lại; đổi mặc định ở PR sau, nêu rõ chi phí token và độ trễ); không thì ghi kết quả âm.
+- Giới hạn: một giám khảo, một lần chạy, `dev` do model soạn; 8 đoạn tăng chi phí token ~60%.
+
