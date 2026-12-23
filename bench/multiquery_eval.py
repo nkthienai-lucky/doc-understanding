@@ -31,15 +31,18 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--modes", nargs="+", default=["off", "sentence", "clause"])
     parser.add_argument("--repeat-heading", action="store_true")
     parser.add_argument("--glossary", action="store_true")
+    parser.add_argument("--adapter", type=Path, help="query adapter matrix (.npy)")
     parser.add_argument("--glossary-max-df", type=int, default=0)
     args = parser.parse_args(argv)
 
     import torch
 
     torch.set_num_threads(4)
+    from docu.adapter import QueryAdapter
     from docu.eval.dataset import load_questions
     from docu.models import SentenceEmbedder
 
+    adapter = QueryAdapter.load(args.adapter) if args.adapter else None
     embedder = SentenceEmbedder()
     index, info = build_index(
         args.pdf_dir, embedder, args.blocks_cache, args.repeat_heading
@@ -64,6 +67,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
                 glossary=args.glossary,
                 glossary_max_df=args.glossary_max_df,
             ),
+            query_transform=adapter,
         )
         per_cat: dict[str, list[tuple[float, bool]]] = defaultdict(list)
         rrs: list[float] = []

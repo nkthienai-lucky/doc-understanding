@@ -657,7 +657,10 @@ class Retriever:
             [], contextlib.AbstractContextManager[Any]
         ] = contextlib.nullcontext,
         vector_matmul: Callable[..., Any] | None = None,
+        query_transform: Callable[[Sequence[float]], Sequence[float]] | None = None,
     ) -> None:
+        # Optional map applied to every query embedding (docu.adapter.QueryAdapter).
+        self.query_transform = query_transform
         # When set, the vector product runs on the inference thread (via ``run``) so it
         # shares one thread pool with the embedder instead of competing with it.
         self.vector_matmul = vector_matmul
@@ -766,6 +769,9 @@ class Retriever:
         clause_vecs = [
             run(partial(self.embedder.embed_query, c)) for c in dense_clauses
         ]
+        if self.query_transform is not None:
+            qvec = self.query_transform(qvec)
+            clause_vecs = [self.query_transform(v) for v in clause_vecs]
         t1 = time.perf_counter()
 
         # C: index search; parallel with other queries' searches.
