@@ -62,7 +62,7 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 - **Tiêu chí chấp nhận (đăng ký trước):** trung bình tỉ lệ dừng trên nửa kiểm ≥ **20%** **và** tỉ lệ dừng sai trung bình (trong số câu dừng) ≤ **7%**. Nếu đạt, thêm luật vào dịch vụ như tùy chọn tắt mặc định (`DOCU_ROUTER_TAU`); nếu không đạt, ghi kết quả âm và không thêm vào mã dịch vụ.
 - Đây là vòng 1 cho riêng bộ định tuyến; chỉ dùng `dev`, không chạy `held-out`.
 
-### Kết quả bộ định tuyến "dừng ở mốc A" (`2026-12-23`, `main` tại `4be35b9`, một lần chạy, 150 câu `dev`)
+### Kết quả bộ định tuyến "dừng ở mốc A" (`2026-12-23`, `6fca45a`, hai lần chạy cho cùng số, 150 câu `dev`)
 
 - Đường cơ sở: top-1 chứa `gold_span` ở **72%** câu trong phạm vi (90/125); tức dừng ở mốc A luôn là dừng sai ở ≥ 28% câu trong phạm vi và ở 100% câu ngoài phạm vi (25 câu).
 - Chọn trên toàn bộ `dev`: `tau` = 0,638 cho 8 câu dừng (5,3%) và 0 dừng sai (**lạc quan**, vì ngưỡng chọn trên chính dữ liệu đo).
