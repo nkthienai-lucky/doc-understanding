@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +36,13 @@ class ShardedIndex:
             HybridIndex()
         )  # served to tenants without documents; never written
         self.embedder_id = ""
+        # Tenants whose shard changed since it was last written; only these are rewritten.
+        self._dirty: set[str] = set()
+        self._dirty_lock = threading.Lock()
+
+    def _mark(self, tenant: str) -> None:
+        with self._dirty_lock:
+            self._dirty.add(tenant)
 
     # -- routing ---------------------------------------------------------------
 
@@ -63,19 +71,21 @@ class ShardedIndex:
         shard.add_document(record, chunks, vectors)  # may raise: register only after
         self._shards[record.tenant] = shard
         self._tenant_of[record.doc_id] = record.tenant
+        self._mark(record.tenant)
 
     def remove_document(self, doc_id: str) -> None:
         shard = self._shard(doc_id)
         if shard is None:
             return
         shard.remove_document(doc_id)
-        del self._tenant_of[doc_id]
+        self._mark(self._tenant_of.pop(doc_id))
 
     def set_acl(self, doc_id: str, acl_groups: frozenset[str]) -> None:
         shard = self._shard(doc_id)
         if shard is None:
             raise KeyError(doc_id)
         shard.set_acl(doc_id, acl_groups)
+        self._mark(self._tenant_of[doc_id])
 
     def record(self, doc_id: str) -> DocumentRecord | None:
         shard = self._shard(doc_id)
@@ -98,18 +108,45 @@ class ShardedIndex:
 
     # -- persistence -----------------------------------------------------------
 
+    def snapshot(
+        self, embedder_id: str = "", full: bool = False
+    ) -> Callable[[Path], None]:
+        """Capture the dirty shards (all with ``full``); the writer does the I/O.
+
+        A shard stays dirty until a write that saw its latest state succeeds, so a
+        failed or coalesced-away save never loses a change.
+        """
+        with self._dirty_lock:
+            todo = set(self._shards) if full else set(self._dirty) & set(self._shards)
+        names = {tenant: _dir_name(tenant) for tenant in self._shards}
+        jobs = [
+            (
+                tenant,
+                self._shards[tenant]._mutations,
+                self._shards[tenant].snapshot(embedder_id),
+            )
+            for tenant in sorted(todo)
+        ]
+
+        def write(directory: Path) -> None:
+            directory.mkdir(parents=True, exist_ok=True)
+            for tenant, mutations, job in jobs:
+                job(directory / names[tenant])
+                with self._dirty_lock:
+                    if self._shards[tenant]._mutations == mutations:
+                        self._dirty.discard(tenant)
+            tmp = directory / (MANIFEST + ".tmp")
+            tmp.write_text(
+                json.dumps({"embedder": embedder_id, "shards": names}),
+                encoding="utf-8",
+            )
+            tmp.replace(directory / MANIFEST)
+            fsync_dir(directory)
+
+        return write
+
     def save(self, directory: Path, embedder_id: str = "") -> None:
-        directory.mkdir(parents=True, exist_ok=True)
-        names = {}
-        for tenant, shard in self._shards.items():
-            names[tenant] = _dir_name(tenant)
-            shard.save(directory / names[tenant], embedder_id)
-        tmp = directory / (MANIFEST + ".tmp")
-        tmp.write_text(
-            json.dumps({"embedder": embedder_id, "shards": names}), encoding="utf-8"
-        )
-        tmp.replace(directory / MANIFEST)
-        fsync_dir(directory)
+        self.snapshot(embedder_id, full=True)(directory)
 
     @classmethod
     def load(cls, directory: Path, vector_dtype: str = "float32") -> ShardedIndex:

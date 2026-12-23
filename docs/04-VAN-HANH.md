@@ -101,5 +101,19 @@ Tệp xuất ra phải nằm **ngoài** repo (các lệnh từ chối `--out` tr
 
 `.github/workflows/audit.yml` chạy `pip-audit` (nguồn OSV) trên các gói khóa trong `uv.lock` hằng tuần và khi `uv.lock`/`pyproject.toml` đổi; không thuộc cổng CI bắt buộc vì lỗ hổng mới có thể xuất hiện mà repo không đổi. Chỉ tên gói và phiên bản rời máy chạy. Lỗ hổng đã chấp nhận (hiện chỉ `pillow` 13.0.0, chưa có bản vá) liệt kê ở [STATUS.md](../STATUS.md) §3.1 và được bỏ qua bằng `--ignore-vuln` trong tệp workflow; bỏ khi có bản vá.
 
-> Giới hạn đã biết (đọc mã, chưa đo): mỗi lần nạp/xóa/đổi ACL dịch vụ ghi lại toàn bộ chỉ mục khi đang giữ khóa ghi (`persist()`); ở hàng trăm nghìn đoạn việc đó chặn mọi truy vấn vài giây. Chưa là vấn đề ở kho 223 đoạn; xem issue theo dõi. Yêu cầu có `Content-Length` quá lớn bị từ chối `413` trước khi xác thực (1 MB; tải tài liệu: giới hạn tải lên + 1 MB); body chunked không có `Content-Length` phải được reverse proxy giới hạn.
+> Yêu cầu có `Content-Length` quá lớn bị từ chối `413` trước khi xác thực (1 MB; tải tài liệu: giới hạn tải lên + 1 MB); body chunked không có `Content-Length` phải được reverse proxy giới hạn.
 > Khởi động: dịch vụ xóa các tệp `*.tmp` (ở thư mục dữ liệu và một cấp thư mục tenant) mà một lần lưu bị ngắt (OOM-kill, mất điện) để lại, và `fsync` thư mục sau mỗi lần đổi tên tệp lưu để việc đổi tên bền vững khi mất điện.
+
+## 9. Lưu chỉ mục ngoài khóa ghi
+
+`POST/PUT/DELETE` trên `/v1/documents…` chỉ giữ khóa ghi để đổi chỉ mục trong bộ nhớ và **chụp ảnh nhất quán** (`HybridIndex.snapshot`: sao chép danh sách đoạn/tài liệu bất biến và lấy tham chiếu tới vùng đệm vectơ; việc nén chỉ mục là copy-on-write nên tham chiếu không bao giờ bị ghi đè). Khóa được thả rồi mới ghi tệp (`Persister`): một khóa lưu riêng tuần tự hóa các lần ghi, lần lưu cũ bị bỏ nếu đã có bản chụp mới hơn được lưu (gộp), và `ShardedIndex` chỉ ghi lại shard đã đổi (shard chỉ hết "bẩn" sau lần ghi thành công). Ngữ nghĩa không đổi: phản hồi `POST/PUT/DELETE` chỉ trả về sau khi dữ liệu đã nằm trên đĩa, lỗi ghi vẫn thành lỗi `500`; chỉ truy vấn không còn bị chặn.
+
+Số đo (kho tổng hợp 256 chiều, 50 đoạn/tài liệu, một lần đổi ACL; trung vị 5 lần; thời gian giữ khóa ghi = thời gian mọi truy vấn bị chặn):
+
+| Kho | Giữ khóa ghi trước → sau | Thời gian của yêu cầu ghi trước → sau |
+|---|---|---|
+| 50 nghìn đoạn, 1 shard | 484 ms → 1,2 ms | 484 ms → 372 ms |
+| 150 nghìn đoạn, 1 shard | 717 ms → 3,9 ms | 717 ms → 782 ms |
+| 50 nghìn đoạn, 2 tenant (80/20) | 282 ms → 0,9 ms | 282 ms → 220 ms |
+
+Độ trễ của chính yêu cầu ghi không giảm (vẫn ghi cả shard bị đổi); lợi ích là truy vấn không còn bị chặn. Phần cải thiện thứ hai (shard sạch không ghi lại) lớn khi có nhiều tenant và thay đổi chỉ chạm tenant nhỏ. Số đo bằng script ngoài repo trên máy phát triển, không phải số của `STATUS.md`.

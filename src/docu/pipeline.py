@@ -219,6 +219,9 @@ class HybridIndex:
         self._dead_blocks: list[tuple[str, int]] = []  # (block key, rows)
         self._dead_rows = 0
         self._generation = 0
+        self._mutations = (
+            0  # bumped by every change; lets a saver tell clean from dirty
+        )
         self.compact_min_rows = 1000
         self.compact_ratio = 0.2
 
@@ -289,6 +292,7 @@ class HybridIndex:
         self._code_buffer[n:needed] = code
 
     def _invalidate(self) -> None:
+        self._mutations += 1
         self._version = None
         self._tenant_versions = {}
         self._allowed = {}
@@ -325,7 +329,11 @@ class HybridIndex:
         live = self._live_rows()
         if self._buffer is not None:
             kept = int(live.sum())
-            self._buffer[:kept] = self._buffer[: len(live)][live]
+            # Copy-on-write: a snapshot being written outside the lock may still hold a
+            # view of the old buffer, so compaction must never rewrite it in place.
+            grown = np.zeros_like(self._buffer)
+            grown[:kept] = self._buffer[: len(live)][live]
+            self._buffer = grown
             self._code_buffer[:kept] = self._code_buffer[: len(live)][live]
         self._chunks = [c for c, keep in zip(self._chunks, live, strict=True) if keep]
         self._bm25.remove_blocks([key for key, _ in self._dead_blocks])
@@ -474,45 +482,68 @@ class HybridIndex:
     # Vectors go to a plain ``.npy`` and everything else to JSON: no pickle, so a
     # tampered data directory cannot execute code when loaded.
 
+    def snapshot(self, embedder_id: str = "") -> Callable[[Path], None]:
+        """Capture a consistent state cheaply; the returned writer does the slow I/O.
+
+        Call under the service's write lock (or any lock excluding mutations). Only
+        O(rows) pointer work happens here: ``Chunk`` and ``DocumentRecord`` are frozen,
+        and the vector buffer is only ever appended past ``len(self._chunks)`` or
+        replaced wholesale (``compact`` is copy-on-write), so a prefix view stays
+        valid and unchanged after the lock is released. The writer can run lock-free.
+        """
+        rows = len(self._chunks)
+        docs = list(self._docs.values())
+        chunks = self.all_chunks()
+        live = self._live_rows() if self._dead_rows else None
+        view = None if self._buffer is None else self._buffer[:rows]
+        dtype = self.vector_dtype
+
+        def write(directory: Path) -> None:
+            directory.mkdir(parents=True, exist_ok=True)
+            meta: dict[str, Any] = {
+                "embedder": embedder_id,
+                "docs": [
+                    {**asdict(d), "acl_groups": sorted(d.acl_groups)} for d in docs
+                ],
+                "chunks": [asdict(c) for c in chunks],
+            }
+            if view is None:
+                matrix = np.zeros((0, 0), dtype=dtype)
+            elif live is not None:
+                matrix = view[live]
+            else:
+                matrix = view
+            save_id = uuid.uuid4().hex[:12]
+            vectors_name = f"vectors-{save_id}.npy"
+            meta["vectors"] = vectors_name
+            # The vectors file has a fresh name and is written first; ``meta.json``
+            # (which names it) is replaced last in one atomic rename, so a crash leaves
+            # either the old consistent pair or the new one, never a new meta with old
+            # vectors.
+            for name, emit in (
+                (vectors_name, lambda f: np.save(f, matrix, allow_pickle=False)),
+                (
+                    "meta.json",
+                    lambda f: f.write(json.dumps(meta, ensure_ascii=False).encode()),
+                ),
+            ):
+                tmp = directory / (name + ".tmp")
+                with tmp.open("wb") as handle:
+                    emit(handle)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                tmp.replace(
+                    directory / name
+                )  # atomic: readers never see a partial file
+                fsync_dir(directory)  # make the rename itself durable
+            for stale in directory.glob("vectors*.npy"):
+                if stale.name != vectors_name:
+                    stale.unlink(missing_ok=True)
+
+        return write
+
     def save(self, directory: Path, embedder_id: str = "") -> None:
-        directory.mkdir(parents=True, exist_ok=True)
-        meta = {
-            "embedder": embedder_id,
-            "docs": [
-                {**asdict(d), "acl_groups": sorted(d.acl_groups)}
-                for d in self._docs.values()
-            ],
-            "chunks": [asdict(c) for c in self.all_chunks()],
-        }
-        if self._buffer is None:
-            matrix = np.zeros((0, 0), dtype=self.vector_dtype)
-        elif self._dead_rows:
-            matrix = self._buffer[: len(self._chunks)][self._live_rows()]
-        else:
-            matrix = self._buffer[: len(self._chunks)]
-        save_id = uuid.uuid4().hex[:12]
-        vectors_name = f"vectors-{save_id}.npy"
-        meta["vectors"] = vectors_name
-        # The vectors file has a fresh name and is written first; ``meta.json`` (which
-        # names it) is replaced last in one atomic rename, so a crash leaves either the
-        # old consistent pair or the new one, never a new meta with old vectors.
-        for name, write in (
-            (vectors_name, lambda f: np.save(f, matrix, allow_pickle=False)),
-            (
-                "meta.json",
-                lambda f: f.write(json.dumps(meta, ensure_ascii=False).encode()),
-            ),
-        ):
-            tmp = directory / (name + ".tmp")
-            with tmp.open("wb") as handle:
-                write(handle)
-                handle.flush()
-                os.fsync(handle.fileno())
-            tmp.replace(directory / name)  # atomic: readers never see a partial file
-            fsync_dir(directory)  # make the rename itself durable
-        for stale in directory.glob("vectors*.npy"):
-            if stale.name != vectors_name:
-                stale.unlink(missing_ok=True)
+        self.snapshot(embedder_id)(directory)
 
     @classmethod
     def load(cls, directory: Path, vector_dtype: str = "float32") -> HybridIndex:
@@ -538,6 +569,54 @@ class HybridIndex:
             pairs = by_doc.get(record.doc_id, [])
             index.add_document(record, [c for c, _ in pairs], [r for _, r in pairs])
         return index
+
+
+class Persister:
+    """Two-phase, coalescing saver: snapshot under the lock, write outside it.
+
+    ``prepare`` runs while the caller holds the write lock and returns a ``flush``
+    callable to run *after* releasing it. Saves are serialised by one lock; a flush
+    whose change an already finished save covers returns at once, and otherwise the
+    newest prepared snapshot is written (it includes every earlier change), so a burst
+    of N mutations costs far fewer than N full writes. A failed save raises to the
+    caller whose flush performed it and leaves the change unsaved, so the next flush
+    retries it. When ``flush`` returns, the change that created it is on disk.
+    """
+
+    def __init__(
+        self, index: HybridIndex | ShardedIndex, directory: Path, embedder_id: str
+    ) -> None:
+        self.index = index
+        self.directory = directory
+        self.embedder_id = embedder_id
+        self._save_lock = threading.Lock()
+        self._state_lock = threading.Lock()
+        self._seq = 0
+        self._saved = 0
+        self._latest: tuple[int, Callable[[Path], None]] | None = None
+
+    def prepare(self) -> Callable[[], None]:
+        job = self.index.snapshot(self.embedder_id)
+        with self._state_lock:
+            self._seq += 1
+            seq = self._seq
+            self._latest = (seq, job)
+        return partial(self._flush, seq)
+
+    def _flush(self, seq: int) -> None:
+        with self._save_lock:
+            if self._saved >= seq:
+                return  # a newer snapshot (taken after this change) is already on disk
+            with self._state_lock:
+                assert self._latest is not None
+                latest_seq, job = self._latest
+            job(self.directory)
+            self._saved = latest_seq
+
+    def save_now(self) -> None:
+        """Synchronous full save; the caller must exclude mutations."""
+        with self._save_lock:
+            self.index.save(self.directory, self.embedder_id)
 
 
 class Retriever:

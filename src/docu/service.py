@@ -105,6 +105,10 @@ class ServiceState:
     ingestor: Ingestor | None = None
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
     persist: Callable[[], None] | None = None
+    # Two-phase save: called under the write lock, returns the slow writer to run after
+    # the lock is released (see ``Persister``). Without it ``persist`` runs under the
+    # shared read lock: still consistent, and searches are not blocked.
+    snapshot: Callable[[], Callable[[], None]] | None = None
     rw: RWLock = field(default_factory=RWLock)
     # One long-lived inference thread: torch ran ~1.5-2x slower in short-lived
     # pool threads (each pays its own OpenMP warm-up), see docs/benchmarks.
@@ -552,8 +556,8 @@ def create_app(state: ServiceState) -> FastAPI:
             record = DocumentRecord(doc_id, who.tenant, "v1", groups)
             with state.rw.write():
                 state.index.add_document(record, chunks, vectors)
-                if state.persist:
-                    state.persist()
+                flush = _begin_persist()
+            flush()
             return len(chunks)
 
         if wait:  # synchronous: the caller can afford the minutes
@@ -570,6 +574,20 @@ def create_app(state: ServiceState) -> FastAPI:
                 429, "ingestion queue is full", headers={"Retry-After": "30"}
             ) from None
         return JSONResponse(_job_out(job).model_dump(), status_code=202)
+
+    def _begin_persist() -> Callable[[], None]:
+        """Call under the write lock; run the returned callable after releasing it."""
+        if state.snapshot is not None:
+            return state.snapshot()
+        persist = state.persist
+        if persist is None:
+            return lambda: None
+
+        def legacy() -> None:
+            with state.rw.read():
+                persist()
+
+        return legacy
 
     def _job_out(job: Any) -> JobOut:
         version = None
@@ -602,12 +620,13 @@ def create_app(state: ServiceState) -> FastAPI:
                 raise HTTPException(404, "unknown document")
             groups = parse_groups(body.acl_groups, body.tenant_wide)
             state.index.set_acl(doc_id, groups)
-            if state.persist:
-                state.persist()
+            flush = _begin_persist()
             chunks = sum(1 for c in state.index.all_chunks() if c.doc_id == doc_id)
-            return DocumentOut(
+            out = DocumentOut(
                 doc_id=doc_id, chunks=chunks, index_version=state.index.index_version
             )
+        flush()  # slow disk write outside the lock; the response waits for it
+        return out
 
     @app.delete("/v1/documents/{doc_id}", status_code=204)
     def delete_document(doc_id: str, who: Caller) -> None:
@@ -618,8 +637,8 @@ def create_app(state: ServiceState) -> FastAPI:
             if record is None or record.tenant != who.tenant:
                 raise HTTPException(404, "unknown document")
             state.index.remove_document(doc_id)
-            if state.persist:
-                state.persist()
+            flush = _begin_persist()
+        flush()
 
     return app
 
