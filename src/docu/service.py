@@ -16,6 +16,7 @@ import hmac
 import json
 import logging
 import os
+import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +27,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .answer_cache import AnswerCache, CachedAnswer
+from .answer_cache import AnswerCache, CachedAnswer, SingleFlight
 from .chunking import Chunk
 from .corpus import fingerprint_bytes
 from .generation import ABSTAIN, build_messages, parse_answer
@@ -36,6 +37,7 @@ from .pipeline import DocumentRecord, HybridIndex, Principal, Retriever
 from .shards import ShardedIndex
 from .synth import Generator
 
+MAX_LLM_TIMEOUT_S = 120.0  # the HTTP transport rejects anything longer
 log = logging.getLogger("docu.service")
 
 MAX_QUERY_CHARS = 1000
@@ -93,6 +95,13 @@ class ServiceState:
     metrics_token: str = ""
     answer_contexts: int = 5
     answer_cache: AnswerCache = field(default_factory=lambda: AnswerCache(0))
+    single_flight: SingleFlight = field(default_factory=SingleFlight)
+    # Bounds concurrent LLM calls so a slow gateway cannot exhaust the worker pool
+    # (and with it /healthz and /v1/search); a full gate answers 503 at once.
+    llm_slots: threading.BoundedSemaphore = field(
+        default_factory=lambda: threading.BoundedSemaphore(8)
+    )
+    llm_wait_s: float = 60.0
     jobs: JobRunner = field(default_factory=JobRunner)
 
     def run(self, work: Callable[[], T]) -> T:
@@ -145,7 +154,23 @@ class JobOut(BaseModel):
 
 
 class AclBody(BaseModel):
-    acl_groups: list[str] = Field(max_length=100)
+    acl_groups: list[Annotated[str, Field(max_length=128)]] = Field(max_length=100)
+    # An empty ACL makes the document readable by the whole tenant. It must be asked
+    # for explicitly so that a typo (``[" "]``) cannot widen access by accident.
+    tenant_wide: bool = False
+
+
+def parse_groups(items: list[str], tenant_wide: bool) -> frozenset[str]:
+    if any(not g.strip() or "," in g for g in items):
+        raise HTTPException(422, "blank or comma-containing group name")
+    groups = frozenset(g.strip() for g in items)
+    if not groups and not tenant_wide:
+        raise HTTPException(
+            422, "empty acl_groups makes the document tenant-wide: set tenant_wide"
+        )
+    if groups and tenant_wide:
+        raise HTTPException(422, "tenant_wide excludes acl_groups")
+    return groups
 
 
 class DocumentOut(BaseModel):
@@ -197,6 +222,19 @@ def create_app(state: ServiceState) -> FastAPI:
     state.retriever.read_lock = state.rw.read
 
     @app.middleware("http")
+    async def limit_body(request: Request, call_next: Callable[..., Any]) -> Any:
+        # Starlette parses a body before authentication runs, so an anonymous caller
+        # could make the service spool a huge upload. Refuse by declared length first
+        # (a chunked body without Content-Length is the reverse proxy's job to bound).
+        is_upload = request.url.path == "/v1/documents" and request.method == "POST"
+        limit = state.max_upload_bytes + 1_000_000 if is_upload else 1_000_000
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            state.metrics.observe_request("body-too-large", 413)
+            return JSONResponse({"detail": "request body too large"}, status_code=413)
+        return await call_next(request)
+
+    @app.middleware("http")
     async def count_requests(request: Request, call_next: Callable[..., Any]) -> Any:
         response = await call_next(request)
         route = request.scope.get("route")
@@ -216,18 +254,20 @@ def create_app(state: ServiceState) -> FastAPI:
             return state.metrics.render(len(state.index))
 
     @app.get("/healthz")
-    def healthz() -> dict[str, str]:
+    async def healthz() -> dict[str, str]:  # async: never queues behind a busy pool
         return {"status": "ok"}
 
     @app.get("/readyz")
-    def readyz() -> dict[str, Any]:
+    def readyz() -> JSONResponse:
         with state.rw.read():
-            return {
-                "status": "ready" if len(state.index) else "empty",
-                "chunks": len(state.index),
+            chunks = len(state.index)
+            body = {
+                "status": "ready" if chunks else "empty",
+                "chunks": chunks,
                 "index_version": state.index.index_version,
                 "generation": state.generator is not None,
             }
+        return JSONResponse(body, status_code=200 if chunks else 503)
 
     @app.post("/v1/search", response_model=SearchResponse)
     def search(body: SearchRequest, who: Caller) -> SearchResponse:
@@ -253,78 +293,107 @@ def create_app(state: ServiceState) -> FastAPI:
             index_version=version,
         )
 
-    @app.post("/v1/answer", response_model=AnswerResponse)
-    def answer(body: SearchRequest, who: Caller) -> AnswerResponse:
-        if state.generator is None:
-            raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
+    def answer_key(query: str, principal: Principal, model: str) -> tuple[str, ...]:
+        with (
+            state.rw.read()
+        ):  # index_version walks the documents: never outside the lock
+            base = state.retriever.cache_key(query, principal)
+        return (*base, model, str(state.answer_contexts))
 
-        principal = who.principal
-        cache_key = (
-            *state.retriever.cache_key(body.query, principal),
-            str(getattr(state.generator, "model", "")),
-            str(state.answer_contexts),
-        )
+    def lookup_answer(
+        key: tuple[str, ...], principal: Principal, count: bool = True
+    ) -> CachedAnswer | None:
+        if not state.answer_cache.size:  # disabled: no lookup, no hit/miss counters
+            return None
         cached = state.answer_cache.get(
-            cache_key,
-            lambda ids: set(ids) <= state.retriever.readable_doc_ids(principal),
+            key, lambda ids: set(ids) <= state.retriever.readable_doc_ids(principal)
         )
-        if cached is not None:
-            state.metrics.observe_answer_cache(True)
-            return AnswerResponse(
-                answer=cached.answer,
-                abstained=False,
-                citations=[c for c in cached.citations if isinstance(c, HitOut)],
-            )
-        state.metrics.observe_answer_cache(False)
+        if count:
+            state.metrics.observe_answer_cache(cached is not None)
+        return cached
 
-        result = state.retriever.retrieve(body.query, principal, run=state.run)
-        hits = result.hits[: state.answer_contexts]
-        if not hits:
-            return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
-        try:
-            raw = state.generator.generate(build_messages(body.query, hits))
-        except Exception as error:  # noqa: BLE001 - never leak provider detail
-            log.warning("generation failed: %s", type(error).__name__)
-            raise HTTPException(502, "generation provider failed") from None
-        parsed = parse_answer(raw, len(hits))
-        if parsed.abstained or parsed.invalid_cited or not parsed.cited:
-            return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
-        citations = [_hit_out(hits[i - 1], i) for i in parsed.cited]
+    def cached_response(cached: CachedAnswer) -> AnswerResponse:
+        return AnswerResponse(
+            answer=cached.answer,
+            abstained=False,
+            citations=[c for c in cached.citations if isinstance(c, HitOut)],
+        )
+
+    def remember(key: tuple[str, ...], text: str, citations: list[HitOut]) -> None:
         state.answer_cache.put(
-            cache_key,
+            key,
             CachedAnswer(
-                parsed.text,
-                False,
-                tuple(citations),
-                frozenset(c.doc_id for c in citations),
+                text, False, tuple(citations), frozenset(c.doc_id for c in citations)
             ),
         )
-        return AnswerResponse(answer=parsed.text, abstained=False, citations=citations)
+
+    @app.post("/v1/answer", response_model=AnswerResponse)
+    def answer(body: SearchRequest, who: Caller) -> AnswerResponse:
+        generator = state.generator
+        if generator is None:
+            raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
+        principal = who.principal
+        key = answer_key(body.query, principal, str(getattr(generator, "model", "")))
+        cached = lookup_answer(key, principal)
+        if cached is not None:
+            return cached_response(cached)
+
+        # Identical questions arriving together share one LLM call: followers wait for
+        # the leader, then read the cache; if it stored nothing they ask on their own.
+        leader, flight = state.single_flight.begin(key)
+        try:
+            if not leader:
+                flight.wait(state.llm_wait_s)
+                cached = lookup_answer(key, principal, count=False)
+                if cached is not None:
+                    return cached_response(cached)
+            result = state.retriever.retrieve(body.query, principal, run=state.run)
+            hits = result.hits[: state.answer_contexts]
+            if not hits:
+                return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
+            if not state.llm_slots.acquire(blocking=False):
+                state.metrics.observe_generation("rejected")
+                raise HTTPException(
+                    503, "too many concurrent generations", headers={"Retry-After": "1"}
+                )
+            try:
+                raw = generator.generate(build_messages(body.query, hits))
+            except Exception as error:  # noqa: BLE001 - never leak provider detail
+                state.metrics.observe_generation("error")
+                log.warning("generation failed: %s", type(error).__name__)
+                raise HTTPException(502, "generation provider failed") from None
+            finally:
+                state.llm_slots.release()
+            parsed = parse_answer(raw, len(hits))
+            if parsed.abstained or parsed.invalid_cited or not parsed.cited:
+                return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
+            citations = [_hit_out(hits[i - 1], i) for i in parsed.cited]
+            remember(key, parsed.text, citations)
+            return AnswerResponse(
+                answer=parsed.text, abstained=False, citations=citations
+            )
+        finally:
+            if leader:
+                state.single_flight.end(key, flight)
 
     def sse(event: str, data: dict[str, Any]) -> str:
         return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
+    sse_headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+
     @app.post("/v1/answer/stream")
     def answer_stream(body: SearchRequest, who: Caller) -> StreamingResponse:
         """Two-beat answer: ``sources`` as soon as retrieval ends, then ``token``
-        deltas, then ``done`` with the validated answer and citations."""
+        deltas, then ``done`` with the validated answer and citations. A repeated
+        question is replayed from the answer cache (``sources`` then ``done``)."""
         generator = state.generator
         if generator is None or not hasattr(generator, "stream"):
             raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
-
         principal = who.principal
         # Same key and entry format as /v1/answer, so the two endpoints share entries.
-        cache_key = (
-            *state.retriever.cache_key(body.query, principal),
-            str(getattr(generator, "model", "")),
-            str(state.answer_contexts),
-        )
-        cached = state.answer_cache.get(
-            cache_key,
-            lambda ids: set(ids) <= state.retriever.readable_doc_ids(principal),
-        )
+        key = answer_key(body.query, principal, str(getattr(generator, "model", "")))
+        cached = lookup_answer(key, principal)
         if cached is not None:
-            state.metrics.observe_answer_cache(True)
             cited = [c for c in cached.citations if isinstance(c, HitOut)]
 
             def replay() -> Iterator[str]:
@@ -342,11 +411,8 @@ def create_app(state: ServiceState) -> FastAPI:
                 )
 
             return StreamingResponse(
-                replay(),
-                media_type="text/event-stream",
-                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+                replay(), media_type="text/event-stream", headers=sse_headers
             )
-        state.metrics.observe_answer_cache(False)
 
         result = state.retriever.retrieve(body.query, principal, run=state.run)
         hits = result.hits[: state.answer_contexts]
@@ -366,15 +432,22 @@ def create_app(state: ServiceState) -> FastAPI:
                     "done", {"answer": ABSTAIN, "abstained": True, "citations": []}
                 )
                 return
+            if not state.llm_slots.acquire(blocking=False):
+                state.metrics.observe_generation("rejected")
+                yield sse("error", {"detail": "too many concurrent generations"})
+                return
             parts: list[str] = []
             try:
                 for delta in generator.stream(build_messages(body.query, hits)):
                     parts.append(delta)
                     yield sse("token", {"text": delta})
             except Exception as error:  # noqa: BLE001 - never leak provider detail
+                state.metrics.observe_generation("error")
                 log.warning("generation stream failed: %s", type(error).__name__)
                 yield sse("error", {"detail": "generation provider failed"})
                 return
+            finally:
+                state.llm_slots.release()
             parsed = parse_answer("".join(parts), len(hits))
             if parsed.abstained or parsed.invalid_cited or not parsed.cited:
                 yield sse(
@@ -382,15 +455,7 @@ def create_app(state: ServiceState) -> FastAPI:
                 )
                 return
             citations = [_hit_out(hits[i - 1], i) for i in parsed.cited]
-            state.answer_cache.put(
-                cache_key,
-                CachedAnswer(
-                    parsed.text,
-                    False,
-                    tuple(citations),
-                    frozenset(c.doc_id for c in citations),
-                ),
-            )
+            remember(key, parsed.text, citations)
             yield sse(
                 "done",
                 {
@@ -401,9 +466,7 @@ def create_app(state: ServiceState) -> FastAPI:
             )
 
         return StreamingResponse(
-            events(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            events(), media_type="text/event-stream", headers=sse_headers
         )
 
     @app.post("/v1/documents", response_model=None)
@@ -424,7 +487,13 @@ def create_app(state: ServiceState) -> FastAPI:
             raise HTTPException(422, "only PDF files are accepted")
         doc_id = doc_id_for(who.tenant, data)
         filename = file.filename or "document.pdf"
-        groups = frozenset(g.strip() for g in acl_groups.split(",") if g.strip())
+        # No acl_groups field at all is the documented default (whole tenant); a value
+        # that parses to no group (",", " ") is a mistake, not a request.
+        groups = (
+            parse_groups(acl_groups.split(","), False)
+            if acl_groups.strip()
+            else frozenset()
+        )
         ingestor = state.ingestor
 
         def work() -> int:
@@ -480,7 +549,7 @@ def create_app(state: ServiceState) -> FastAPI:
             record = state.index.record(doc_id)
             if record is None or record.tenant != who.tenant:
                 raise HTTPException(404, "unknown document")
-            groups = frozenset(g.strip() for g in body.acl_groups if g.strip())
+            groups = parse_groups(body.acl_groups, body.tenant_wide)
             state.index.set_acl(doc_id, groups)
             if state.persist:
                 state.persist()
@@ -510,7 +579,20 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
     gateway = e.get("PRIVACY_MODE", "strict") == "gateway" and bool(
         e.get("LLM_GATEWAY_URL")
     )
+    try:
+        llm_timeout = float(e.get("DOCU_LLM_TIMEOUT", "60"))
+        llm_concurrency = int(e.get("DOCU_LLM_CONCURRENCY", "8"))
+    except ValueError as error:
+        raise SystemExit(f"invalid numeric setting: {error}") from None
+    if not 0 < llm_timeout <= MAX_LLM_TIMEOUT_S:
+        # provider_http refuses larger values, which would fail every generation
+        raise SystemExit(
+            f"DOCU_LLM_TIMEOUT must be in (0, {MAX_LLM_TIMEOUT_S}] seconds"
+        )
+    if llm_concurrency < 1:
+        raise SystemExit("DOCU_LLM_CONCURRENCY must be at least 1")
     return {
+        "llm_concurrency": llm_concurrency,
         "api_keys": load_api_keys(e.get("DOCU_API_KEYS")),
         "gateway_enabled": gateway,
         "gateway_url": e.get("LLM_GATEWAY_URL", ""),
@@ -520,7 +602,7 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         "rate_limit_rps": float(e.get("DOCU_RATE_LIMIT_RPS", "10")),
         "rate_limit_burst": int(e.get("DOCU_RATE_LIMIT_BURST", "20")),
         "metrics_token": e.get("DOCU_METRICS_TOKEN", ""),
-        "llm_timeout": float(e.get("DOCU_LLM_TIMEOUT", "60")),
+        "llm_timeout": llm_timeout,
         "answer_contexts": int(e.get("DOCU_ANSWER_CONTEXTS", "5")),
     }
 

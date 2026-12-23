@@ -26,6 +26,7 @@ docker run -d --name docu -p 8080:8080 \
 | `DOCU_SHARD_BY_TENANT` | tắt | `1`: mỗi tenant một chỉ mục riêng; không đổi chế độ khi thư mục dữ liệu đã có chỉ mục (dịch vụ từ chối khởi động) |
 | `DOCU_CACHE_SIZE` | `1024` | bộ đệm kết quả (khóa theo tenant + phạm vi quyền + phiên bản chỉ mục; quyền kiểm lại mỗi lần trúng); đặt `0` khi đo tải |
 | `DOCU_ANSWER_CACHE_SIZE` | `256` | bộ đệm câu trả lời đã qua kiểm trích dẫn của `POST /v1/answer` và `POST /v1/answer/stream` (dùng chung khóa và mục; trúng thì `/v1/answer/stream` phát lại hai nhịp `sources` rồi `done` từ các trích dẫn đã lưu, không có `token`): lặp lại cùng câu hỏi trong cùng phạm vi quyền và cùng phiên bản chỉ mục thì không gọi LLM. Khóa gồm khóa của bộ đệm truy xuất + mô hình + số đoạn ngữ cảnh; thêm/xóa tài liệu hoặc đổi quyền làm đổi phiên bản chỉ mục nên mục cũ không còn khớp, và mỗi lần trúng kiểm lại mọi tài liệu được trích còn đọc được (ADR-005 §4). Chỉ lưu câu trả lời hợp lệ, không lưu từ chối hay lỗi nhà cung cấp. `0` để tắt; metric `docu_answer_cache_total{result="hit"|"miss"}` |
+| `DOCU_LLM_CONCURRENCY` | `8` | số lời gọi LLM tối đa cùng lúc trong một tiến trình; vượt thì `/v1/answer` trả `503` kèm `Retry-After: 1` (luồng stream phát sự kiện `error`), để cổng LLM chậm không làm cạn luồng xử lý và kéo theo `/v1/search`. Câu hỏi **giống hệt đang chạy cùng lúc** dùng chung một lời gọi (chỉ `/v1/answer`, không phải stream). `DOCU_LLM_TIMEOUT` phải trong `(0, 120]` giây (lớn hơn thì dịch vụ không khởi động: bộ truyền tải từ chối giá trị đó), tổng hạn chót mỗi lời gọi là 4× giá trị này |
 | `DOCU_RATE_LIMIT_RPS` / `DOCU_RATE_LIMIT_BURST` | `10` / `20` | giới hạn theo khóa API, trả `429` + `Retry-After`; `0` để tắt |
 | `DOCU_TORCH_THREADS` | số lõi | số luồng PyTorch của luồng suy luận |
 | `DOCU_DTYPE` | `auto` | kiểu số của mô hình: `auto` chọn bf16 nếu CPU có `amx_bf16`/`avx512_bf16`, ngược lại float32; `bfloat16`/`float32` để ép (bf16 trên CPU không có bf16 gốc chậm gấp ~25 lần) |
@@ -46,7 +47,7 @@ docker run -d --name docu -p 8080:8080 \
 - `POST /v1/documents` (PDF, khóa có `ingest`): trả `202` kèm `job_id`; một worker, hàng đợi bốn việc (đầy trả `429`). `?wait=true` để chờ đồng bộ. Nạp lại cùng tệp (cùng nội dung, cùng tenant) thay thế bản cũ; hai lần nạp cùng tệp với nhóm quyền khác nhau là hai việc riêng.
 - `GET /v1/jobs/{job_id}` xem trạng thái (chỉ tenant sở hữu). Lỗi chỉ lộ mã `ingest_failed`.
 - Nạp một PDF ~90 trang mất ~100 s trên 4 vCPU (Docling) và làm p99 truy vấn tăng lên ~0,6 s trong lúc nạp; nên nạp vào giờ thấp điểm hoặc trên bản sao riêng ([vòng 21](./benchmarks/2026-12-21-scaling.md)).
-- `PUT /v1/documents/{doc_id}/acl` đổi nhóm được đọc không cần nạp lại; `DELETE /v1/documents/{doc_id}` xóa. Dọn vật lý chạy khi rác vượt ngưỡng.
+- `PUT /v1/documents/{doc_id}/acl` đổi nhóm được đọc không cần nạp lại. **ACL rỗng (cả tenant đọc được) phải xin rõ bằng `"tenant_wide": true`** (không kèm nhóm); tên nhóm trống hoặc chứa dấu phẩy bị từ chối `422`, để lỗi gõ không vô tình mở tài liệu. Khi nạp (`POST /v1/documents`), bỏ trống `acl_groups` là mặc định cả tenant, còn giá trị chỉ gồm dấu phẩy/khoảng trắng bị từ chối. `DELETE /v1/documents/{doc_id}` xóa. Dọn vật lý chạy khi rác vượt ngưỡng.
 - Giới hạn tải lên: 50 MB mỗi tệp (`DEFAULT_MAX_UPLOAD_BYTES`, **không** cấu hình qua biến môi trường), tối đa 1000 trang (kiểm sơ bộ theo marker `/Type /Page` trước khi chạy Docling, kiểm chính xác sau khi chuyển đổi); tệp không phải PDF hoặc có dấu hiệu mã hóa bị từ chối.
 
 ## 4. Sao lưu, nâng cấp, đổi mô hình
@@ -73,7 +74,7 @@ Máy mục tiêu loại AVX2 (`i7-10700`, `DOCU_TORCH_THREADS=8`; dùng các dò
 
 ## 6. Theo dõi và sự cố
 
-- `GET /healthz` (sống), `GET /readyz` (số đoạn, phiên bản chỉ mục, có tạo sinh không). Đặt `DOCU_METRICS_TOKEN` để lấy `/metrics`.
+- `GET /healthz` (sống, luôn trả nhanh vì chạy ngoài hàng đợi luồng), `GET /readyz` (số đoạn, phiên bản chỉ mục, có tạo sinh không; **`503` khi chỉ mục chưa có đoạn nào**). Đặt `DOCU_METRICS_TOKEN` để lấy `/metrics` (có `docu_generation_failures_total{reason="error|rejected"}`).
 - Truy vấn **không** được ghi log.
 - Không khởi động được: kiểm `DOCU_API_KEYS` hợp lệ; chỉ mục lập bằng mô hình/chế độ chia mảnh khác (thông báo nêu rõ); `LLM_GATEWAY_URL` phải `https` khi bật cổng.
 - Truy xuất kém hơn mong đợi trên PDF mới: kiểm số khối do Docling trích (một văn bản ~90 trang nên cho hàng trăm đến hơn nghìn khối); số khối rất thấp thường do thiếu phông hoặc PDF dạng ảnh quét (chưa hỗ trợ OCR).
@@ -93,3 +94,5 @@ Tệp xuất ra phải nằm **ngoài** repo (các lệnh từ chối `--out` tr
 ## 8. Kiểm lỗ hổng phụ thuộc
 
 `.github/workflows/audit.yml` chạy `pip-audit` (nguồn OSV) trên các gói khóa trong `uv.lock` hằng tuần và khi `uv.lock`/`pyproject.toml` đổi; không thuộc cổng CI bắt buộc vì lỗ hổng mới có thể xuất hiện mà repo không đổi. Chỉ tên gói và phiên bản rời máy chạy. Lỗ hổng đã chấp nhận (hiện chỉ `pillow` 13.0.0, chưa có bản vá) liệt kê ở [STATUS.md](../STATUS.md) §3.1 và được bỏ qua bằng `--ignore-vuln` trong tệp workflow; bỏ khi có bản vá.
+
+> Giới hạn đã biết (đọc mã, chưa đo): mỗi lần nạp/xóa/đổi ACL dịch vụ ghi lại toàn bộ chỉ mục khi đang giữ khóa ghi (`persist()`); ở hàng trăm nghìn đoạn việc đó chặn mọi truy vấn vài giây. Chưa là vấn đề ở kho 223 đoạn; xem issue theo dõi. Yêu cầu có `Content-Length` quá lớn bị từ chối `413` trước khi xác thực (1 MB; tải tài liệu: giới hạn tải lên + 1 MB); body chunked không có `Content-Length` phải được reverse proxy giới hạn.

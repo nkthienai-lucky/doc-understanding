@@ -6,7 +6,8 @@ document added, deleted or re-permissioned changes the index version and every e
 entry of that shard stops matching. On a hit the caller must still check that every
 cited document is readable by the caller (ADR-005 §4); ``get`` returns the entry and
 that check lives next to the data it needs (``is_readable``). Only validated answers
-(cited, no invalid citation) and abstentions are stored, never provider errors.
+(cited, no invalid citation) are stored: never abstentions (a false abstention would
+be pinned) and never provider errors.
 """
 
 from __future__ import annotations
@@ -64,3 +65,31 @@ class AnswerCache:
             self._data.move_to_end(key)
             while len(self._data) > self.size:
                 self._data.popitem(last=False)
+
+
+class SingleFlight:
+    """Lets identical concurrent questions share one LLM call.
+
+    The first caller for a key is the leader; followers wait (bounded) for the leader
+    to finish and then look in the cache again. A follower never waits twice: if the
+    leader produced nothing cacheable (abstention, error), it asks the LLM itself.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._inflight: dict[Key, threading.Event] = {}
+
+    def begin(self, key: Key) -> tuple[bool, threading.Event]:
+        with self._lock:
+            event = self._inflight.get(key)
+            if event is not None:
+                return False, event
+            event = threading.Event()
+            self._inflight[key] = event
+            return True, event
+
+    def end(self, key: Key, event: threading.Event) -> None:
+        with self._lock:
+            if self._inflight.get(key) is event:
+                del self._inflight[key]
+        event.set()
