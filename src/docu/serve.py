@@ -19,6 +19,7 @@ from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
 from . import _env  # noqa: F401  (must run before numpy is imported)
+from .answer_cache import AnswerCache
 from .chunking import Chunk, chunk_blocks
 from .generation import OpenAICompatibleGenerator
 from .ops import InferenceThread, RateLimiter
@@ -184,6 +185,7 @@ def build_state(
         limiter=RateLimiter(settings["rate_limit_rps"], settings["rate_limit_burst"]),
         metrics_token=settings["metrics_token"],
         answer_contexts=max(1, settings["answer_contexts"]),
+        answer_cache=AnswerCache(max(0, int(env.get("DOCU_ANSWER_CACHE_SIZE", "256")))),
     )
 
 

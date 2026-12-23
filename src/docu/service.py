@@ -26,6 +26,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from .answer_cache import AnswerCache, CachedAnswer
 from .chunking import Chunk
 from .corpus import fingerprint_bytes
 from .generation import ABSTAIN, build_messages, parse_answer
@@ -91,6 +92,7 @@ class ServiceState:
     metrics: Metrics = field(default_factory=Metrics)
     metrics_token: str = ""
     answer_contexts: int = 5
+    answer_cache: AnswerCache = field(default_factory=lambda: AnswerCache(0))
     jobs: JobRunner = field(default_factory=JobRunner)
 
     def run(self, work: Callable[[], T]) -> T:
@@ -256,7 +258,26 @@ def create_app(state: ServiceState) -> FastAPI:
         if state.generator is None:
             raise HTTPException(503, "generation is disabled (PRIVACY_MODE/gateway)")
 
-        result = state.retriever.retrieve(body.query, who.principal, run=state.run)
+        principal = who.principal
+        cache_key = (
+            *state.retriever.cache_key(body.query, principal),
+            str(getattr(state.generator, "model", "")),
+            str(state.answer_contexts),
+        )
+        cached = state.answer_cache.get(
+            cache_key,
+            lambda ids: set(ids) <= state.retriever.readable_doc_ids(principal),
+        )
+        if cached is not None:
+            state.metrics.observe_answer_cache(True)
+            return AnswerResponse(
+                answer=cached.answer,
+                abstained=False,
+                citations=[c for c in cached.citations if isinstance(c, HitOut)],
+            )
+        state.metrics.observe_answer_cache(False)
+
+        result = state.retriever.retrieve(body.query, principal, run=state.run)
         hits = result.hits[: state.answer_contexts]
         if not hits:
             return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
@@ -268,11 +289,17 @@ def create_app(state: ServiceState) -> FastAPI:
         parsed = parse_answer(raw, len(hits))
         if parsed.abstained or parsed.invalid_cited or not parsed.cited:
             return AnswerResponse(answer=ABSTAIN, abstained=True, citations=[])
-        return AnswerResponse(
-            answer=parsed.text,
-            abstained=False,
-            citations=[_hit_out(hits[i - 1], i) for i in parsed.cited],
+        citations = [_hit_out(hits[i - 1], i) for i in parsed.cited]
+        state.answer_cache.put(
+            cache_key,
+            CachedAnswer(
+                parsed.text,
+                False,
+                tuple(citations),
+                frozenset(c.doc_id for c in citations),
+            ),
         )
+        return AnswerResponse(answer=parsed.text, abstained=False, citations=citations)
 
     def sse(event: str, data: dict[str, Any]) -> str:
         return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"

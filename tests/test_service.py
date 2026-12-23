@@ -3,6 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from docu.answer_cache import AnswerCache
 from docu.chunking import Chunk
 from docu.corpus import strip_accents
 from docu.generation import ABSTAIN
@@ -767,3 +768,57 @@ def test_wait_upload_reads_the_version_under_the_read_lock(env):
     )
     assert response.status_code == 200
     assert taken.count("write") == 1  # only the add_document itself
+
+
+def test_answer_cache_reuses_answer_and_counts_metrics(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    ask = {"query": "thu viec toi da"}
+    first = client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()
+    second = client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()
+    assert first == second and not second["abstained"]
+    assert state.generator.calls == 1  # the second answer came from the cache
+    assert (state.metrics.answer_cache_hits, state.metrics.answer_cache_misses) == (
+        1,
+        1,
+    )
+    assert 'docu_answer_cache_total{result="hit"} 1' in state.metrics.render(3)
+
+
+def test_answer_cache_never_crosses_permission_scopes(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    ask = {"query": "luong giam doc bao mat"}
+    hr = client.post("/v1/answer", json=ask, headers=auth(KEY_HR)).json()
+    assert not hr["abstained"] and hr["citations"][0]["doc_id"] == "hr"
+    plain = client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()
+    assert all(c["doc_id"] != "hr" for c in plain["citations"])
+    assert state.generator.calls == 2  # not served from the HR caller's entry
+
+
+def test_answer_cache_is_invalidated_by_document_changes_and_acl(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    ask = {"query": "thu viec toi da"}
+    assert not client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()[
+        "abstained"
+    ]
+    state.index.remove_document("pub")  # the cited document disappears
+    after = client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()
+    assert after["abstained"] and after["citations"] == []
+
+
+def test_answer_cache_does_not_store_failures_or_abstentions(env):
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    state.generator = FakeGen(ABSTAIN)
+    ask = {"query": "thu viec"}
+    client.post("/v1/answer", json=ask, headers=auth(KEY_A))
+    client.post("/v1/answer", json=ask, headers=auth(KEY_A))
+    assert state.generator.calls == 2
+    state.generator = FakeGen(RuntimeError("down"))
+    assert client.post("/v1/answer", json=ask, headers=auth(KEY_A)).status_code == 502
+    state.generator = FakeGen()
+    assert not client.post("/v1/answer", json=ask, headers=auth(KEY_A)).json()[
+        "abstained"
+    ]

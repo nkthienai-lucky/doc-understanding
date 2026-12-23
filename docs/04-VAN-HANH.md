@@ -25,6 +25,7 @@ docker run -d --name docu -p 8080:8080 \
 | `DOCU_EMBED_MODEL` | `AITeamVN/Vietnamese_Embedding` | mô hình nhúng; **đổi mô hình thì phải nạp lại kho** (dịch vụ từ chối khởi động nếu chỉ mục lập bằng mô hình khác) |
 | `DOCU_SHARD_BY_TENANT` | tắt | `1`: mỗi tenant một chỉ mục riêng; không đổi chế độ khi thư mục dữ liệu đã có chỉ mục (dịch vụ từ chối khởi động) |
 | `DOCU_CACHE_SIZE` | `1024` | bộ đệm kết quả (khóa theo tenant + phạm vi quyền + phiên bản chỉ mục; quyền kiểm lại mỗi lần trúng); đặt `0` khi đo tải |
+| `DOCU_ANSWER_CACHE_SIZE` | `256` | bộ đệm câu trả lời đã qua kiểm trích dẫn của `POST /v1/answer` (không áp cho `/v1/answer/stream`): lặp lại cùng câu hỏi trong cùng phạm vi quyền và cùng phiên bản chỉ mục thì không gọi LLM. Khóa gồm khóa của bộ đệm truy xuất + mô hình + số đoạn ngữ cảnh; thêm/xóa tài liệu hoặc đổi quyền làm đổi phiên bản chỉ mục nên mục cũ không còn khớp, và mỗi lần trúng kiểm lại mọi tài liệu được trích còn đọc được (ADR-005 §4). Chỉ lưu câu trả lời hợp lệ, không lưu từ chối hay lỗi nhà cung cấp. `0` để tắt; metric `docu_answer_cache_total{result="hit"|"miss"}` |
 | `DOCU_RATE_LIMIT_RPS` / `DOCU_RATE_LIMIT_BURST` | `10` / `20` | giới hạn theo khóa API, trả `429` + `Retry-After`; `0` để tắt |
 | `DOCU_TORCH_THREADS` | số lõi | số luồng PyTorch của luồng suy luận |
 | `DOCU_DTYPE` | `auto` | kiểu số của mô hình: `auto` chọn bf16 nếu CPU có `amx_bf16`/`avx512_bf16`, ngược lại float32; `bfloat16`/`float32` để ép (bf16 trên CPU không có bf16 gốc chậm gấp ~25 lần) |
