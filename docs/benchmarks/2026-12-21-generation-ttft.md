@@ -166,3 +166,21 @@ Theo loại: `fact` đúng 37/40, `rare_keyword` 23/25, `reasoning` 23/30 (4 sai
 
 - Điểm yếu vẫn là suy luận có tính toán: 4 trong 5 câu sai thuộc `reasoning` (`dev-bh-reas-04` dùng 50% thay vì 75%, `-05` nêu 100% thay vì 65%, `-08` bỏ qua sinh đôi, `-13` lệch 45,5 so với 46 tháng); câu sai còn lại là `dev-ld-rare-01`. Ba câu không bám ngữ cảnh là `dev-bh-reas-04`, `-05`, `-13`. Hai câu từ chối thừa (`dev-bh-fact-10`, `dev-bh-rare-05`) trùng với mẫu 50 câu.
 - Giới hạn: một giám khảo; mẫu không ngẫu nhiên và thiếu hầu hết `multi_chunk` và toàn bộ câu ngoài phạm vi (số từ chối đúng giữ theo vòng 34: 10/10 trên 10 câu); câu trả lời bị cắt ở 200 token; bộ do model soạn (ADR-010). Số 87% cao hơn 80% ở vòng 34 vì mẫu này nhiều câu `fact` hơn (40/102 so với 10/40), không phải mô hình tốt hơn.
+
+### Vòng 35 — `subq-savant-1.4:free` trên đủ 150 câu `dev` (cổng ngoài, đo thử)
+
+Lần đầu có đủ **150 câu `dev`** (`fact` 40, `rare_keyword` 25, `reasoning` 30, `multi_chunk` 30, `out_of_scope` 25), cùng 5 đoạn ngữ cảnh và lời nhắc như các vòng trước, bộ sinh `subq-savant-1.4:free` qua `https://api.cent-ai.dev/v1` (khóa do chủ repo cung cấp; bộ chuyển tiếp của repo, https, `Cache-Control: no-store`; cùng ngoại lệ đo thử so với `AGENTS.md`/ADR-004 như vòng 34, chỉ dữ liệu công khai). Đây là **model suy luận**: ở giới hạn mặc định 256 token nó dùng hết cho phần suy luận và trả nội dung rỗng (`finish_reason: length`), nên chạy với `--max-tokens 2000` (`bench.answer_eval`, PR #55). Chấm bằng hai subagent Claude như vòng 33/34.
+
+| Chỉ số | kết quả |
+|---|---|
+| đúng (125 câu trong phạm vi) | **112 (89,6%)** |
+| một phần / sai / từ chối thừa | 8 (6,4%) / 1 (0,8%) / 4 (3,2%) |
+| từ chối đúng (25 câu ngoài phạm vi) | tự động theo dấu hiệu từ chối: 23/25 (92%); giám khảo: 25/25 (một câu, `dev-oos-03`, nêu số liệu BHXH rồi nói tài liệu không có mức đóng BHYT, được chấm `abstain_ok`) |
+| faithfulness (123 câu đã trả lời) | bám trọn **120 (97,6%)**, một phần 3, không bám **0** |
+| câu trả lời có trích dẫn; trích dẫn sai chỉ số | 100%; 0 |
+| thời gian mỗi câu (trung bình theo loại) | ~4–17 s (trung bình ~9,5 s) |
+
+Theo loại: `fact` đúng 39/40, `rare_keyword` 22/25 (3 từ chối thừa), `reasoning` 28/30 (1 sai: `dev-bh-reas-05`, nêu 100% thay vì 65%; 1 một phần), `multi_chunk` 23/30 (7 một phần, thường đúng một ý và nói "tài liệu không đủ thông tin" cho ý còn lại).
+
+- So với `qwen3.8-omni-flash:free` (vòng 34b, 102 câu đầu không phân tầng, đúng 87%, faithfulness bám trọn 93%, 5 sai): `subq-savant-1.4:free` trên mẫu đủ và phân tầng cho đúng 89,6%, **chỉ 1 câu sai** và không câu nào không bám ngữ cảnh. Hai mẫu khác nhau (không so ghép cặp được) nên chênh lệch chỉ là gợi ý. Điểm yếu còn lại của model này là `multi_chunk` (nửa ý) và từ chối thừa ở Luật BHXH.
+- Giới hạn: **giám khảo faithfulness không đọc toàn bộ `contexts` của 150 mục (~1 MB): chỉ đọc các câu khớp nhất và tra bằng `grep`; vài khẳng định phụ (chủ yếu ở `dev-ld-multi-*`) không tra riêng được và được tính là bám, nên 97,6% có thể là cận trên và chặt hơn vòng 34/34b (đọc đủ)**; một giám khảo cùng họ mô hình với người soạn câu hỏi; bộ do model soạn (ADR-010); model tầng miễn phí của bên thứ ba, không cam kết dịch vụ, không dùng cho tài liệu riêng tư; một lần chạy.
