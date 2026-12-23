@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from bench.heldout_guard import HeldOutError, guard_for_cli
 from docu.generation import (
     GeneratorError,
     build_messages,
@@ -155,6 +156,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     )
     parser.add_argument("--ollama-model", default="qwen3:4b-instruct")
     parser.add_argument("--contexts", type=int, default=5)
+    parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
+    parser.add_argument("--confirm-held-out-once", action="store_true")
     parser.add_argument(
         "--skip-done",
         type=Path,
@@ -178,6 +181,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         "--limit", type=int, default=0, help="first N questions per category"
     )
     args = parser.parse_args(argv)
+    try:
+        guard_for_cli(args.split, args.confirm_held_out_once, "answer_eval")
+    except HeldOutError as error:
+        parser.error(str(error))
     if args.out.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
         parser.error("--out must be outside the repository")
 
@@ -200,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     embedder = SentenceEmbedder()
     index, _ = build_index(args.pdf_dir, embedder, args.blocks_cache)
     retriever = Retriever(index, embedder, None, RetrievalConfig(cache_size=0))
-    questions = [q for q in load_questions(args.questions) if q.split == "dev"]
+    questions = [q for q in load_questions(args.questions) if q.split == args.split]
     if args.limit:
         seen: dict[str, int] = defaultdict(int)
         kept = []

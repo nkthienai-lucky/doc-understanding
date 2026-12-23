@@ -68,15 +68,15 @@ So sánh giữa hai cấu hình báo kèm khoảng tin cậy (paired bootstrap).
 
 | Cổng | Chỉ số | Ngưỡng | Ghi ngày |
 |---|---|---|---|
-| `M1` baseline mốc A | Recall@20 trên `dev` | `TBD` | `TBD` |
+| `M1` baseline mốc A | Recall@20 trên `dev` | `≥ 0,95` (số đo 0,987) | `2026-12-23` (đặt muộn, sau các vòng tinh chỉnh) |
 | `M1` baseline mốc A | p95 mốc A, một máy mục tiêu | `< 400 ms` (mục tiêu, chưa cam kết) | `2026-12-20` |
 | `M2` chọn reranker | Mức giảm nDCG@10 tối đa so với reranker lớn nhất | `TBD` | `TBD` |
 | `M2` chọn reranker | p95 xếp hạng lại | `≤ 250 ms` | `2026-12-20` |
-| `M3` LLM | Faithfulness trên `dev` | `TBD` | `TBD` |
+| `M3` LLM | Faithfulness trên `dev` (câu đã trả lời bám trọn) | `≥ 0,90` (số đo 0,976 với giám khảo chặt hơn; 0,81–0,93 ở các mẫu khác) | `2026-12-23` (đặt muộn) |
 | `M3` LLM | Tỉ lệ trích dẫn hợp lệ về cú pháp | `100%` (ép bằng grammar, ADR-009) | `2026-12-20` |
 | `M3` LLM | Tỉ lệ câu có trích dẫn đúng (đoạn được trích chứa ý của câu) | `TBD` | `TBD` |
 | `M4` bộ đệm | Tỉ lệ trả sai tối đa | `TBD` (gợi ý ≤ 1%) | `TBD` |
-| `M4` bộ định tuyến | Tỉ lệ dừng sai tối đa theo loại câu | `TBD` | `TBD` |
+| `M4` bộ định tuyến | Tỉ lệ dừng sai tối đa (trong số câu dừng) | `≤ 7%` kèm dừng ≥ 20% (đã đo: 16,5% / 8,2%, không đạt) | `2026-12-23` |
 
 ## 8. Quy tắc ghi Ledger
 

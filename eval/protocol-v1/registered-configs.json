@@ -1,0 +1,63 @@
+{
+  "protocol": "v1",
+  "registered_on": "2026-12-23",
+  "note": "Đăng ký SAU ba vòng tinh chỉnh trên dev (không độc lập với dev); ngưỡng đặt thấp hơn số đo trên dev để chừa chỗ cho suy giảm khi tổng quát hóa. Chạy held-out đúng một lần cho cả dự án (docs/03 §4).",
+  "split_file": "eval/split.json",
+  "split_sha256": "12a0447a2916b5b14c6f3e9ca72c3a8e08c8b061d33ce25422ba1fd988972911",
+  "split_internal_hashes": {
+    "ids_sha256": "cae996bd0269f35baddd143765bfb2f3c2275bea6598ce0f24e6d7f9b15d14c5",
+    "content_sha256": "fb87c351fa9e820732ef01dedd6aa91602f1f5ac43eaaf269e6eb7ed401d0e9b"
+  },
+  "retrieval_configs": {
+    "default": {
+      "description": "truy xuất lai mặc định, không xếp hạng lại, có khôi phục dấu, đoạn 512/64",
+      "command": "python -m bench.pipeline_eval --split held_out --confirm-held-out-once"
+    },
+    "recommended_rerank": {
+      "description": "bge-reranker-v2-m3, cửa sổ 160, rerank_n 10",
+      "command": "python -m bench.pipeline_eval --split held_out --confirm-held-out-once --rerank-model BAAI/bge-reranker-v2-m3 --rerank-window 160 --rerank-n 10"
+    }
+  },
+  "default_configuration": "default",
+  "answer_config": {
+    "generator": "subq-savant-1.4:free qua cổng ngoài (đo thử, ngoại lệ ADR-004, chỉ dữ liệu công khai)",
+    "max_tokens": 2000,
+    "contexts": 5,
+    "command": "python -m bench.answer_eval --split held_out --confirm-held-out-once --max-tokens 2000 --retries 10"
+  },
+  "metrics_and_thresholds": {
+    "retrieval_default": {
+      "hit_at_5_min": 0.9,
+      "mrr_at_5_min": 0.8,
+      "span_coverage_required": "100%"
+    },
+    "retrieval_rerank_vs_default": {
+      "reported": "dMRR@5 với khoảng tin cậy 95% ghép cặp",
+      "no_gate": true
+    },
+    "answers_in_scope": {
+      "correct_min": 0.8,
+      "false_abstain_max": 0.07,
+      "unfaithful_max": 0.05
+    },
+    "answers_out_of_scope": {
+      "correct_abstain_min": 0.9
+    },
+    "citations": {
+      "valid_marker_min": 0.98
+    }
+  },
+  "judging": "độ đúng và faithfulness chấm bằng hai subagent Claude độc lập như vòng 35, một giám khảo mỗi tiêu chí, đọc đủ ngữ cảnh",
+  "dev_reference": {
+    "hit_at_5": 0.952,
+    "mrr_at_5": 0.852,
+    "correct_in_scope": 0.896,
+    "correct_abstain": 1.0,
+    "faithful_of_answered": 0.976
+  },
+  "rules": [
+    "không chạy lại để chọn số đẹp",
+    "nếu bị gián đoạn: ghi LESSONS.md §2 và Ledger rằng không phải lần chạy sạch",
+    "không tinh chỉnh sau khi xem kết quả"
+  ]
+}
