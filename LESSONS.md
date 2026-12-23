@@ -96,7 +96,7 @@
 2026-12-22 [SUCCESS]
 - What happened: vòng 1 tinh chỉnh trên `dev` đăng ký tiêu chí chấp nhận trước khi chạy (PR trước PR kết quả) và chạy được một lần; kết quả đạt tiêu chí nhưng quyết định không đổi mặc định vì độ trễ.
 - Why: tách bước "đăng ký" khỏi bước "kết quả" buộc tiêu chí có trước số đo, không điều chỉnh theo kết quả.
-- Next time: giữ quy trình hai PR cho mỗi vòng (tối đa 3 vòng cho giao thức v1; còn 2 vòng).
+- Next time: giữ quy trình hai PR cho mỗi vòng (tối đa 3 vòng cho giao thức v1; còn 2 vòng, theo cách đếm "vòng" của nhật ký rerank; cách đếm đầy đủ ở [nhật ký các vòng](./docs/benchmarks/2026-12-22-dev-tuning-rounds.md)).
 
 2026-12-23 [WARNING]
 - What happened: agent trước ghi AMX là "yêu cầu thực tế" và đặt kỳ vọng độ trễ/QPS theo VM có AMX; chủ repo không hề đặt điều kiện này. Đo lại trên `i7-10700` (AVX2): 223 đoạn p95 187 ms, 200 nghìn đoạn bão hòa ~5 QPS, 500 nghìn đoạn chỉ 3,2 QPS.
@@ -119,7 +119,7 @@
 - Next time: ghi rõ vòng kín/vòng mở cạnh mọi QPS; khi đổi máy mục tiêu, `grep` cả các con số cũ, không chỉ từ khóa.
 
 2026-12-23 [WARNING]
-- What happened: ngưỡng chấp nhận ở `docs/03` §7 (Recall@20, faithfulness, bộ định tuyến) vẫn `TBD` khi ba vòng tinh chỉnh trên `dev` đã chạy; ngưỡng và `registered-configs.json` của `held-out` được đăng ký sau các vòng đó.
+- What happened: ngưỡng chấp nhận ở `docs/03` §7 (Recall@20, faithfulness, bộ định tuyến) vẫn `TBD` khi các thí nghiệm tinh chỉnh trên `dev` (cách nói gộp "ba vòng"; thực tế nhiều hơn ba thí nghiệm, xem [nhật ký](./docs/benchmarks/2026-12-22-dev-tuning-rounds.md)) đã chạy; ngưỡng và `registered-configs.json` của `held-out` được đăng ký sau các vòng đó.
 - Why: lộ trình làm số đo trước, tài liệu giao thức sau; không có chốt nào buộc điền ngưỡng trước vòng đầu.
 - Next time: điền ngưỡng §7 trước vòng tinh chỉnh đầu tiên của mỗi phiên bản giao thức (cổng thủ công); nay thêm chốt cơ học `bench/heldout_guard.py` (chỉ chạy `held_out` một lần, cần `--confirm-held-out-once`, kiểm hash tệp chia, ghi dấu trước khi đọc câu hỏi). Ngưỡng đặt muộn nên không độc lập với `dev`; kết quả `held-out` ghi rõ điều đó.
 
@@ -128,3 +128,7 @@
 - Why: chốt cơ học `bench/heldout_guard.py` (xác nhận, hash tệp chia, dấu chạy ghi trước khi đọc câu hỏi) buộc chạy một lần; lỗi thiết kế dấu chung cho hai công cụ được phát hiện và sửa **trước** khi chạy (PR #71).
 - Next time: thử chốt end-to-end trên `dev` với đúng các công cụ cần dùng trước khi đăng ký; ngưỡng phải điền trước vòng tinh chỉnh đầu tiên (xem mục cùng ngày).
 
+2026-12-23 [WARNING]
+- What happened: `held-out` được chạy **trước cuối `M5`** (`STATUS.md` ghi `M5` mới `Started`) theo chỉ đạo của chủ repo ("chạy held-out một lần đi"), trong khi `docs/03` §4 và `AGENTS.md` quy định cuối `M5`. Audit đối kháng còn thấy: 45/142 `gold_span` của `held_out` trùng nguyên văn với `dev` (51 nếu tính chứa nhau); giám khảo độ đúng đọc 300 ký tự đầu của hơn nửa câu trả lời, lệch trường `judging` đã đăng ký ("đọc đủ ngữ cảnh"); ngưỡng đăng ký sau các vòng `dev`; bảng kết quả từng ghi "88,1% so với 89,6%" như hai số so được và "không thấy dấu hiệu khớp quá mức".
+- Why: ưu tiên có số sớm; không có chốt cơ học buộc đúng mốc "cuối `M5`" (chốt `heldout_guard` chỉ buộc một lần và xác nhận); không đếm lại trùng span sau khi đóng băng; ghi tài liệu theo hướng khẳng định hơn bằng chứng.
+- Next time: "một lần" chỉ hiểu là một lần cho giao thức v1; mọi số `held-out` ghi là "đạt ngưỡng đăng ký sau `dev`, không phải kiểm định độc lập", "đúng" là cận trên, không so trực tiếp với `dev`; đếm trùng span giữa `dev` và `held_out` trước khi đóng băng; ghi trong `LESSONS.md` ngay khi chạy lệch mốc; muốn kiểm định độc lập thì cần bộ mới (giao thức mới) do người viết.

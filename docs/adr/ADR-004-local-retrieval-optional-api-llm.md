@@ -37,3 +37,10 @@ Chủ repo đã có `edge-llm-gateway`: cổng chuẩn OpenAI (`/v1/chat/complet
 - **Tích cực:** phần tìm kiếm tối ưu cho CPU, không phụ thuộc mạng; phần LLM đổi phần cứng hoặc model mà không đổi mã; dùng lại cổng, khóa và đo đạc đã có của chủ repo.
 - **Đánh đổi:** mốc B phụ thuộc độ trễ mạng tới gateway và backend phía sau; trích đoạn rời máy khi `PRIVACY_MODE=gateway`, và với nhóm nhà cung cấp miễn phí hiện tại của edge-llm-gateway thì đi tới bên thứ ba.
 - **Việc kéo theo:** adapter OpenAI và kiểm thử `no-store`/lọc quyền ở `M3`; nếu dùng edge-llm-gateway cho tài liệu nhạy cảm, cần cấu hình backend tự dựng bên gateway (ngoài phạm vi repo này).
+
+## Ngoại lệ đo thử (`2026-12-22`..`2026-12-23`; không đổi trạng thái ADR)
+Theo chỉ đạo của chủ repo ("API thì model ngoài cũng được, test thôi"), một số phép đo chất lượng trả lời và ngân hàng câu hỏi đã gọi cổng LLM **bên thứ ba** (`api.cent-ai.dev`, `api.xkiro.com`), không phải cổng nội bộ của ADR này, trái quy tắc "không gọi trực tiếp API nhà cung cấp" của `AGENTS.md`. Phạm vi và điều kiện:
+- **Dữ liệu:** chỉ hai văn bản luật công khai (`eval/CORPUS-MANIFEST.md`) và câu hỏi do model soạn; không gửi tài liệu riêng tư.
+- **Mục đích:** đo thử độ đúng, faithfulness, từ chối đúng và sinh ngân hàng câu hỏi; không dùng cho sản xuất. Số đo chỉ nói về các model tầng miễn phí đó, không về LLM sản xuất.
+- **Khóa:** không bao giờ vào repo hay lịch sử Git; chỉ nằm trong tệp quyền 600 ở thư mục tạm của phiên và xóa sau khi đo (xem `LESSONS.md` §2 ngày `2026-12-22`).
+- **Gửi `Cache-Control: no-store`** theo ADR này; ngoại lệ **không** áp dụng cho dữ liệu không công khai và hết hiệu lực khi có cổng nội bộ.
