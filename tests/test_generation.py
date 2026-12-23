@@ -360,3 +360,18 @@ def test_stream_ignores_usage_only_and_null_delta_events(monkeypatch):
     monkeypatch.setattr(http, "post_json_stream", lambda *a, **k: iter(events))
     gen = OpenAICompatibleGenerator("https://host/v1", "m", "private-token-123")
     assert list(gen.stream([])) == ["Chào [1]"]
+
+
+def test_prompt_v2_adds_completeness_rules_and_v1_is_unchanged():
+    import pytest
+
+    from docu.chunking import Chunk
+    from docu.generation import COMPLETENESS_RULES, build_messages
+    from docu.types import Hit
+
+    hit = Hit(Chunk("c", "d", "văn bản", 1, 1, None, 0), 1.0)
+    v1 = build_messages("hỏi?", [hit])[0]["content"]
+    v2 = build_messages("hỏi?", [hit], "v2")[0]["content"]
+    assert COMPLETENESS_RULES not in v1 and v2 == v1 + COMPLETENESS_RULES
+    with pytest.raises(ValueError):
+        build_messages("hỏi?", [hit], "v3")

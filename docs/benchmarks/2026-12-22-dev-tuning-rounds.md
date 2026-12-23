@@ -115,3 +115,11 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 - **Quyết định:** khuyến nghị cấu hình xếp hạng lại **trong ngân sách**: `DOCU_RERANK=1 DOCU_RERANK_WINDOW=64 DOCU_RERANK_N=4` (thay cho khuyến nghị cũ cửa sổ 160, n=10 vốn vượt ngân sách); vẫn **không bật mặc định** (thêm một mô hình 2+ GB và ~245 ms p95 khi hai nhánh bất đồng). Khuyến nghị cũ vẫn dùng được khi ưu tiên chất lượng hơn độ trễ (MRR 0,902, p95 ~1,6 s).
 - **Giới hạn:** chọn một cấu hình trong tám trên `dev` là so sánh nhiều lần (nguy cơ chọn nhầm do nhiễu; chênh `bge:64:4` so với `bge:96:4` nằm trong sai số); `dev` do model soạn; một lần chạy; độ trễ đo trên VM dùng chung nên có thể dao động giữa các lần chạy. Cấu hình này **chưa** được kiểm trên `held-out` (đã dùng một lần với cấu hình cũ, ghi ở benchmark held-out), vì vậy số này không có kiểm định độc lập.
 
+
+## Lời nhắc sinh câu trả lời `v2` (issue #82, đăng ký trước `2026-12-23`)
+
+- **Vấn đề đo được:** `multi_chunk` chỉ đúng ý chính ở 7/30 câu `dev` (vòng 35) và 8/20 câu `held-out`; câu `reasoning` sai khi chọn nhầm điều khoản/mức.
+- **Thay đổi duy nhất:** lời nhắc `v2` = `v1` + đoạn `COMPLETENESS_RULES` (`src/docu/generation.py`): trả lời đủ từng ý và nêu rõ phần văn bản không có thay vì từ chối cả câu; với câu tính toán xác định điều khoản/mức, trình bày từng bước. Mặc định `v1` không đổi.
+- **Cấu hình thử:** `bench.answer_eval --prompt-version v2 --max-tokens 2000 --retries 10` trên đủ 150 câu `dev`, cùng bộ sinh `subq-savant-1.4:free` và cùng 5 đoạn ngữ cảnh như vòng 35 (đường cơ sở `v1`: đúng 112/125, `multi_chunk` 23/30, từ chối đúng 25/25 theo giám khảo). Chấm bằng cùng quy trình hai giám khảo Claude.
+- **Tiêu chí chấp nhận (đăng ký trước):** (a) `multi_chunk` đúng ≥ **27/30** (+4 so với 23); (b) tổng câu đúng trong phạm vi không giảm (≥ 112/125); (c) từ chối đúng câu ngoài phạm vi ≥ 24/25 theo giám khảo; (d) không câu `không bám` mới (tối đa 0). Đạt cả bốn thì khuyến nghị `v2` (đổi mặc định ở PR sau, kèm cờ quay về `v1`); không thì giữ `v1` và ghi kết quả âm.
+- Giới hạn: một giám khảo, `dev` do model soạn, một lần chạy, nhiễu ngẫu nhiên của LLM (nhiệt độ 0 nhưng không tất định hoàn toàn). `held-out` không dùng.
