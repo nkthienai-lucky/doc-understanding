@@ -156,6 +156,13 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--ollama-model", default="qwen3:4b-instruct")
     parser.add_argument("--contexts", type=int, default=5)
     parser.add_argument(
+        "--skip-done",
+        type=Path,
+        action="append",
+        default=[],
+        help="answers.jsonl of an earlier (interrupted) run: its questions are not asked again",
+    )
+    parser.add_argument(
         "--retries",
         type=int,
         default=3,
@@ -195,6 +202,13 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             if seen[q.category] <= args.limit:
                 kept.append(q)
         questions = kept
+    done = {
+        json.loads(line)["question_id"]
+        for path in args.skip_done
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    questions = [q for q in questions if q.id not in done]
     args.out.mkdir(parents=True, exist_ok=True)
     progress = (args.out / "answers.jsonl").open("w", encoding="utf-8")
 
