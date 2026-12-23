@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from bench.answer_eval import answer_questions, summarize_answers, write_rows
 from docu.chunking import Chunk
 from docu.generation import ABSTAIN
@@ -99,3 +101,33 @@ def test_on_row_receives_each_row_as_soon_as_it_exists() -> None:
         on_row=lambda row: seen.append(row.question_id),
     )
     assert seen == ["a", "b"] and [r.question_id for r in rows] == seen
+
+
+def test_transient_provider_failures_are_retried_then_propagate() -> None:
+    from docu.generation import GeneratorError
+
+    calls = {"n": 0}
+    pauses: list[float] = []
+
+    def flaky(_messages: list[dict[str, str]]) -> str:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise GeneratorError("generation provider request failed")
+        return "Đáp án [1]"
+
+    rows = answer_questions(
+        [q("a1", "fact")], lambda _t: hits(), flaky, sleep=pauses.append
+    )
+    assert len(rows) == 1 and calls["n"] == 3 and pauses == [5.0, 10.0]
+
+    def always_down(_messages: list[dict[str, str]]) -> str:
+        raise GeneratorError("down")
+
+    with pytest.raises(GeneratorError):
+        answer_questions(
+            [q("a1", "fact")],
+            lambda _t: hits(),
+            always_down,
+            retries=1,
+            sleep=lambda _s: None,
+        )

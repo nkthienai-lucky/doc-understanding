@@ -23,7 +23,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from docu.generation import build_messages, parse_answer, strip_citation_markers
+from docu.generation import (
+    GeneratorError,
+    build_messages,
+    parse_answer,
+    strip_citation_markers,
+)
 from docu.types import Hit
 
 
@@ -50,15 +55,26 @@ def answer_questions(
     n_contexts: int = 5,
     clock: Callable[[], float] = time.perf_counter,
     on_row: Callable[[AnswerRow], None] | None = None,
+    retries: int = 3,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[AnswerRow]:
     """Answer every question; ``on_row`` sees each row as soon as it exists, so a long
     run (a slow local model takes minutes per answer) can persist progress and a crash
-    or out-of-memory kill keeps what was done."""
+    or out-of-memory kill keeps what was done. A transient provider failure is retried
+    ``retries`` times with a growing pause before it is allowed to stop the run."""
     rows = []
     for question in questions:
         hits = retrieve(question.text)[:n_contexts]
         started = clock()
-        raw = generate(build_messages(question.text, hits))
+        messages = build_messages(question.text, hits)
+        for attempt in range(retries + 1):
+            try:
+                raw = generate(messages)
+                break
+            except GeneratorError:
+                if attempt == retries:
+                    raise
+                sleep(5.0 * (attempt + 1))
         elapsed = clock() - started
         parsed = parse_answer(raw, len(hits))
         row = AnswerRow(
