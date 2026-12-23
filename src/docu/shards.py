@@ -17,7 +17,7 @@ import numpy as np
 import numpy.typing as npt
 
 from .chunking import Chunk
-from .pipeline import DocumentRecord, HybridIndex, Principal
+from .pipeline import DocumentRecord, HybridIndex, Principal, fsync_dir
 
 MANIFEST = "shards.json"
 
@@ -109,6 +109,7 @@ class ShardedIndex:
             json.dumps({"embedder": embedder_id, "shards": names}), encoding="utf-8"
         )
         tmp.replace(directory / MANIFEST)
+        fsync_dir(directory)
 
     @classmethod
     def load(cls, directory: Path, vector_dtype: str = "float32") -> ShardedIndex:

@@ -725,3 +725,18 @@ def test_index_version_and_scope_hash_have_no_delimiter_collisions():
         Principal("x\x00y", frozenset()).scope_hash
         != Principal("x", frozenset({"y"})).scope_hash
     )
+
+
+def test_remove_stale_tmp_deletes_only_half_written_files(tmp_path):
+    from docu.pipeline import remove_stale_tmp
+
+    (tmp_path / "vectors-ab.npy.tmp").write_bytes(b"x")
+    (tmp_path / "meta.json").write_text("{}")
+    shard = tmp_path / "t1"
+    shard.mkdir()
+    (shard / "meta.json.tmp").write_text("{")
+    (shard / "vectors-cd.npy").write_bytes(b"keep")
+    assert remove_stale_tmp(tmp_path) == 2
+    assert not list(tmp_path.rglob("*.tmp"))
+    assert (tmp_path / "meta.json").exists() and (shard / "vectors-cd.npy").exists()
+    assert remove_stale_tmp(tmp_path / "missing") == 0
