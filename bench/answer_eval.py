@@ -163,6 +163,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         help="answers.jsonl of an earlier (interrupted) run: its questions are not asked again",
     )
     parser.add_argument(
+        "--max-tokens",
+        type=int,
+        default=256,
+        help="completion budget of the gateway model (a reasoning model needs far more)",
+    )
+    parser.add_argument(
         "--retries",
         type=int,
         default=3,
@@ -184,6 +190,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             os.environ["LLM_GATEWAY_URL"],
             os.environ["LLM_MODEL"],
             os.environ["LLM_GATEWAY_KEY"],
+            max_tokens=args.max_tokens,
         )
     else:
         parser.error(
