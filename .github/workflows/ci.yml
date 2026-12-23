@@ -48,7 +48,7 @@ jobs:
       - name: Container starts and answers /healthz
         run: |
           docker run -d --name docu -p 8080:8080 \
-            -e DOCU_API_KEYS='{"ci-key-0123456789abcd": {"tenant": "ci"}}' docu:ci
+            -e DOCU_API_KEYS='{"ci-key-0123456789abcdef0123": {"tenant": "ci"}}' docu:ci
           for i in $(seq 1 120); do curl -fs localhost:8080/healthz && exit 0; sleep 5; done
           docker logs docu
           exit 1
