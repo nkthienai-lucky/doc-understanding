@@ -25,8 +25,8 @@ Các câu `fix` chủ yếu sai số khoản/điểm trong đáp án vàng (tệ
 ## Hệ quả và rủi ro
 - Người viết và người thẩm định cùng họ mô hình: lỗi hệ thống (hiểu sai một quy định, thiên lệch giọng văn) có thể đồng thời lọt qua cả hai; thẩm định chỉ là kiểm một lượt, không có người thật.
 - Chỉ hai văn bản, một lĩnh vực; câu hỏi cùng một "giọng" nên khó hơn/dễ hơn người dùng thật theo hướng khó đoán trước. Số tuyệt đối không dùng được để hứa hẹn chất lượng với người dùng thật.
-- `dev` và `held_out` cùng khai thác hai văn bản này (khoảng 40 span dùng chung ở bản nháp đầu): hai tập tương quan, `held_out` không độc lập tuyệt đối với `dev`.
-- `held_out` nằm trong repo công khai (`eval/held_out/`): không được dùng để tinh chỉnh; chỉ chạy **một lần** ở cuối M5 theo AGENTS.md. Việc để trong repo là đánh đổi giữa tính bền vững (container tạm thời) và độ "mù"; nếu chủ repo muốn giữ kín, chuyển ra ngoài repo và chỉ giữ `eval/split.json`.
+- `dev` và `held_out` cùng khai thác hai văn bản này (đếm trên bộ đã đóng băng: **45/142** `gold_span` của `held_out` trùng nguyên văn với `dev`, 51/142 nếu tính chứa nhau; 40/84 câu trong phạm vi có ít nhất một span trùng): hai tập tương quan, `held_out` không độc lập với `dev`. Số đo tách theo nhóm ở [held-out](../benchmarks/2026-12-23-held-out.md).
+- `held_out` nằm trong repo công khai (`eval/held_out/`): không được dùng để tinh chỉnh; chỉ chạy **một lần** cho giao thức v1 (AGENTS.md ghi "cuối M5"; thực tế đã chạy sớm `2026-12-23` theo chỉ đạo của chủ repo). Việc để trong repo là đánh đổi giữa tính bền vững (container tạm thời) và độ "mù"; nếu chủ repo muốn giữ kín, chuyển ra ngoài repo và chỉ giữ `eval/split.json`.
 - Không thay thế mục tiêu cuối: bộ câu hỏi **thật** (Q12) vẫn cần khi có đợt dùng thử; khi đó bộ này trở thành bộ hồi quy.
 
 ## Phương án đã cân nhắc

@@ -2,6 +2,24 @@
 
 Quy tắc (`AGENTS.md`, `docs/03`): tinh chỉnh **chỉ trên `dev`**, tối đa **3 vòng** cho mỗi phiên bản giao thức; mỗi vòng đăng ký cấu hình và tiêu chí chấp nhận **trước khi chạy**. `held_out` không được dùng ở đây. Bộ `dev` là bộ do model soạn ([ADR-010](../adr/ADR-010-bo-dev-held-out-do-subagent-soan.md)); máy đo: VM 4 vCPU `Intel Xeon @ 2,80 GHz` không AMX (số đo chậm hơn máy AMX, không ảnh hưởng chất lượng).
 
+## Cách đếm vòng và mọi thí nghiệm dựa trên `dev` (giao thức v1)
+
+**Cách đếm "vòng":** nhật ký này đếm vòng **theo tính năng** — hai vòng cho tinh chỉnh xếp hạng lại (vòng 1: `rerank_n` 6; vòng 2: `rerank_n` 10) và một vòng riêng cho bộ định tuyến (issue #58). Cách nói "ba vòng đã chạy" ở `LESSONS.md` là cách gộp đó. Nếu đếm **theo từng thí nghiệm có quyết định cấu hình dựa trên `dev`** thì có nhiều hơn ba (bảng dưới), tức vượt cách hiểu chặt của "tối đa ba vòng" ở `docs/03` §4.2. Vì vậy số đo `dev` không nên được hiểu là đo trên bộ chưa bị tinh chỉnh nhiều.
+
+| # | Thí nghiệm dựa trên `dev` | Ngày | Có ra quyết định cấu hình? | Tính là vòng trong nhật ký này? |
+|---|---|---|---|---|
+| 1 | Xếp hạng lại `bge-reranker-v2-m3`, cửa sổ 160, `rerank_n` 6 (vòng 1) | `2026-12-22` | khuyến nghị tùy chọn | có (vòng 1) |
+| 2 | `rerank_n` 10 (vòng 2) | `2026-12-22` | khuyến nghị `rerank_n` 10 | có (vòng 2) |
+| 3 | Lưu vector `float16` (thăm dò) | `2026-12-22` | giữ `float32` mặc định | không (ghi "không phải vòng tinh chỉnh chất lượng") |
+| 4 | Chọn bộ sinh cho đo trả lời: so `qwen3:4b-instruct` tại chỗ, `qwen/qwen3.8-omni-flash:free`, `subq-savant-1.4:free` trên mẫu `dev` rồi chạy đủ 150 câu | `2026-12-22`..`23` | chọn bộ sinh đăng ký cho `held-out` | không |
+| 5 | Bộ định tuyến "dừng ở mốc A" (`bench.router_eval`) | `2026-12-23` | không thêm vào dịch vụ | có (vòng 1 riêng cho bộ định tuyến) |
+| 6 | Biến thể `int8` của bộ nhúng (4 biến thể, [AVX2](./2026-12-23-cpu-avx2.md) §4) | `2026-12-23` | không đổi mặc định | không |
+| 7 | Ngân hàng câu hỏi làm kênh RRF thứ ba ([ngân hàng](./2026-12-23-question-bank.md)) | `2026-12-23` | không thêm vào dịch vụ | không |
+| 8 | Recall@20, nDCG@10 (`bench.depth_eval`) | `2026-12-23` | chỉ đo, không đổi cấu hình; ngưỡng Recall@20 đặt sau số đo | không |
+| 9 | Đường cơ sở và so sánh xếp hạng lại `mMiniLMv2` (Ledger, `3f44faa`) | `2026-12-22` | giữ mặc định tắt | không |
+
+Mọi hàng đều chạy trên cùng 125–150 câu `dev` do model soạn. Các hàng 1, 2, 5 là vòng theo cách đếm của nhật ký; các hàng 3, 4, 6, 7 là thí nghiệm có quyết định cấu hình hoặc chọn bộ sinh nhưng không được ghi là "vòng". Ghi nhận thẳng: theo cách đếm theo thí nghiệm, giao thức v1 đã có ít nhất 7 thí nghiệm có quyết định dựa trên `dev`.
+
 Đường cơ sở (Ledger, `3f44faa`/`27f7158`): truy xuất mặc định (lai + RRF, `Vietnamese_Embedding`, đoạn 512/64, khôi phục dấu `unigram_weight` 1,5, không xếp hạng lại) trên 125 câu `dev` trong phạm vi: Hit@5 0,952, MRR@5 0,852; không dấu 0,952 / 0,824.
 
 ## Vòng 1 (đăng ký trước khi chạy, `2026-12-22`)

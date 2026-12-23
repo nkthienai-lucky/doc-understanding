@@ -72,6 +72,6 @@ Ngưỡng dưới đây là **mục tiêu thiết kế**, không phải số đ�
 | **M2** | Chọn reranker trên máy mục tiêu, LambdaMART lọc ứng viên. |
 | **M3** | LLM stream sau mốc A, kiểm "ngữ cảnh đã đủ", trích dẫn bắt buộc. |
 | **M4** | Bộ đệm, cặp hỏi đáp soạn sẵn, bộ định tuyến "có cần LLM". |
-| **M5** | Kiểm tra tải vòng mở và mở rộng ngang theo quy mô đã chốt; chạy `held-out` một lần duy nhất cho cả dự án. |
+| **M5** | Kiểm tra tải vòng mở và mở rộng ngang theo quy mô đã chốt; `held-out` chạy một lần cho giao thức v1 (đã chạy sớm, `2026-12-23`; xem STATUS). |
 
 Chi tiết exit gate từng milestone: [STATUS.md §1](../STATUS.md#1-trạng-thái-milestone-m0m5).

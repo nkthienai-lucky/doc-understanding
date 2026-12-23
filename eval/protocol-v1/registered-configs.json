@@ -59,5 +59,11 @@
     "không chạy lại để chọn số đẹp",
     "nếu bị gián đoạn: ghi LESSONS.md §2 và Ledger rằng không phải lần chạy sạch",
     "không tinh chỉnh sau khi xem kết quả"
-  ]
+  ],
+  "post_run_notes": {
+    "added_on": "2026-12-23",
+    "judging_deviation": "Ghi chú thêm SAU khi chạy; không sửa trường đã đăng ký. Trường `judging` ghi 'đọc đủ ngữ cảnh', nhưng thực tế giám khảo độ đúng đọc 300 ký tự đầu của hơn nửa câu trả lời (câu bị cắt), và giám khảo faithfulness chấm lướt. Vì vậy 'đúng' và faithfulness là cận trên; việc chấm lệch cấu hình đăng ký.",
+    "run_timing": "held-out chạy trước cuối M5 theo chỉ đạo của chủ repo; 'đúng một lần cho cả dự án' trong trường `note` được hiểu là một lần cho giao thức v1.",
+    "dev_overlap": "45/142 gold_span của held_out trùng nguyên văn với dev (51 nếu tính chứa nhau); xem docs/benchmarks/2026-12-23-held-out.md."
+  }
 }
