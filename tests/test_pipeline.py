@@ -772,3 +772,21 @@ def test_tenant_version_changes_only_with_the_tenants_documents():
     index.remove_document("other")
     assert index.tenant_version("t2") != v2
     assert index.tenant_version("nobody") == index.tenant_version("nobody")
+
+
+def test_multi_query_retrieves_the_passage_of_each_clause(setup):
+    emb, index = setup
+    query = "thu viec toi da bao nhieu ngay? nghi phep nam may ngay"
+    off = Retriever(index, emb, None, RetrievalConfig(top_k=2, cache_size=0))
+    on = Retriever(
+        index, emb, None, RetrievalConfig(top_k=2, cache_size=0, multi_query="sentence")
+    )
+    assert {"pub:0", "pub:1"} <= set(ids(on.retrieve(query, ALICE)))
+    assert on._cache_key(query, ALICE) != off._cache_key(query, ALICE)
+    # a single-part question is unchanged by the option
+    single = "thu viec toi da"
+    assert ids(on.retrieve(single, ALICE)) == ids(off.retrieve(single, ALICE))
+    with pytest.raises(ValueError):
+        RetrievalConfig(multi_query="bogus")
+    with pytest.raises(ValueError):
+        RetrievalConfig(sub_query_weight=-1)
