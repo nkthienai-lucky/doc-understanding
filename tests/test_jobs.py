@@ -76,3 +76,17 @@ def test_same_document_with_a_different_variant_is_not_deduplicated():
     restricted = runner.submit("t", "d", lambda: 1, variant="hr")
     assert again is first and restricted is not first
     gate.set()
+
+
+def test_per_tenant_cap_leaves_room_for_other_tenants():
+    runner = JobRunner(max_queue=4, per_tenant=2)
+    gate = threading.Event()
+    runner.submit("a", "1", lambda: gate.wait(5) and 1 or 1)
+    runner.submit("a", "2", lambda: 1)
+    with pytest.raises(QueueFullError):
+        runner.submit("a", "3", lambda: 1)
+    assert runner.submit("b", "1", lambda: 1).tenant == "b"
+    gate.set()
+    assert runner.wait_idle()
+    assert runner.submit("a", "3", lambda: 1).tenant == "a"  # slots freed
+    assert runner.wait_idle()

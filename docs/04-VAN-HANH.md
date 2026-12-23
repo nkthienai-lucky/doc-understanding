@@ -7,7 +7,7 @@ Hướng dẫn chạy, cấu hình và theo dõi dịch vụ `docu.serve`. **Má
 ```bash
 docker build -t docu .          # cần BuildKit; sau proxy chặn TLS: docker build --secret id=ca,src=<ca-bundle> -t docu .
 docker run -d --name docu -p 8080:8080 \
-  -e DOCU_API_KEYS='{"<khóa ≥ 16 ký tự>": {"tenant": "demo", "ingest": true}}' \
+  -e DOCU_API_KEYS='{"<khóa ≥ 24 ký tự>": {"tenant": "demo", "ingest": true}}' \
   -v docu-data:/data -v docu-hf:/opt/hf docu
 ```
 
@@ -21,15 +21,19 @@ docker run -d --name docu -p 8080:8080 \
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `DOCU_API_KEYS` | (bắt buộc) | JSON `{khóa: {tenant, groups, ingest}}`; tenant và nhóm lấy từ **khóa**, không từ nội dung yêu cầu |
+| `DOCU_API_KEYS` | (bắt buộc) | JSON `{khóa: {tenant, groups, ingest}}`; tenant và nhóm lấy từ **khóa**, không từ nội dung yêu cầu. Khóa **≥ 24 ký tự** (trước đây 16); khóa cũ 16–23 ký tự đang chạy: đặt `DOCU_ALLOW_SHORT_KEYS=1` (ghi cảnh báo lúc khởi động, không ghi khóa), rồi đổi khóa và bỏ cờ |
+| `DOCU_ALLOW_SHORT_KEYS` | tắt | `1`: chấp nhận khóa 16–23 ký tự trong thời gian đổi khóa |
 | `DOCU_DATA_DIR` | `./data` (`/data` trong ảnh) | thư mục chỉ mục (JSON + `.npy`, không pickle) |
 | `PORT` | `8080` | cổng nghe |
 | `DOCU_EMBED_MODEL` | `AITeamVN/Vietnamese_Embedding` | mô hình nhúng; **đổi mô hình thì phải nạp lại kho** (dịch vụ từ chối khởi động nếu chỉ mục lập bằng mô hình khác) |
 | `DOCU_SHARD_BY_TENANT` | tắt | `1`: mỗi tenant một chỉ mục riêng; không đổi chế độ khi thư mục dữ liệu đã có chỉ mục (dịch vụ từ chối khởi động) |
-| `DOCU_CACHE_SIZE` | `1024` | bộ đệm kết quả (khóa theo tenant + phạm vi quyền + phiên bản chỉ mục; quyền kiểm lại mỗi lần trúng); đặt `0` khi đo tải |
+| `DOCU_CACHE_SIZE` | `1024` | bộ đệm kết quả (khóa theo tenant + phạm vi quyền + phiên bản chỉ mục **của tenant đó** (nạp tài liệu ở tenant A không làm mất bộ đệm tenant B; đổi tài liệu hoặc ACL của A vẫn vô hiệu hóa bộ đệm của A, ADR-005 §2); quyền kiểm lại mỗi lần trúng); đặt `0` khi đo tải |
 | `DOCU_ANSWER_CACHE_SIZE` | `256` | bộ đệm câu trả lời đã qua kiểm trích dẫn của `POST /v1/answer` và `POST /v1/answer/stream` (dùng chung khóa và mục; trúng thì `/v1/answer/stream` phát lại hai nhịp `sources` rồi `done` từ các trích dẫn đã lưu, không có `token`): lặp lại cùng câu hỏi trong cùng phạm vi quyền và cùng phiên bản chỉ mục thì không gọi LLM. Khóa gồm khóa của bộ đệm truy xuất + mô hình + số đoạn ngữ cảnh; thêm/xóa tài liệu hoặc đổi quyền làm đổi phiên bản chỉ mục nên mục cũ không còn khớp, và mỗi lần trúng kiểm lại mọi tài liệu được trích còn đọc được (ADR-005 §4). Chỉ lưu câu trả lời hợp lệ, không lưu từ chối hay lỗi nhà cung cấp. `0` để tắt; metric `docu_answer_cache_total{result="hit"|"miss"}` |
 | `DOCU_LLM_CONCURRENCY` | `8` | số lời gọi LLM tối đa cùng lúc trong một tiến trình; vượt thì `/v1/answer` trả `503` kèm `Retry-After: 1` (luồng stream phát sự kiện `error`), để cổng LLM chậm không làm cạn luồng xử lý và kéo theo `/v1/search`. Câu hỏi **giống hệt đang chạy cùng lúc** dùng chung một lời gọi (chỉ `/v1/answer`, không phải stream). `DOCU_LLM_TIMEOUT` phải trong `(0, 120]` giây (lớn hơn thì dịch vụ không khởi động: bộ truyền tải từ chối giá trị đó), tổng hạn chót mỗi lời gọi là 4× giá trị này |
 | `DOCU_RATE_LIMIT_RPS` / `DOCU_RATE_LIMIT_BURST` | `10` / `20` | giới hạn theo khóa API, trả `429` + `Retry-After`; `0` để tắt |
+| `DOCU_AUTH_FAIL_RPS` / `DOCU_AUTH_FAIL_BURST` | `1` / `10` | giới hạn **thử khóa sai** theo địa chỉ máy khách (xô riêng, tách khỏi giới hạn theo khóa): sau 10 lần `401` liên tiếp nhanh, các yêu cầu sai khóa tiếp theo nhận `429` + `Retry-After`; khóa đúng không bị ảnh hưởng; trần 10 000 địa chỉ trong bộ nhớ; `0` để tắt |
+| `DOCU_TRUST_PROXY` | tắt | `1`: lấy địa chỉ máy khách từ phần tử đầu của `X-Forwarded-For` (chỉ bật khi dịch vụ nằm sau proxy tin cậy luôn ghi đè tiêu đề này; nếu không, kẻ tấn công tự đổi địa chỉ để né giới hạn). Tắt: dùng địa chỉ kết nối TCP |
+| `DOCU_INGEST_QUEUE_PER_TENANT` | `2` | số việc nạp (đang chờ + đang chạy) tối đa mỗi tenant; vượt thì `429` cho tenant đó, tenant khác vẫn dùng phần hàng đợi toàn cục (4) của mình |
 | `DOCU_TORCH_THREADS` | số lõi dùng được (nhỏ hơn của mặt nạ ái lực CPU và hạn mức cgroup `cpu.max`, ví dụ `docker run --cpus=4`) | số luồng PyTorch của luồng suy luận |
 | `DOCU_DTYPE` | `auto` | kiểu số của mô hình: `auto` chọn bf16 nếu CPU có `amx_bf16`/`avx512_bf16`, ngược lại float32; `bfloat16`/`float32` để ép (bf16 trên CPU không có bf16 gốc chậm gấp ~25 lần) |
 | `DOCU_EMBED_BATCH` | `2` | số đoạn mỗi lô nhúng khi nạp (lô nhỏ chặn thời gian một truy vấn phải chờ) |
@@ -46,7 +50,7 @@ docker run -d --name docu -p 8080:8080 \
 
 ## 3. Nạp và quản lý tài liệu
 
-- `POST /v1/documents` (PDF, khóa có `ingest`): trả `202` kèm `job_id`; một worker, hàng đợi bốn việc (đầy trả `429`). `?wait=true` để chờ đồng bộ. Nạp lại cùng tệp (cùng nội dung, cùng tenant) thay thế bản cũ; hai lần nạp cùng tệp với nhóm quyền khác nhau là hai việc riêng.
+- `POST /v1/documents` (PDF, khóa có `ingest`): trả `202` kèm `job_id`; một worker, hàng đợi toàn cục bốn việc và trần theo tenant (`DOCU_INGEST_QUEUE_PER_TENANT`); đầy trả `429`. `acl_groups` dạng form tối đa 100 nhóm, mỗi tên ≤ 128 ký tự (như `AclBody`), vượt thì `422`. `?wait=true` để chờ đồng bộ. Nạp lại cùng tệp (cùng nội dung, cùng tenant) thay thế bản cũ; hai lần nạp cùng tệp với nhóm quyền khác nhau là hai việc riêng.
 - `GET /v1/jobs/{job_id}` xem trạng thái (chỉ tenant sở hữu). Lỗi chỉ lộ mã `ingest_failed`.
 - Nạp một PDF ~90 trang mất ~100 s trên 4 vCPU (Docling) và làm p99 truy vấn tăng lên ~0,6 s trong lúc nạp; nên nạp vào giờ thấp điểm hoặc trên bản sao riêng ([vòng 21](./benchmarks/2026-12-21-scaling.md)).
 - `PUT /v1/documents/{doc_id}/acl` đổi nhóm được đọc không cần nạp lại. **ACL rỗng (cả tenant đọc được) phải xin rõ bằng `"tenant_wide": true`** (không kèm nhóm); tên nhóm trống hoặc chứa dấu phẩy bị từ chối `422`, để lỗi gõ không vô tình mở tài liệu. Khi nạp (`POST /v1/documents`), bỏ trống `acl_groups` là mặc định cả tenant, còn giá trị chỉ gồm dấu phẩy/khoảng trắng bị từ chối. `DELETE /v1/documents/{doc_id}` xóa. Dọn vật lý chạy khi rác vượt ngưỡng.

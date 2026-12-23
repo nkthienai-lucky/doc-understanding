@@ -174,7 +174,7 @@ def test_warm_reaches_every_shard_and_start_up_warms_the_index(tmp_path):
     assert all(s._bm25._main is not None for s in index._shards.values())
 
     env_vars = {
-        "DOCU_API_KEYS": json.dumps({"k" * 20: {"tenant": "t1"}}),
+        "DOCU_API_KEYS": json.dumps({"k" * 24: {"tenant": "t1"}}),
         "DOCU_DATA_DIR": str(tmp_path / "data"),
     }
     first = build_state(env_vars, Bag(), None, embedder_id="bag-v1")

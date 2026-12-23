@@ -208,6 +208,7 @@ class HybridIndex:
         # another tenant's query restoration (ADR-005 isolation).
         self._restorers: dict[str, AccentRestorer] = {}
         self._version: str | None = None
+        self._tenant_versions: dict[str, str] = {}
         self._allowed: dict[tuple[str, frozenset[str]], set[str]] = {}
         # Soft deletion: a removed document disappears at once (its rows lose their
         # ACL code) and is physically dropped by ``compact`` once enough has piled up.
@@ -289,6 +290,7 @@ class HybridIndex:
 
     def _invalidate(self) -> None:
         self._version = None
+        self._tenant_versions = {}
         self._allowed = {}
 
     def _soft_remove(self, doc_id: str) -> None:
@@ -341,6 +343,24 @@ class HybridIndex:
             raw = json.dumps(parts, ensure_ascii=True)  # unambiguous: no joined strings
             self._version = hashlib.sha256(raw.encode()).hexdigest()[:16]
         return self._version
+
+    def tenant_version(self, tenant: str) -> str:
+        """Version of one tenant's documents and ACLs only (cache key, ADR-005 §2).
+
+        Ingesting into another tenant leaves it unchanged; any document or ACL change
+        of ``tenant`` changes it.
+        """
+        version = self._tenant_versions.get(tenant)
+        if version is None:
+            parts = sorted(
+                (d.doc_id, d.version, sorted(d.acl_groups))
+                for d in self._docs.values()
+                if d.tenant == tenant
+            )
+            raw = json.dumps([tenant, parts], ensure_ascii=True)
+            version = hashlib.sha256(raw.encode()).hexdigest()[:16]
+            self._tenant_versions[tenant] = version
+        return version
 
     def set_acl(self, doc_id: str, acl_groups: frozenset[str]) -> None:
         """Change who may read a document without re-ingesting it.
@@ -570,7 +590,7 @@ class Retriever:
         return (
             principal.tenant + ":" + principal.scope_hash,
             canonical_query(query),
-            self.index.shard_for(principal).index_version,
+            self.index.shard_for(principal).tenant_version(principal.tenant),
             shape + (":r" if self.reranker else ":n"),
         )
 
