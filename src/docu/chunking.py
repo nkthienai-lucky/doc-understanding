@@ -87,7 +87,14 @@ def chunk_blocks(
     size: int,
     overlap: int,
     count_tokens: TokenCounter,
+    repeat_heading: bool = False,
 ) -> list[Chunk]:
+    """Pack blocks into windows of at most ``size`` tokens (sections never mix).
+
+    ``repeat_heading``: a window that continues a long article (does not start at its
+    first token) gets the article heading in front, so a retrieved continuation still
+    says which article it belongs to. The heading is added after the size check, so such
+    a chunk may exceed ``size`` by the heading's length."""
     if size <= 0 or overlap < 0 or overlap >= size:
         raise ValueError("size must be positive and overlap must be smaller than size")
 
@@ -108,6 +115,8 @@ def chunk_blocks(
             if count_tokens(text) > size:
                 start += 1
                 continue
+            if repeat_heading and start > 0 and section:
+                text = f"{section} {text}"
             ordinal = len(chunks)
             chunks.append(
                 Chunk(

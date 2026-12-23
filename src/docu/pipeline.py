@@ -36,6 +36,7 @@ from .accents import AccentRestorer, is_unaccented
 from .bm25 import reciprocal_rank_fusion
 from .chunking import Chunk
 from .corpus import normalize_text
+from .glossary import expand_query
 from .querysplit import split_query
 from .sparse import SparseBM25
 from .types import Hit
@@ -93,6 +94,11 @@ class RetrievalConfig:
     # fusion at ``sub_query_weight`` times the weight of the matching channel.
     multi_query: str = "off"
     sub_query_weight: float = 0.5
+    # Legal-glossary expansion (docu.glossary): everyday wording -> the law's own terms.
+    glossary: bool = False
+    # Keep only legal phrases found in at most this many passages (0 = no filter): rare
+    # terms discriminate, generic ones ("lương hưu") only blur the query.
+    glossary_max_df: int = 0
 
     def __post_init__(self) -> None:
         if min(self.candidates, self.top_k, self.rrf_k) <= 0:
@@ -662,6 +668,7 @@ class Retriever:
         self.read_lock = read_lock
         self._cache: OrderedDict[tuple[str, str, str, str], list[Hit]] = OrderedDict()
         self._cache_lock = threading.Lock()
+        self._df_cache: dict[tuple[str, str], int] = {}
 
     def cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
         """Public key of the retrieval cache; also scopes the answer cache."""
@@ -679,7 +686,7 @@ class Retriever:
             f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
             f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}/"
             f"{cfg.vector_weight}/{cfg.bm25_weight}/{cfg.restore_accents}/"
-            f"{cfg.unaccented_bm25_weight}/{cfg.multi_query}/{cfg.sub_query_weight}"
+            f"{cfg.unaccented_bm25_weight}/{cfg.multi_query}/{cfg.sub_query_weight}/{cfg.glossary}/{cfg.glossary_max_df}"
         )
         return (
             principal.tenant + ":" + principal.scope_hash,
@@ -690,6 +697,28 @@ class Retriever:
             self.index.shard_for(principal).tenant_version(principal.tenant),
             shape + (":r" if self.reranker else ":n"),
         )
+
+    def _glossary_queries(self, query: str, principal: Principal) -> list[str]:
+        max_df = self.config.glossary_max_df
+        if max_df <= 0:
+            return expand_query(query)
+        with self.read_lock():
+            index = self.index.shard_for(principal)
+            version = index.tenant_version(principal.tenant)
+            texts = [c.text.casefold() for c in index.all_chunks()]
+
+        def rare(phrase: str) -> bool:
+            key = (version, phrase)
+            df = self._df_cache.get(key)
+            if df is None:
+                needle = phrase.casefold()
+                df = sum(needle in text for text in texts)
+                if len(self._df_cache) > 4096:
+                    self._df_cache.clear()
+                self._df_cache[key] = df
+            return 0 < df <= max_df
+
+        return expand_query(query, keep=rare)
 
     def retrieve(
         self,
@@ -702,6 +731,10 @@ class Retriever:
         law, produced by an LLM) searched like clauses of a multi-part question."""
         cfg = self.config
         extra = [e for e in extra_queries if e.strip()][:MAX_EXTRA_QUERIES]
+        if cfg.glossary:
+            extra = [*extra, *self._glossary_queries(query, principal)][
+                :MAX_EXTRA_QUERIES
+            ]
         timings: dict[str, float] = {}
         unaccented = cfg.restore_accents and is_unaccented(query)
 

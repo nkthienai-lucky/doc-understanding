@@ -112,3 +112,21 @@ def test_chunk_ids_stable_across_runs() -> None:
 
     assert [chunk.chunk_id for chunk in first] == ["doc:0"]
     assert first == second
+
+
+def test_repeat_heading_prefixes_only_continuation_windows():
+    from docu.chunking import Block, chunk_blocks
+
+    blocks = [Block("Điều 5. Mức hưởng", 1, "Điều 5. Mức hưởng")] + [
+        Block(" ".join(f"w{i}x{j}" for j in range(30)), 1) for i in range(4)
+    ]
+    plain = chunk_blocks(blocks, "d", 40, 5, lambda t: len(t.split()))
+    withh = chunk_blocks(
+        blocks, "d", 40, 5, lambda t: len(t.split()), repeat_heading=True
+    )
+    assert len(plain) == len(withh) >= 3
+    assert (
+        withh[0].text == plain[0].text
+    )  # the first window already starts at the heading
+    for p, w in zip(plain[1:], withh[1:], strict=True):
+        assert w.text == f"{w.section} {p.text}" and w.section is not None

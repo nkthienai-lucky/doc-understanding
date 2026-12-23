@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from bench.heldout_guard import HeldOutError, guard_for_cli
+from docu.chunking import Chunk
 from docu.generation import (
     GeneratorError,
     build_messages,
@@ -170,6 +171,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--ollama-model", default="qwen3:4b-instruct")
     parser.add_argument("--contexts", type=int, default=5)
     parser.add_argument("--prompt-version", choices=["v1", "v2"], default="v1")
+    parser.add_argument(
+        "--contexts-from",
+        type=Path,
+        help="answers.jsonl of an earlier run: reuse its stored contexts (no retrieval), "
+        "so generators are compared on identical evidence",
+    )
     parser.add_argument("--rerank-model", default=None)
     parser.add_argument("--rerank-window", type=int, default=0)
     parser.add_argument("--rerank-n", type=int, default=6)
@@ -225,24 +232,55 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             "set PRIVACY_MODE=gateway (internal gateway) or pass --ollama-host"
         )
 
-    embedder = SentenceEmbedder()
-    index, _ = build_index(args.pdf_dir, embedder, args.blocks_cache)
-    reranker: Reranker | None = None
-    if args.rerank_model:
-        from docu.models import CrossEncoderReranker, WindowedReranker
-
-        reranker = CrossEncoderReranker(args.rerank_model)
-        if args.rerank_window > 0:
-            reranker = WindowedReranker(reranker, args.rerank_window)
-    retriever = Retriever(
-        index,
-        embedder,
-        reranker,
-        # top_k must reach --contexts: the retriever returns at most top_k hits
-        RetrievalConfig(
-            cache_size=0, top_k=max(args.contexts, 5), rerank_n=args.rerank_n
-        ),
+    stored: dict[str, list[str]] | None = None
+    if args.contexts_from:
+        stored = {
+            row["question_id"]: row["contexts"]
+            for row in (
+                json.loads(line)
+                for line in args.contexts_from.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            )
+        }
+    embedder = SentenceEmbedder() if stored is None else None
+    index, _ = (
+        build_index(args.pdf_dir, embedder, args.blocks_cache)
+        if embedder is not None
+        else (None, None)
     )
+    retrieve: Callable[[str], list[Hit]]
+    if stored is not None:
+        by_text = {q.text: q.id for q in load_questions(args.questions)}
+
+        def retrieve(text: str) -> list[Hit]:
+            contexts = stored[by_text[text]]
+            return [
+                Hit(Chunk(f"stored:{i}", "stored", ctx, 0, 0, None, i), 1.0)
+                for i, ctx in enumerate(contexts)
+            ]
+
+    else:
+        reranker: Reranker | None = None
+        if args.rerank_model:
+            from docu.models import CrossEncoderReranker, WindowedReranker
+
+            reranker = CrossEncoderReranker(args.rerank_model)
+            if args.rerank_window > 0:
+                reranker = WindowedReranker(reranker, args.rerank_window)
+        assert index is not None and embedder is not None
+        retriever = Retriever(
+            index,
+            embedder,
+            reranker,
+            # top_k must reach --contexts: the retriever returns at most top_k hits
+            RetrievalConfig(
+                cache_size=0, top_k=max(args.contexts, 5), rerank_n=args.rerank_n
+            ),
+        )
+
+        def retrieve(text: str) -> list[Hit]:
+            return retriever.retrieve(text, PRINCIPAL).hits
+
     questions = [q for q in load_questions(args.questions) if q.split == args.split]
     if args.limit:
         seen: dict[str, int] = defaultdict(int)
@@ -274,7 +312,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
 
     rows = answer_questions(
         questions,
-        lambda text: retriever.retrieve(text, PRINCIPAL).hits,
+        retrieve,
         generator.generate,
         args.contexts,
         on_row=keep,

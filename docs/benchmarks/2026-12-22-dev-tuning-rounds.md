@@ -214,3 +214,47 @@ Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở to
 - Giới hạn: một giám khảo mỗi tiêu chí (hai giám khảo khác nhau giữa các lần chạy), một lần chạy, `dev` do model soạn và đã dùng cho nhiều vòng; hai giám khảo độ đúng lần này đọc 600–900 ký tự đầu của nhiều câu trả lời. Artifact: `answers.jsonl` sha256 `798f20a3156e…`, `judge_output_ctx8.json` `60f1a393a0e7…`, `faith_output_ctx8.json` `27e9c706bddb…`.
 - **Lỗi phát hiện khi chuẩn bị:** `DOCU_ANSWER_CONTEXTS` lớn hơn 5 trước đây không có tác dụng trong dịch vụ (truy xuất chỉ trả 5 đoạn); đã sửa (`top_k = max(5, DOCU_ANSWER_CONTEXTS)`, `/v1/search` vẫn trả 5).
 
+
+## Lặp tiêu đề điều khoản ở đoạn tiếp nối (đăng ký trước, `2026-12-23`)
+
+- **Chẩn đoán:** đoạn đã cắt theo điều khoản (cả 223 đoạn có `section`), nhưng 30/223 (13%) là đoạn **tiếp nối** của điều khoản dài và không bắt đầu bằng tiêu đề "Điều N. ...", nên cả vector nhúng lẫn BM25 của chúng không biết mình thuộc điều nào.
+- **Thay đổi duy nhất:** `chunk_blocks(..., repeat_heading=True)` thêm tiêu đề điều khoản vào đầu các đoạn tiếp nối (sau kiểm cỡ, nên đoạn có thể vượt `size` đúng bằng độ dài tiêu đề). Mặc định `False`.
+- **Cấu hình thử:** `bench.multiquery_eval --modes off [--repeat-heading]` trên 125 câu `dev` (truy xuất mặc định, top-5, không xếp hạng lại; dựng chỉ mục lại).
+- **Tiêu chí chấp nhận (đăng ký trước):** MRR@5 không giảm quá 0,01 (khoảng tin cậy ghép cặp không nằm hoàn toàn dưới −0,01) **và** tổng số câu phủ đủ `gold_span` ở top-5 (cộng bốn loại) tăng ≥ **+2** so với 109/125 **và** không loại nào có R@5 giảm quá 0,02. Đạt thì đổi mặc định `repeat_heading` thành bật cho chỉ mục mới (kèm ghi chú phải dựng lại chỉ mục cũ); không thì giữ `False`.
+- Chỉ `dev`; không `held-out`.
+
+### Kết quả lặp tiêu đề điều khoản (`2026-12-23`, một lần chạy, 125 câu `dev`)
+
+| | MRR@5 | phủ đủ top-5 (tổng) | `rare_keyword` R@5 | `multi_chunk` R@5 |
+|---|---|---|---|---|
+| mặc định | 0,848 | 109/125 | 0,840 | 0,819 |
+| `repeat_heading` | 0,840 | 108/125 | 0,800 | 0,819 |
+
+- **Theo tiêu chí đăng ký trước: KHÔNG đạt** (không tăng số câu phủ đủ, `rare_keyword` giảm 0,04). Giữ `repeat_heading=False`. Lý giải: 30 đoạn tiếp nối ít khi là đích của câu hỏi, còn tiêu đề lặp thêm từ chung ("Điều 45. Trợ cấp ốm đau") làm các đoạn tiếp nối lấn các đoạn đúng. Artifact: `summary.json` sha256 `80b8f2cecfb6…` (mặc định) và `763d3d9d66ff…` (lặp tiêu đề), ngoài repo, tạm thời.
+
+## Từ điển thuật ngữ pháp lý để mở rộng truy vấn (đăng ký trước, `2026-12-23`)
+
+- **Cơ sở:** viết lại bằng LLM giúp `multi_chunk` nhưng không giúp `rare_keyword` (từ khóa đời thường như "cầm sổ", "ruộng muối" lệch văn bản). Một từ điển cố định, soạn **offline từ chính văn bản luật** rồi kiểm 100% cụm pháp lý có nguyên văn trong luật, mở rộng truy vấn không tốn lời gọi LLM nào lúc chạy.
+- **Từ điển:** `src/docu/resources/legal_glossary.json`: 284 mục (149 Bộ luật Lao động, 135 Luật BHXH), do một subagent chuyên gia soạn **không được xem câu hỏi đánh giá** (chỉ đọc hai tệp luật); script kiểm `check.py` báo 0 lỗi. Hạn chế đã biết: trường `articles` chỉ dựa trên tiêu đề điều; một số cụm `legal` ngắn.
+- **Cách dùng:** một cụm `lay` xuất hiện trong câu hỏi (so khớp chuỗi con, không phân biệt hoa thường) thì thêm các cụm `legal` của mục đó làm truy vấn phụ (tối đa 4, trọng số RRF bằng 0,5 lần kênh tương ứng, qua cơ chế `extra_queries`). Tùy chọn `RetrievalConfig.glossary` (mặc định tắt).
+- **Cấu hình thử (duy nhất):** `bench.multiquery_eval --modes off --glossary`, 125 câu `dev`, top-5, không xếp hạng lại.
+- **Tiêu chí chấp nhận (đăng ký trước):** (a) `rare_keyword` R@5 tăng ≥ **+0,04** (từ 0,840) **và** số câu phủ đủ tổng tăng ≥ **+3** (từ 109/125); (b) MRR@5 không giảm quá 0,01; (c) không loại nào có R@5 giảm quá 0,02. Đạt thì khuyến nghị bật `glossary` (đổi mặc định ở PR sau); không thì ghi kết quả âm.
+- **Cảnh báo công bằng:** từ điển soạn không nhìn câu hỏi `dev`, nhưng người soạn (mô hình) cùng họ với người soạn câu hỏi nên có thể trùng cách diễn đạt; kết quả dương cần kiểm lại trên câu hỏi thật. Chỉ `dev`; không `held-out`.
+
+### Kết quả từ điển, vòng 1 (`2026-12-23`, `998ca88`, một lần chạy, 125 câu `dev`)
+
+| | MRR@5 | phủ đủ top-5 (tổng) | `rare_keyword` R@5 | `reasoning` R@5 |
+|---|---|---|---|---|
+| mặc định | 0,848 | 109/125 | 0,840 | 0,972 |
+| từ điển (mọi cụm khớp) | **0,783** | 105/125 | 0,800 | 0,939 |
+
+- **KHÔNG đạt, và còn làm tệ đi** (MRR@5 −0,065). Chẩn đoán: 76/125 câu (61%) kích hoạt ít nhất một mở rộng, nhiều mở rộng là cụm chung ("lương hưu", "quỹ bảo hiểm xã hội", "bảo hiểm xã hội bắt buộc") có mặt trong gần mọi đoạn, nên chỉ làm nhòe truy vấn. Artifact `summary.json` sha256 `a22818d1d4b3…`.
+
+### Từ điển, vòng 2 (đăng ký trước): chỉ giữ cụm pháp lý hiếm
+
+- **Thay đổi duy nhất (chọn theo thống kê kho, không theo nhãn `dev`):** chỉ giữ cụm `legal` xuất hiện trong **1–3 đoạn** của chỉ mục (`glossary_max_df=3`; con số ba chọn trước khi chạy, không quét); mở rộng không còn cụm nào thì bỏ. Mọi thứ khác như vòng 1. (Lưu ý quy mô: đếm tần suất cụm quét mọi đoạn một lần mỗi cụm và bản phiên chỉ mục; chấp nhận được ở vài nghìn đoạn, cần chỉ mục nghịch đảo ở quy mô lớn.)
+- **Tiêu chí:** như vòng 1 — (a) `rare_keyword` R@5 +0,04 và phủ đủ tổng +3; (b) MRR@5 không giảm quá 0,01; (c) loại nào cũng không giảm quá 0,02. Đây là vòng cuối cho từ điển: không đạt thì bỏ hướng này cho tới khi có câu hỏi thật.
+
+### Kết quả từ điển, vòng 2 (`2026-12-23`, một lần chạy, `glossary_max_df=3`)
+
+MRR@5 0,841 (−0,007 so với 0,848), phủ đủ tổng 109/125 (không đổi), `rare_keyword` R@5 0,840 (không đổi). **KHÔNG đạt** (không có cải thiện) — ngừng hướng từ điển: các câu `rare_keyword` hụt không phải do thiếu thuật ngữ trong từ điển mà do từ khóa đời thường không tương ứng cụm đơn lẻ trong luật. Mã `glossary` và dữ liệu giữ lại (tắt mặc định, có test) để thử lại khi có câu hỏi thật; không khuyến nghị bật. Artifact `summary.json` sha256 `999d5b44f7d6…`.

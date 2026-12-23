@@ -101,7 +101,10 @@ def summarize(rows: Sequence[Row]) -> dict[str, float]:
 
 
 def build_index(
-    pdf_dir: Path, embedder: Embedder, cache: Path | None
+    pdf_dir: Path,
+    embedder: Embedder,
+    cache: Path | None,
+    repeat_heading: bool = False,
 ) -> tuple[HybridIndex, dict[str, Any]]:
     from docu.parse import parse_pdf
 
@@ -120,6 +123,7 @@ def build_index(
             size=CHUNK_SIZE,
             overlap=CHUNK_OVERLAP,
             count_tokens=lambda text: len(text.split()),
+            repeat_heading=repeat_heading,
         )
         vectors = embedder.embed_documents([c.text for c in chunks])
         index.add_document(
