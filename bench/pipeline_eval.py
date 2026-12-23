@@ -175,6 +175,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         help="score only the best window of this many words per passage (0 = whole passage)",
     )
     parser.add_argument("--rerank-n", type=int, default=6)
+    parser.add_argument("--adapter", type=Path, help="query adapter matrix (.npy)")
     parser.add_argument(
         "--multi-query", choices=["off", "sentence", "clause"], default="off"
     )
@@ -202,6 +203,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     embedder = (
         SentenceEmbedder(args.embed_model) if args.embed_model else SentenceEmbedder()
     )
+    from docu.adapter import QueryAdapter
+
+    adapter = QueryAdapter.load(args.adapter) if args.adapter else None
     reranker: Reranker = (
         CrossEncoderReranker(args.rerank_model)
         if args.rerank_model
@@ -228,7 +232,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             cache_size=0, rerank_n=args.rerank_n, multi_query=args.multi_query
         )
         results[name] = evaluate(
-            Retriever(index, embedder, rr, cfg), questions, args.repeats
+            Retriever(index, embedder, rr, cfg, query_transform=adapter),
+            questions,
+            args.repeats,
         )
     if args.also_unaccented:
         from dataclasses import replace
@@ -242,7 +248,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
                     index,
                     embedder,
                     rr,
-                    RetrievalConfig(
+                    query_transform=adapter,
+                    config=RetrievalConfig(
                         cache_size=0,
                         rerank_n=args.rerank_n,
                         multi_query=args.multi_query,

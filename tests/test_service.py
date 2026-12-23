@@ -1257,3 +1257,21 @@ def test_answer_contexts_above_five_reach_the_llm_but_search_still_shows_five(tm
     ).json()
     assert len(r["hits"]) == 5
     assert len(state.retriever.retrieve("thu viec", Principal("t1")).hits) == 8
+
+
+def test_query_adapter_env_is_validated_against_the_embedder(tmp_path):
+    import numpy as np
+    import pytest as _pytest
+
+    from docu.serve import load_query_adapter
+
+    Bag_dim = len(Bag().embed_query("a"))
+    ok = tmp_path / "ok.npy"
+    np.save(ok, np.eye(Bag_dim, dtype=np.float32))
+    assert load_query_adapter({}, Bag()) is None
+    loaded = load_query_adapter({"DOCU_QUERY_ADAPTER": str(ok)}, Bag())
+    assert loaded is not None and loaded.dim == Bag_dim
+    bad = tmp_path / "bad.npy"
+    np.save(bad, np.eye(Bag_dim + 3, dtype=np.float32))
+    with _pytest.raises(SystemExit):
+        load_query_adapter({"DOCU_QUERY_ADAPTER": str(bad)}, Bag())

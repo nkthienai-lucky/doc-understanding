@@ -800,3 +800,20 @@ def test_extra_queries_widen_retrieval_and_change_the_cache_key(setup):
     assert "pub:1" in ids(wider) and not wider.cache_hit
     assert r.retrieve("thu viec", ALICE).cache_hit and ids(plain) != ids(wider)
     assert r.retrieve("thu viec", ALICE, extra_queries=["nghi phep nam"]).cache_hit
+
+
+def test_query_transform_is_applied_to_the_dense_query(setup):
+    emb, index = setup
+    seen = []
+
+    def swap(vector):
+        seen.append(list(vector))
+        return emb.embed_query(
+            "nghi phep nam"
+        )  # whatever the user asked, ask for leave
+
+    r = Retriever(
+        index, emb, None, RetrievalConfig(top_k=1, cache_size=0), query_transform=swap
+    )
+    hit = r.retrieve("zzz qqq", ALICE).hits[0].chunk.chunk_id  # no lexical match
+    assert seen and hit == "pub:1"  # dense channel now points at the leave passage
