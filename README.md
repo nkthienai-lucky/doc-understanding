@@ -65,7 +65,7 @@ Từ `M1` có mã Python (`src/docu/`, `bench/`); CI chạy thêm `pytest` (cài
 Cần Python 3.12, các extra `service`, `models`, `parse` và `torch` bản CPU. Một worker duy nhất (model và chỉ mục nằm trong tiến trình): trên `i7-10700` (AVX2, `DOCU_TORCH_THREADS=8`) ~7 QPS với kho 223 đoạn, ~5 QPS ở 200 nghìn đoạn, ~3 QPS ở 500 nghìn đoạn; muốn hơn thì chạy nhiều bản sao sau bộ cân bằng tải hoặc bật `DOCU_SHARD_BY_TENANT=1`. Hướng dẫn vận hành đầy đủ ở [docs/04-VAN-HANH.md](./docs/04-VAN-HANH.md); số đo ở [đo trên AVX2](./docs/benchmarks/2026-12-23-cpu-avx2.md) và [scaling](./docs/benchmarks/2026-12-21-scaling.md).
 
 ```bash
-export DOCU_API_KEYS='{"<khóa ≥ 16 ký tự>": {"tenant": "demo", "groups": [], "ingest": true}}'
+export DOCU_API_KEYS='{"<khóa ≥ 24 ký tự>": {"tenant": "demo", "groups": [], "ingest": true}}'
 export DOCU_DATA_DIR=./data        # chỉ mục lưu ở đây (JSON + .npy, không pickle)
 python -m docu.serve               # cổng 8080 (PORT)
 ```

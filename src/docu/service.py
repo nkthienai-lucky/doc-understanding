@@ -21,7 +21,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any, NoReturn, TypeVar
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
@@ -58,14 +58,33 @@ class ApiKey:
         return Principal(self.tenant, self.groups)
 
 
-def load_api_keys(raw: str | None) -> dict[str, ApiKey]:
-    """Parse ``DOCU_API_KEYS``; keys are stored only as SHA-256 digests."""
+MIN_KEY_CHARS = 24
+LEGACY_MIN_KEY_CHARS = 16
+
+
+def load_api_keys(raw: str | None, allow_short: bool = False) -> dict[str, ApiKey]:
+    """Parse ``DOCU_API_KEYS``; keys are stored only as SHA-256 digests.
+
+    Keys need ``MIN_KEY_CHARS``; ``allow_short`` (``DOCU_ALLOW_SHORT_KEYS=1``) keeps
+    running keys of 16-23 characters, with a warning, until they are rotated.
+    """
     if not raw:
         return {}
     keys: dict[str, ApiKey] = {}
     for key, spec in json.loads(raw).items():
-        if len(key) < 16:
-            raise ValueError("API keys must be at least 16 characters")
+        if len(key) < (LEGACY_MIN_KEY_CHARS if allow_short else MIN_KEY_CHARS):
+            raise ValueError(
+                f"API keys must be at least {MIN_KEY_CHARS} characters "
+                f"(DOCU_ALLOW_SHORT_KEYS=1 keeps {LEGACY_MIN_KEY_CHARS}-"
+                f"{MIN_KEY_CHARS - 1} for rotation)"
+            )
+        if len(key) < MIN_KEY_CHARS:
+            log.warning(
+                "API key for tenant %s is shorter than %d characters "
+                "(DOCU_ALLOW_SHORT_KEYS=1): rotate it",
+                spec["tenant"],
+                MIN_KEY_CHARS,
+            )
         keys[hashlib.sha256(key.encode()).hexdigest()] = ApiKey(
             tenant=str(spec["tenant"]),
             groups=frozenset(map(str, spec.get("groups", []))),
@@ -91,6 +110,9 @@ class ServiceState:
     # pool threads (each pays its own OpenMP warm-up), see docs/benchmarks.
     executor: ThreadPoolExecutor | InferenceThread | None = None
     limiter: RateLimiter = field(default_factory=lambda: RateLimiter(0.0, 1))
+    # Wrong-key attempts (401) per client address; valid keys never touch it.
+    auth_fail_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(1.0, 10))
+    trust_proxy: bool = False  # read X-Forwarded-For only behind a proxy that sets it
     metrics: Metrics = field(default_factory=Metrics)
     metrics_token: str = ""
     answer_contexts: int = 5
@@ -160,7 +182,13 @@ class AclBody(BaseModel):
     tenant_wide: bool = False
 
 
+MAX_ACL_GROUPS = 100  # same bounds as ``AclBody``
+MAX_GROUP_CHARS = 128
+
+
 def parse_groups(items: list[str], tenant_wide: bool) -> frozenset[str]:
+    if len(items) > MAX_ACL_GROUPS or any(len(g) > MAX_GROUP_CHARS for g in items):
+        raise HTTPException(422, "too many groups or group name too long")
     if any(not g.strip() or "," in g for g in items):
         raise HTTPException(422, "blank or comma-containing group name")
     groups = frozenset(g.strip() for g in items)
@@ -197,7 +225,7 @@ def get_caller(request: Request) -> ApiKey:
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
     if scheme.lower() != "bearer" or not token:
-        raise HTTPException(401, "missing bearer token")
+        _reject(request, state, "missing bearer token")
     digest = hashlib.sha256(token.encode()).hexdigest()
     for known, key in state.api_keys.items():
         if hmac.compare_digest(known, digest):
@@ -210,7 +238,30 @@ def get_caller(request: Request) -> ApiKey:
                     headers={"Retry-After": str(max(1, round(retry)))},
                 )
             return key
-    raise HTTPException(401, "invalid API key")
+    _reject(request, state, "invalid API key")
+
+
+def _client_address(request: Request, trust_proxy: bool) -> str:
+    if trust_proxy:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded[:64]
+    return request.client.host if request.client else "unknown"
+
+
+def _reject(request: Request, state: ServiceState, detail: str) -> NoReturn:
+    """401, or 429 once this client has failed too often (key guessing)."""
+    allowed, retry = state.auth_fail_limiter.allow(
+        _client_address(request, state.trust_proxy)
+    )
+    if not allowed:
+        state.metrics.observe_rate_limited()
+        raise HTTPException(
+            429,
+            "too many failed authentication attempts",
+            headers={"Retry-After": str(max(1, round(retry)))},
+        )
+    raise HTTPException(401, detail)
 
 
 Caller = Annotated[ApiKey, Depends(get_caller)]
@@ -593,7 +644,13 @@ def settings_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         raise SystemExit("DOCU_LLM_CONCURRENCY must be at least 1")
     return {
         "llm_concurrency": llm_concurrency,
-        "api_keys": load_api_keys(e.get("DOCU_API_KEYS")),
+        "api_keys": load_api_keys(
+            e.get("DOCU_API_KEYS"), e.get("DOCU_ALLOW_SHORT_KEYS") == "1"
+        ),
+        "auth_fail_rps": float(e.get("DOCU_AUTH_FAIL_RPS", "1")),
+        "auth_fail_burst": int(e.get("DOCU_AUTH_FAIL_BURST", "10")),
+        "trust_proxy": e.get("DOCU_TRUST_PROXY") == "1",
+        "ingest_queue_per_tenant": int(e.get("DOCU_INGEST_QUEUE_PER_TENANT", "2")),
         "gateway_enabled": gateway,
         "gateway_url": e.get("LLM_GATEWAY_URL", ""),
         "gateway_key": e.get("LLM_GATEWAY_KEY", ""),

@@ -21,13 +21,13 @@ for d in range(N_DOCS):
         chunks.append(Chunk(f"d{d}:{i}",f"d{d}"," ".join(w[:120]),1,1,None,i))
     idx.add_document(DocumentRecord(f"d{d}","demo","v1"),chunks,nrng.standard_normal((PER,1024)).astype(np.float32))
 print(f"built {len(idx)} chunks in {time.perf_counter()-t0:.0f}s",flush=True)
-state=ServiceState(index=idx,retriever=Retriever(idx,emb,None,RetrievalConfig(cache_size=0)),api_keys=load_api_keys(json.dumps({"reader-key-0123456789a":{"tenant":"demo"}})),executor=executor,limiter=RateLimiter(0,1))
+state=ServiceState(index=idx,retriever=Retriever(idx,emb,None,RetrievalConfig(cache_size=0)),api_keys=load_api_keys(json.dumps({"reader-key-0123456789abcdef":{"tenant":"demo"}})),executor=executor,limiter=RateLimiter(0,1))
 server=uvicorn.Server(uvicorn.Config(create_app(state),host="127.0.0.1",port=8095,log_level="warning",access_log=False))
 threading.Thread(target=server.run,daemon=True).start(); time.sleep(3)
 from bench.service_load import run,report
 qs=[json.loads(l) for l in open("/home/user/m1-questions.jsonl") if l.strip()]
 qs=[q for q in qs if q.get("gold_spans")][:96]
-run("http://127.0.0.1:8095","reader-key-0123456789a",qs[:8],1,1)  # warm
+run("http://127.0.0.1:8095","reader-key-0123456789abcdef",qs[:8],1,1)  # warm
 for conc in (1,2,4,8):
-    stats,wall=run("http://127.0.0.1:8095","reader-key-0123456789a",qs,conc,3); r=report(stats,wall,conc)
+    stats,wall=run("http://127.0.0.1:8095","reader-key-0123456789abcdef",qs,conc,3); r=report(stats,wall,conc)
     print(f"{len(idx):,} chunks, conc={conc}: {r['qps']:.1f} QPS p50={r['p50_ms']:.0f} p95={r['p95_ms']:.0f} ms errors={int(r['errors'])}",flush=True)

@@ -740,3 +740,35 @@ def test_remove_stale_tmp_deletes_only_half_written_files(tmp_path):
     assert not list(tmp_path.rglob("*.tmp"))
     assert (tmp_path / "meta.json").exists() and (shard / "vectors-cd.npy").exists()
     assert remove_stale_tmp(tmp_path / "missing") == 0
+
+
+def test_ingest_in_one_tenant_keeps_other_tenants_cache_but_acl_change_invalidates():
+    emb = BagEmbedder()
+    index = make_index(emb)
+    ret = Retriever(index, emb, None)
+    t2 = Principal("t2")
+    ret.retrieve("thu viec khac tenant", t2)
+    ret.retrieve("nghi phep", ALICE)
+    index.add_document(
+        DocumentRecord("new", "t1", "v1"),
+        [chunk("new", 0, "nghi phep dac biet")],
+        emb.embed_documents(["nghi phep dac biet"]),
+    )
+    assert ret.retrieve("thu viec khac tenant", t2).cache_hit  # t2 untouched
+    assert not ret.retrieve("nghi phep", ALICE).cache_hit  # t1 invalidated
+    ret.retrieve("tuoi nghi huu", HR)
+    index.set_acl("hr", frozenset({"nobody"}))
+    assert ret.retrieve("thu viec khac tenant", t2).cache_hit
+    again = ret.retrieve("tuoi nghi huu", HR)
+    assert not again.cache_hit and all(h.chunk.doc_id != "hr" for h in again.hits)
+
+
+def test_tenant_version_changes_only_with_the_tenants_documents():
+    emb = BagEmbedder()
+    index = make_index(emb)
+    v1, v2 = index.tenant_version("t1"), index.tenant_version("t2")
+    index.set_acl("pub", frozenset({"hr"}))
+    assert index.tenant_version("t1") != v1 and index.tenant_version("t2") == v2
+    index.remove_document("other")
+    assert index.tenant_version("t2") != v2
+    assert index.tenant_version("nobody") == index.tenant_version("nobody")

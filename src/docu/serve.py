@@ -24,6 +24,7 @@ from .answer_cache import AnswerCache
 from .chunking import Chunk, chunk_blocks
 from .cpu import usable_cpus
 from .generation import OpenAICompatibleGenerator
+from .jobs import JobRunner
 from .ops import InferenceThread, RateLimiter
 from .pipeline import (
     Embedder,
@@ -193,6 +194,11 @@ def build_state(
         persist=lambda: index.save(data_dir, embedder_id),
         executor=executor,
         limiter=RateLimiter(settings["rate_limit_rps"], settings["rate_limit_burst"]),
+        auth_fail_limiter=RateLimiter(
+            settings["auth_fail_rps"], settings["auth_fail_burst"]
+        ),
+        trust_proxy=settings["trust_proxy"],
+        jobs=JobRunner(per_tenant=settings["ingest_queue_per_tenant"]),
         metrics_token=settings["metrics_token"],
         answer_contexts=max(1, settings["answer_contexts"]),
         answer_cache=AnswerCache(max(0, int(env.get("DOCU_ANSWER_CACHE_SIZE", "256")))),

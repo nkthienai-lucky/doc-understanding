@@ -37,8 +37,13 @@ class Job:
 
 class JobRunner:
     def __init__(
-        self, max_queue: int = 4, max_history: int = 200, inline: bool = False
+        self,
+        max_queue: int = 4,
+        max_history: int = 200,
+        inline: bool = False,
+        per_tenant: int = 2,
     ) -> None:
+        self._per_tenant = max(per_tenant, 1)  # queued + running jobs of one tenant
         self._queue: queue.Queue[tuple[Job, Callable[[], int]]] = queue.Queue(max_queue)
         self._jobs: OrderedDict[str, Job] = OrderedDict()
         self._max_history = max_history
@@ -66,6 +71,14 @@ class JobRunner:
                     and job.status in ("queued", "running")
                 ):
                     return job
+            if not self._inline and (
+                sum(
+                    j.tenant == tenant and j.status in ("queued", "running")
+                    for j in self._jobs.values()
+                )
+                >= self._per_tenant
+            ):
+                raise QueueFullError  # this tenant's share; others keep theirs
             job = Job(uuid.uuid4().hex, tenant, doc_id, variant)
             if self._inline:
                 self._remember(job)

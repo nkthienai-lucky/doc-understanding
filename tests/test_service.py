@@ -16,10 +16,10 @@ from docu.service import (
 )
 
 VOCAB = ["thu", "viec", "nghi", "phep", "luong", "bao", "mat"]
-KEY_A = "alice-key-0123456789"
-KEY_HR = "hr-key-0123456789ab"
-KEY_ADMIN = "admin-key-0123456789"
-KEY_T2 = "other-tenant-key-0123"
+KEY_A = "alice-key-0123456789abcdef"
+KEY_HR = "hr-key-0123456789abcdefgh"
+KEY_ADMIN = "admin-key-0123456789abcdef"
+KEY_T2 = "other-tenant-key-0123456789"
 
 
 class Bag:
@@ -1049,3 +1049,134 @@ def test_invalid_llm_timeout_fails_at_startup():
         with _pytest.raises(SystemExit):
             settings_from_env({"DOCU_LLM_TIMEOUT": bad})
     assert settings_from_env({"DOCU_LLM_TIMEOUT": "120"})["llm_timeout"] == 120.0
+
+
+# -- #81: wrong-key throttling, key length, per-tenant queue, ACL form limits ----
+
+
+def test_wrong_keys_are_throttled_per_client_but_valid_keys_are_not(env):
+    from docu.ops import RateLimiter
+
+    state, client = env
+    state.auth_fail_limiter = RateLimiter(rate=0.5, burst=3)
+    codes = [
+        client.post(
+            "/v1/search", json={"query": "thu viec"}, headers=auth(f"guess-{i:020d}")
+        )
+        for i in range(5)
+    ]
+    assert [r.status_code for r in codes] == [401, 401, 401, 429, 429]
+    assert int(codes[3].headers["Retry-After"]) >= 1
+    # the same client with a valid key is unaffected by the failure bucket
+    ok = client.post("/v1/search", json={"query": "thu viec"}, headers=auth(KEY_A))
+    assert ok.status_code == 200
+    # a missing header counts as a failed attempt too
+    assert client.post("/v1/search", json={"query": "x"}).status_code == 429
+
+
+def test_forwarded_for_is_ignored_unless_proxy_is_trusted(env):
+    from docu.ops import RateLimiter
+
+    state, client = env
+    state.auth_fail_limiter = RateLimiter(rate=0.01, burst=1)
+
+    def attempt(ip):
+        headers = {**auth("x" * 30), "X-Forwarded-For": ip}
+        return client.post("/v1/search", json={"query": "q"}, headers=headers)
+
+    # untrusted: spoofing a different address does not escape the bucket
+    assert [attempt("1.1.1.1").status_code, attempt("2.2.2.2").status_code] == [
+        401,
+        429,
+    ]
+    state.auth_fail_limiter = RateLimiter(rate=0.01, burst=1)
+    state.trust_proxy = True
+    assert [attempt("1.1.1.1").status_code, attempt("2.2.2.2").status_code] == [
+        401,
+        401,
+    ]
+    assert attempt("1.1.1.1, 9.9.9.9").status_code == 429  # first entry is the client
+
+
+def test_auth_fail_settings_from_env():
+    s = settings_from_env(
+        {
+            "DOCU_AUTH_FAIL_RPS": "2",
+            "DOCU_AUTH_FAIL_BURST": "7",
+            "DOCU_TRUST_PROXY": "1",
+        }
+    )
+    assert (s["auth_fail_rps"], s["auth_fail_burst"], s["trust_proxy"]) == (
+        2.0,
+        7,
+        True,
+    )
+    s = settings_from_env({})
+    assert (s["auth_fail_rps"], s["auth_fail_burst"], s["trust_proxy"]) == (
+        1.0,
+        10,
+        False,
+    )
+
+
+def test_api_keys_need_24_characters_unless_short_keys_are_allowed(caplog):
+    short = json.dumps({"k" * 23: {"tenant": "t"}})
+    with pytest.raises(ValueError, match="24"):
+        load_api_keys(short)
+    with caplog.at_level("WARNING", logger="docu.service"):
+        keys = load_api_keys(short, allow_short=True)
+    assert len(keys) == 1 and "DOCU_ALLOW_SHORT_KEYS" in caplog.text
+    assert "k" * 23 not in caplog.text
+    with pytest.raises(ValueError):
+        load_api_keys(json.dumps({"k" * 15: {"tenant": "t"}}), allow_short=True)
+    assert load_api_keys(json.dumps({"k" * 24: {"tenant": "t"}}))
+    s = settings_from_env({"DOCU_API_KEYS": short, "DOCU_ALLOW_SHORT_KEYS": "1"})
+    assert len(s["api_keys"]) == 1
+
+
+def test_form_acl_groups_are_bounded(env):
+    _, client = env
+    long_group = "g" * 129
+    too_many = ",".join(f"g{i}" for i in range(101))
+    for value in (long_group, too_many):
+        r = client.post(
+            "/v1/documents",
+            files=_pdf("uno"),
+            data={"acl_groups": value},
+            headers=auth(KEY_ADMIN),
+        )
+        assert r.status_code == 422
+    ok = client.post(
+        "/v1/documents",
+        files=_pdf("uno"),
+        data={"acl_groups": ",".join(f"g{i}" for i in range(100))},
+        headers=auth(KEY_ADMIN),
+    )
+    assert ok.status_code == 202
+
+
+def test_one_tenant_cannot_fill_the_ingest_queue_for_another(env):
+    import threading
+    import time
+
+    from docu.jobs import JobRunner
+
+    state, client = env
+    gate = threading.Event()
+
+    def slow(data, name, doc_id):
+        gate.wait(5)
+        return fake_ingestor(data, name, doc_id)
+
+    state.ingestor = slow
+    state.jobs = JobRunner(max_queue=4, per_tenant=2)
+    codes = [
+        client.post("/v1/documents", files=_pdf(n), headers=auth(KEY_ADMIN)).status_code
+        for n in ("uno", "dos", "tres")
+    ]
+    assert codes == [202, 202, 429]
+    time.sleep(0.1)
+    other = client.post("/v1/documents", files=_pdf("uno"), headers=auth(KEY_T2))
+    assert other.status_code == 202  # other tenant still gets in
+    gate.set()
+    assert state.jobs.wait_idle()
