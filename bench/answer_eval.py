@@ -156,6 +156,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--ollama-model", default="qwen3:4b-instruct")
     parser.add_argument("--contexts", type=int, default=5)
     parser.add_argument(
+        "--retries",
+        type=int,
+        default=3,
+        help="retries per question on a provider error (pauses of 5 s, 10 s, ... between them)",
+    )
+    parser.add_argument(
         "--limit", type=int, default=0, help="first N questions per category"
     )
     args = parser.parse_args(argv)
@@ -206,6 +212,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         generator.generate,
         args.contexts,
         on_row=keep,
+        retries=args.retries,
     )
     progress.close()
     summary = summarize_answers(rows)
