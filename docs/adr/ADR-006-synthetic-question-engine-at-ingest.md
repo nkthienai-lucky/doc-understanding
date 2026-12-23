@@ -1,6 +1,6 @@
 # ADR-006 — Sinh câu hỏi tại lúc nạp tài liệu, dùng cho năm việc
 
-- **Trạng thái:** Proposed (chờ số đo ở M1–M2; Q5 đã chốt `2026-12-20`: được gọi model qua API Gateway nội bộ lúc nạp, theo ADR-004)
+- **Trạng thái:** Rejected cho kênh "ngân hàng câu hỏi như kênh tìm kiếm" (`2026-12-23`, quyết định theo ủy quyền của chủ repo: thử nghiệm đăng ký trước không đạt, xem "Cập nhật số đo"); các việc còn lại của ADR (tinh chỉnh embedder/reranker theo kho, nhãn giả cho bộ định tuyến, chưng cất) **Deferred** tới khi có câu hỏi thật. Q5 đã chốt `2026-12-20`: được gọi model qua API Gateway nội bộ lúc nạp, theo ADR-004. **Điều kiện mở lại:** ≥ 3 000 câu hỏi sinh bởi LLM mạnh hơn (hoặc câu hỏi thật làm nhãn) và kho ≥ 10 000 đoạn, đo lại ΔMRR@5 với khoảng tin cậy loại trừ 0.
 - **Ngày:** `2026-12-20`
 - **Nguồn:** [R04 — A1, A2, A3, B4](../research/04-IMPROVEMENT-IDEAS-RANKED.md), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md)
 

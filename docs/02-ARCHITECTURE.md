@@ -1,7 +1,7 @@
 # 02 — Kiến trúc (`doc-understanding`)
 
 - **Ngày lập:** `2026-12-20` · **Sửa lần 1:** `2026-12-20` theo [báo cáo audit](./audits/2026-12-20-AUDIT-REPORT.md)
-- **Trạng thái:** `M0 Draft` — thiết kế đề xuất, chưa có code; các quyết định nằm ở [ADR-001..009](./adr/) (**Accepted** 001, 002, 005, 007 ngày `2026-12-20`; 003, 004, 006, 008, 009 vẫn **Proposed**)
+- **Trạng thái:** thiết kế đã có mã chạy được (xem [STATUS.md](../STATUS.md)); các quyết định nằm ở [ADR-001..010](./adr/) (**Accepted** 001, 002, 004, 005, 007, 010; **Rejected** 006 cho kênh ngân hàng câu hỏi; **Deferred** 003, 008, 009, ngày `2026-12-23`, mỗi cái có điều kiện mở lại)
 - **Nguồn chính:** [R03 — CPU dưới 1 giây](./research/03-CPU-SUB-SECOND-ARCHITECTURE.md) (bảng số và nguồn đầy đủ) và [R04 — Ý tưởng cải tiến xếp hạng](./research/04-IMPROVEMENT-IDEAS-RANKED.md)
 
 > Mọi con số ms và vCPU dưới đây là **ngân sách thiết kế hoặc ước lượng**, suy từ số công bố và số tự đo ngoài repo (model trọng số ngẫu nhiên, máy 4 vCPU), **không phải** số đo của repo. Số thật ghi vào [STATUS.md](../STATUS.md). Cột "Nguồn" ghi rõ loại bằng chứng.
