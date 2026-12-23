@@ -8,10 +8,12 @@ Hướng dẫn chạy, cấu hình và theo dõi dịch vụ `docu.serve`. **Má
 docker build -t docu .          # cần BuildKit; sau proxy chặn TLS: docker build --secret id=ca,src=<ca-bundle> -t docu .
 docker run -d --name docu -p 8080:8080 \
   -e DOCU_API_KEYS='{"<khóa ≥ 16 ký tự>": {"tenant": "demo", "ingest": true}}' \
-  -v docu-data:/data docu
+  -v docu-data:/data -v docu-hf:/opt/hf docu
 ```
 
-- Ảnh chạy bằng uid `10001`, dữ liệu ở `/data` (volume), mô hình tải về `/opt/hf` ở lần chạy đầu (cần mạng tới Hugging Face, hoặc gắn sẵn bộ đệm: `-v <hf-cache>:/opt/hf -e HF_HUB_OFFLINE=1`).
+- Ảnh chạy bằng uid `10001`, dữ liệu ở `/data` (volume), mô hình tải về `/opt/hf` (`HF_HOME`, cũng khai báo `VOLUME`) ở lần chạy đầu (cần mạng tới Hugging Face, hoặc gắn sẵn bộ đệm: `-v <hf-cache>:/opt/hf -e HF_HUB_OFFLINE=1`). Nên gắn volume có tên (`-v docu-hf:/opt/hf`) để không tải lại mô hình mỗi khi tạo container mới; thư mục gắn phải ghi được bởi uid `10001`.
+- Phiên bản được ghim: ảnh nền `python:3.12-slim` theo digest (cập nhật: tra lại digest của thẻ, dựng lại, chạy job `image` của CI rồi thay digest trong `Dockerfile`); thư viện Python cài từ `uv.lock` với băm (`uv export --frozen`, cùng khóa với `audit.yml`), `torch`/`torchvision` CPU ghim ở `Dockerfile` và phải đổi theo khi `uv.lock` đổi phiên bản. `.dockerignore` loại `eval/`, `bench/`, `tests/`, `docs/`, `.git`, `.env*`, dữ liệu và khóa khỏi ngữ cảnh build.
+- CI chạy `hadolint` (chỉ lỗi mức `error` làm đỏ) và quét ảnh bằng `trivy` ở chế độ chỉ báo cáo (`--exit-code 0 --ignore-unfixed`, mức HIGH/CRITICAL); nâng lên `--exit-code 1` khi nền sạch.
 - Ảnh cài `fonts-liberation`: **bắt buộc** cho PDF dùng phông không nhúng (ví dụ Times New Roman trong các văn bản luật); thiếu phông thì phân tích PDF thô hơn và truy xuất kém đi (MRR@5 −0,08, xem [vòng 26](./benchmarks/2026-12-21-service-http.md)). `docker build` thất bại nếu thiếu phông thay thế.
 - Một worker duy nhất: mô hình và chỉ mục nằm trong tiến trình. Muốn nhiều hơn thì chạy nhiều bản sao (mỗi bản một chỉ mục riêng) sau bộ cân bằng tải.
 

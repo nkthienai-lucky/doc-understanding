@@ -33,7 +33,18 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: hadolint (Dockerfile lint)
+        # Only failure-level findings break CI; warnings and info are printed.
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint --failure-threshold error - < Dockerfile
       - run: docker build -t docu:ci .
+      - name: Trivy image scan (report only)
+        # --exit-code 0: report, do not fail CI for vulnerabilities (no fix yet / base-image
+        # churn). --ignore-unfixed hides findings with no available fix. Raise to
+        # --exit-code 1 with --severity CRITICAL once the baseline is clean.
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.58.1 image --exit-code 0 --ignore-unfixed \
+            --severity HIGH,CRITICAL docu:ci
       - name: Container starts and answers /healthz
         run: |
           docker run -d --name docu -p 8080:8080 \
