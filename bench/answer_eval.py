@@ -66,17 +66,17 @@ def answer_questions(
     rows = []
     for question in questions:
         hits = retrieve(question.text)[:n_contexts]
-        started = clock()
         messages = build_messages(question.text, hits)
         for attempt in range(retries + 1):
+            started = clock()  # only the successful attempt counts, not the pauses
             try:
                 raw = generate(messages)
+                elapsed = clock() - started
                 break
             except GeneratorError:
                 if attempt == retries:
                     raise
                 sleep(5.0 * (attempt + 1))
-        elapsed = clock() - started
         parsed = parse_answer(raw, len(hits))
         row = AnswerRow(
             question.id,
@@ -128,6 +128,17 @@ def summarize_answers(rows: Sequence[AnswerRow]) -> dict[str, Any]:
         ),
         "answers_with_invalid_citation": sum(r.invalid_cited > 0 for r in answered),
     }
+
+
+def load_rows(path: Path) -> list[AnswerRow]:
+    """Read back an ``answers.jsonl`` written by ``--out``/``write_rows``."""
+    if not path.exists():
+        return []
+    return [
+        AnswerRow(**json.loads(line))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
 
 
 def write_rows(rows: Sequence[AnswerRow], path: Path) -> None:
@@ -188,6 +199,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     if args.out.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
         parser.error("--out must be outside the repository")
 
+    if args.ollama_host and args.max_tokens != parser.get_default("max_tokens"):
+        parser.error(
+            "--max-tokens only applies to the gateway; it is ignored by --ollama-host"
+        )
     if args.ollama_host:
         generator: Any = OllamaGenerator(
             args.ollama_host, args.ollama_model, num_ctx=4096, timeout=900
@@ -224,7 +239,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     }
     questions = [q for q in questions if q.id not in done]
     args.out.mkdir(parents=True, exist_ok=True)
-    progress = (args.out / "answers.jsonl").open("w", encoding="utf-8")
+    answers_path = args.out / "answers.jsonl"
+    # --skip-done resumes: never truncate rows from an earlier run in the same --out
+    progress = answers_path.open("a" if args.skip_done else "w", encoding="utf-8")
 
     def keep(row: AnswerRow) -> None:
         progress.write(json.dumps(asdict(row), ensure_ascii=False) + "\n")
@@ -243,7 +260,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         retries=args.retries,
     )
     progress.close()
-    summary = summarize_answers(rows)
+    # the summary covers every row in answers.jsonl (earlier + new), not just this run
+    all_rows = load_rows(answers_path) if args.skip_done else rows
+    summary = summarize_answers(all_rows)
+    summary["rows_this_run"] = len(rows)
     (args.out / "summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"
     )

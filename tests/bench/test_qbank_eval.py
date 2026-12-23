@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
-from bench.qbank_eval import generate_parallel, rank_by_bank
+from bench.qbank_eval import generate_parallel, rank_by_bank, validate_bank
 from docu.chunking import Chunk
 
 
@@ -44,3 +45,11 @@ def test_generate_parallel_merges_stats_and_keeps_only_grounded_questions() -> N
     questions, stats = generate_parallel(Gen(), chunks, 1, "fake", workers=3)
     assert {q.chunk_id for q in questions} == {"c0", "c2", "c4"}
     assert stats.chunks == 6 and stats.kept == 3 and stats.unparsable == 3
+
+
+def test_validate_bank_rejects_empty_and_mismatched_banks() -> None:
+    validate_bank([{"chunk_id": "a"}], ["a", "b"])
+    with pytest.raises(ValueError, match="empty"):
+        validate_bank([], ["a"])
+    with pytest.raises(ValueError, match="does not match"):
+        validate_bank([{"chunk_id": "zzz"}], ["a"])

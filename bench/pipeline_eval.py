@@ -132,6 +132,11 @@ def build_index(
     return index, info
 
 
+def gate_failed(arm: dict[str, Any], min_hit: float, min_mrr: float) -> bool:
+    """True when the gated arm's Hit@5 or MRR@5 is below the required minimum."""
+    return bool(arm["hit_at_5"] < min_hit or arm["mrr_at_5"] < min_mrr)
+
+
 def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs models
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--pdf-dir", type=Path, required=True)
@@ -145,6 +150,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--min-hit", type=float, default=0.0)
     parser.add_argument("--min-mrr", type=float, default=0.0)
+    parser.add_argument(
+        "--gate-arm",
+        choices=["no_rerank", "rerank"],
+        default="rerank",
+        help="which arm --min-hit/--min-mrr are checked against",
+    )
     parser.add_argument("--allow-uncovered", action="store_true")
     parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
     parser.add_argument("--confirm-held-out-once", action="store_true")
@@ -244,8 +255,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             f"p50={s['p50_ms']:.0f} p95={s['p95_ms']:.0f} ms rerank_fraction={s['rerank_fraction']:.2f}"
         )
     print(f"dMRR rerank vs no_rerank: {mean:+.3f} [{lo:+.3f}, {hi:+.3f}]")
-    full = summary["rerank"]
-    if full["hit_at_5"] < args.min_hit or full["mrr_at_5"] < args.min_mrr:
+    if gate_failed(summary[args.gate_arm], args.min_hit, args.min_mrr):
         print("REGRESSION: below the required Hit@5/MRR@5")
         return 1
     return 0

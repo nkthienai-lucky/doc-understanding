@@ -47,10 +47,10 @@ def measure(
             totals.append((time.perf_counter() - started) * 1000)
             runs += 1
             reranked += result.reranked
-            for name in stages:
+            for name, values in stages.items():
                 if name in result.stage_ms:
-                    stages[name].append(result.stage_ms[name])
-    out = {name: summarize_stage(values) for name, values in stages.items()}
+                    values.append(result.stage_ms[name])
+    out = {name: summarize_stage(vals) for name, vals in stages.items()}
     out["total"] = summarize_stage(totals)
     out["rerank_fraction"] = {
         "n": runs,

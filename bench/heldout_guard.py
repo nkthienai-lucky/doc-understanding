@@ -1,10 +1,10 @@
 """Mechanical guard for the one-time ``held-out`` run (docs/03 §4 rule 4).
 
-``held-out`` is run exactly once for the whole project: once per registered tool
-(``pipeline_eval`` for retrieval, ``answer_eval`` for answers), each with its own marker. A tool that is asked for the
+``held-out`` is run once per registered tool (``pipeline_eval`` for retrieval,
+``answer_eval`` for answers); each tool has its own marker file. A tool that is asked for the
 ``held_out`` split must (1) be given ``--confirm-held-out-once``, (2) find the split file
 unchanged (sha256 frozen in ``eval/protocol-v1/registered-configs.json``) and (3) find no
-earlier run marker; it then writes the marker *before* touching any question, so even a
+earlier run marker for itself (created exclusively, so concurrent calls cannot both pass); it then writes the marker *before* touching any question, so even a
 crashed run cannot be repeated silently (a crash is recorded in ``LESSONS.md`` §2).
 """
 
@@ -41,7 +41,7 @@ def claim_held_out_run(
     config = json.loads(registered.read_text(encoding="utf-8"))
     if config.get("split_sha256") != sha256_file(split_file):
         raise HeldOutError("split file differs from the registered sha256")
-    marker.write_text(
+    payload = (
         json.dumps(
             {
                 "tool": tool,
@@ -51,9 +51,15 @@ def claim_held_out_run(
             },
             indent=2,
         )
-        + "\n",
-        encoding="utf-8",
+        + "\n"
     )
+    try:
+        with marker.open("x", encoding="utf-8") as handle:  # exclusive: no TOCTOU
+            handle.write(payload)
+    except FileExistsError:
+        raise HeldOutError(
+            f"held_out was already run ({marker}); it runs once"
+        ) from None
 
 
 PROTOCOL_DIR = Path("eval/protocol-v1")
