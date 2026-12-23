@@ -98,6 +98,13 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--lams", type=float, nargs="+", default=[0.3, 3.0, 30.0])
     parser.add_argument("--max-steps", type=int, default=300)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--split",
+        choices=["chunk", "question"],
+        default="chunk",
+        help="validation split: whole passages (generalise to unseen passages) or "
+        "questions (generalise to new questions about the corpus the model adapts to)",
+    )
     args = parser.parse_args(argv)
 
     import torch
@@ -121,8 +128,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
         [embedder.embed_query(b["question"]) for b in bank], dtype=np.float32
     )
     gold = [pos_of[b["chunk_id"]] for b in bank]
-    held = split_by_chunk([b["chunk_id"] for b in bank], 0.2, args.seed)
-    is_val = np.array([b["chunk_id"] in held for b in bank])
+    if args.split == "chunk":
+        held = split_by_chunk([b["chunk_id"] for b in bank], 0.2, args.seed)
+        is_val = np.array([b["chunk_id"] in held for b in bank])
+    else:
+        rng = random.Random(args.seed)
+        is_val = np.array([rng.random() < 0.2 for _ in bank])
     tr_q, tr_g = (
         queries[~is_val],
         [g for g, v in zip(gold, is_val, strict=True) if not v],

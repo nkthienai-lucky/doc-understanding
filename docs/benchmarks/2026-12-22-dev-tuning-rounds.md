@@ -270,3 +270,14 @@ MRR@5 0,841 (−0,007 so với 0,848), phủ đủ tổng 109/125 (không đổi
 - **Đánh giá:** `bench.multiquery_eval --modes off --adapter adapter.npy` trên 125 câu `dev` (truy xuất mặc định, top-5, không xếp hạng lại), so với 0,848 / 109 phủ đủ.
 - **Tiêu chí chấp nhận (đăng ký trước):** (a) tổng số câu phủ đủ `gold_span` ở top-5 tăng ≥ **+3** (từ 109/125) **hoặc** MRR@5 tăng ≥ **+0,02**; (b) MRR@5 không giảm quá 0,01 (khoảng tin cậy ghép cặp không hoàn toàn dưới −0,01); (c) không loại nào có R@5 giảm quá 0,02. Đạt thì đưa vào dịch vụ như tùy chọn (`DOCU_QUERY_ADAPTER=đường dẫn`, tắt mặc định, kèm cách huấn luyện lại sau khi đổi kho); không thì ghi kết quả âm.
 - **Cảnh báo công bằng:** huấn luyện trên chính kho đang đánh giá (đúng ý nghĩa "thích nghi theo kho") nhưng bằng câu hỏi do LLM sinh, không phải câu hỏi `dev`; người sinh (cùng họ mô hình với người soạn `dev`) có thể gần cách diễn đạt của `dev`: kết quả dương cần kiểm lại trên câu hỏi thật. Chỉ `dev`; không `held-out`.
+
+### Bộ điều hợp truy vấn, vòng 1: kết quả âm theo quy tắc đăng ký (`2026-12-23`)
+
+Sinh được 1563 câu hỏi hợp lệ cho 203/223 đoạn (19 đoạn lỗi gọi, 11 câu bị loại vì bằng chứng không nguyên văn; không câu nào trùng nguyên văn với câu `dev`). Tập kiểm tổng hợp tách theo **đoạn**: MRR của ma trận đơn vị 0,710 và **không cấu hình `lam` nào (0,3; 3; 30) vượt ma trận đơn vị**, nên theo quy tắc đã đăng ký **không tạo bộ điều hợp** (kết quả âm; không đánh giá trên `dev`). Một ma trận tuyến tính học trên câu hỏi của 80% đoạn không tổng quát hóa sang câu hỏi của đoạn chưa thấy.
+
+### Bộ điều hợp truy vấn, vòng 2 (đăng ký trước)
+
+- **Lý do đổi:** triển khai thực tế thích nghi với **chính kho đang phục vụ**: câu hỏi mới về những đoạn đã biết, chứ không phải đoạn chưa từng thấy; tách theo đoạn đo sai kịch bản này. Vòng này tách tập kiểm theo **câu hỏi** (20% câu hỏi ngẫu nhiên, `--split question`), mọi thứ khác như vòng 1 (cùng `lam`, cùng tiêu chí chọn).
+- **Tiêu chí đánh giá trên `dev`:** như đã đăng ký ở trên (a)(b)(c); đây là vòng cuối cho hướng này. Nếu ma trận đơn vị vẫn không bị vượt trên tập kiểm theo câu hỏi thì không đánh giá trên `dev`.
+- Rủi ro đã biết: tách theo câu hỏi cho phép ma trận học thuộc đoạn nên điểm kiểm lạc quan; câu hỏi `dev` mới là phép thử độc lập.
+
