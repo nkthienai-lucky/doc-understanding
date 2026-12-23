@@ -24,3 +24,6 @@ Xếp hạng lại là khâu đắt nhất của mốc A: red-team đo bản int
 
 ## Cổng thử trên `dev`
 Độ đúng đoạn trả lời mốc A trên loại câu tra cứu; tỉ lệ từ chối đúng trên câu không có đáp án ≥ mốc decision model; nDCG@10 giảm ≤ 1 điểm so với reranker thường; faithfulness với prompt câu bằng chứng không thấp hơn prompt đoạn đầy đủ.
+
+## Cập nhật số đo (`2026-12-23`)
+Chưa thử đầu "có đáp án" của reranker kiêm bộ đọc. Số liên quan: đoạn top-1 chứa đáp án ở 72% câu trong phạm vi `dev`, và bộ định tuyến luật đơn giản không đạt tiêu chí (xem ADR-003). Giữ `Proposed`.
