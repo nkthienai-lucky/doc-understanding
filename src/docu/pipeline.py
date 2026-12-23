@@ -523,6 +523,14 @@ class Retriever:
         self._cache: OrderedDict[tuple[str, str, str, str], list[Hit]] = OrderedDict()
         self._cache_lock = threading.Lock()
 
+    def cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
+        """Public key of the retrieval cache; also scopes the answer cache."""
+        return self._cache_key(query, principal)
+
+    def readable_doc_ids(self, principal: Principal) -> set[str]:
+        with self.read_lock():
+            return set(self.index.shard_for(principal).allowed_docs(principal))
+
     def _cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
         cfg = self.config
         shape = (

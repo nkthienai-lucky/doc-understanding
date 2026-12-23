@@ -68,6 +68,8 @@ class Metrics:
     reranked: int = 0
     rerank_skipped: int = 0
     rate_limited: int = 0
+    answer_cache_hits: int = 0
+    answer_cache_misses: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def observe_request(self, route: str, status: int) -> None:
@@ -88,6 +90,13 @@ class Metrics:
                 self.reranked += 1
             else:
                 self.rerank_skipped += 1
+
+    def observe_answer_cache(self, hit: bool) -> None:
+        with self._lock:
+            if hit:
+                self.answer_cache_hits += 1
+            else:
+                self.answer_cache_misses += 1
 
     def observe_rate_limited(self) -> None:
         with self._lock:
@@ -122,6 +131,9 @@ class Metrics:
                 f"docu_search_reranked_total {self.reranked}",
                 "# TYPE docu_search_rerank_skipped_total counter",
                 f"docu_search_rerank_skipped_total {self.rerank_skipped}",
+                "# TYPE docu_answer_cache_total counter",
+                f'docu_answer_cache_total{{result="hit"}} {self.answer_cache_hits}',
+                f'docu_answer_cache_total{{result="miss"}} {self.answer_cache_misses}',
                 "# TYPE docu_rate_limited_total counter",
                 f"docu_rate_limited_total {self.rate_limited}",
                 "# TYPE docu_index_chunks gauge",
