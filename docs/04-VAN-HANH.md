@@ -57,6 +57,8 @@ docker run -d --name docu -p 8080:8080 \
 
 ## 5. Dung lượng và độ trễ (số đo, chưa phải máy đích)
 
+Máy mục tiêu loại AVX2 (`i7-10700`, `DOCU_TORCH_THREADS=8`; dùng các dòng này để tính dung lượng): 223 đoạn 6–7,5 QPS; 200 nghìn đoạn 5,2–5,4 QPS (p95 482 ms ở 2 client); 500 nghìn đoạn 3,1–3,2 QPS (p95 451 ms ở 1 client). Xem [đo trên AVX2](./benchmarks/2026-12-23-cpu-avx2.md). Bảng dưới đo trên **VM Xeon có AMX**, không áp dụng cho máy AVX2.
+
 | Tình huống | Kết quả đo | Nguồn |
 |---|---|---|
 | 223 đoạn, 1 tiến trình, 4 vCPU | 17–19 QPS, p95 ≤ 0,26 s ở 4 client | [service-http](./benchmarks/2026-12-21-service-http.md) |

@@ -47,8 +47,8 @@ Last updated: `2026-12-23` (chốt máy mục tiêu CPU AVX2 và đo lại, mã 
 | Mốc / Khâu | Cấu hình | Hardware Profile | Kết quả thực đo | Git SHA / Artifact |
 |---|---|---|---|---|
 | Truy xuất trong tiến trình (nhúng câu hỏi + BM25 + vector + RRF; **không** gồm HTTP, không LLM), 125 câu `dev`, một lần chạy (lặp 1) | mặc định, không xếp hạng lại, float32 (`DOCU_DTYPE=auto`) | VM 4 vCPU `Intel Xeon @ 2,80 GHz` (`avx2`/`avx512f`, **không có AMX**), dùng chung, kho 223 đoạn | p50 **376 ms**, p95 **480 ms** (có xếp hạng lại `mMiniLMv2` ở 47% câu: p50 438 ms, p95 1456 ms) | `3f44faa`; `bench.pipeline_eval`; `summary.json` sha256 `e67fe3e0…` (tệp ngoài repo, tạm thời) |
-| Mốc A (đoạn trích có dẫn nguồn), qua HTTP, 1 client, **kho 223 đoạn** | mặc định, 8 luồng, bộ đệm tắt | `i7-10700` (8 nhân/16 luồng, AVX2, không AMX), WSL2, Docker | p50 **122 ms**, p95 **200 ms**; 7,5 QPS | `0c04770`; [service_load](./docs/benchmarks/artifacts/2026-12-23-i7-10700/service_load_223.json) |
-| Truy xuất trong tiến trình, 125 câu `dev` | mặc định, 8 luồng, float32 | `i7-10700` (8 nhân/16 luồng, AVX2, không AMX), WSL2, Docker | p50 **123 ms**, p95 **187 ms** (xếp hạng lại `rerank_n` 10: p95 4418 ms) | `0c04770`; [pipeline_eval](./docs/benchmarks/artifacts/2026-12-23-i7-10700/pipeline_eval.json) |
+| Mốc A (đoạn trích có dẫn nguồn), qua HTTP, 1 client, **kho 223 đoạn** | cấu hình mặc định trừ `DOCU_TORCH_THREADS=8`, bộ đệm tắt, một lần, 125 yêu cầu | `i7-10700` (8 nhân/16 luồng, AVX2, không AMX), ~23 GiB RAM, WSL2, Docker, `torch` 2.16.0+cpu | p50 **122 ms**, p95 **200 ms**; 7,5 QPS | `0c04770`; [service_load](./docs/benchmarks/artifacts/2026-12-23-i7-10700/service_load_223.json) |
+| Truy xuất trong tiến trình, 125 câu `dev` | cấu hình mặc định trừ 8 luồng, float32, một lần | `i7-10700` (8 nhân/16 luồng, AVX2, không AMX), ~23 GiB RAM, WSL2, Docker, `torch` 2.16.0+cpu | p50 **123 ms**, p95 **187 ms** (xếp hạng lại `rerank_n` 10: p95 4418 ms) | `0c04770`; [pipeline_eval](./docs/benchmarks/artifacts/2026-12-23-i7-10700/pipeline_eval.json) |
 | Mã hóa câu hỏi | `TBD` | `TBD` | `TBD` | `TBD` |
 | BM25 + vector + RRF | `TBD` | `TBD` | `TBD` | `TBD` |
 | Xếp hạng lại | `TBD` | `TBD` | `TBD` | `TBD` |
@@ -91,7 +91,7 @@ Các điểm dưới đây rút từ [benchmark vòng 18–25](./docs/benchmarks
 
 | Rủi ro / giới hạn | Mức độ (đo được) | Cách giảm | Tài liệu |
 |---|---|---|---|
-| 500 nghìn đoạn trên CPU AVX2 (`i7-10700`): **chưa đạt 5 QPS** (một tiến trình 3,2 QPS, p95 451 ms ở 1 client; hai bản sao ~4 QPS, p95 757 ms). 200 nghìn đoạn đạt 5,3 QPS | **cao** cho mức khởi đầu thiết kế | `int8` cho bộ nhúng đã thử và chưa đạt tiêu chí; còn vector `float16`, chia mảnh theo tenant, thêm máy (chưa đo ở đây) | [AVX2](./docs/benchmarks/2026-12-23-cpu-avx2.md) |
+| 500 nghìn đoạn trên CPU AVX2 (`i7-10700`): **chưa đạt 5 QPS** (một tiến trình 3,2 QPS, p95 451 ms ở 1 client; hai bản sao ~4 QPS, p95 757 ms). 200 nghìn đoạn bão hòa 5,3 QPS (p95 482 ms ở 2 client), gần như không dư địa, chưa đo tải vòng mở | **cao** cho mức khởi đầu thiết kế | `int8` cho bộ nhúng đã thử và chưa đạt tiêu chí; còn vector `float16`, chia mảnh theo tenant, thêm máy (chưa đo ở đây) | [AVX2](./docs/benchmarks/2026-12-23-cpu-avx2.md) |
 | Nạp tài liệu thật (Docling) cạnh truy vấn đẩy p99 từ ~0,15 s lên ~0,6 s | vẫn vượt `< 0,5 s` | nạp trên bản sao/vCPU riêng (chưa đo); bộ phân tích `nice 10`, lô nhúng 2, hàng đợi ưu tiên đã bật | scaling, vòng 21 |
 | Xếp hạng lại (`bge-reranker-v2-m3`) có lợi ích thống kê (dMRR +0,02…+0,06) nhưng làm thông lượng giảm 3–15 lần và độ trễ truy xuất 0,2–2 s | vượt mốc A | tùy chọn (`DOCU_RERANK=1`, cửa sổ 160, `n=6`); tắt mặc định | [rerank](./docs/benchmarks/2026-12-21-m1-rerank-experiments.md) vòng 23–24 |
 | Mô hình 4B tại chỗ: 40–66 s mỗi câu, 10% từ chối thừa ở câu có đoạn vàng, không nhạy với prompt | không dùng được cho mốc A/B | cổng LLM nội bộ (ADR-004); chưa đo | [generation](./docs/benchmarks/2026-12-21-generation-ttft.md) vòng 25 |
