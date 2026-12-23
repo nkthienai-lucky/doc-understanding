@@ -607,7 +607,6 @@ def test_failed_job_reports_a_code_not_the_exception(env):
 def test_full_queue_returns_429_and_duplicates_share_a_job(env):
     import threading
 
-
     state, client = env
     gate = threading.Event()
 
