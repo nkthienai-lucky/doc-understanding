@@ -177,3 +177,11 @@ Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở to
 - **Tiêu chí chấp nhận (đăng ký trước):** (a) `multi_chunk` đúng ≥ **26/30** (+3); (b) tổng đúng trong phạm vi ≥ 112/125; (c) từ chối đúng ≥ 24/25 theo giám khảo; (d) số câu không bám = 0. Đạt cả bốn thì khuyến nghị cấu hình này cho `/v1/answer` (`DOCU_ANSWER_CONTEXTS=8` kèm xếp hạng lại; đổi mặc định ở PR sau, nêu rõ chi phí token và độ trễ); không thì ghi kết quả âm.
 - Giới hạn: một giám khảo, một lần chạy, `dev` do model soạn; 8 đoạn tăng chi phí token ~60%.
 
+
+## Viết lại truy vấn bằng LLM (nghiên cứu độ phủ, đăng ký trước, `2026-12-23`)
+
+- **Cơ sở:** tách mệnh đề không đủ (kết quả âm ở trên); ý thứ hai/ba của câu nhiều ý và câu `rare_keyword` dùng ngôn ngữ đời thường khác thuật ngữ điều luật. Thăm dò một lần với một câu cho thấy `subq-savant-1.4:free` viết lại tốt thành 4 truy vấn bằng thuật ngữ pháp lý (nghỉ thai sản của lao động nam, trợ cấp thai sản...), nhưng mất ~19 s mỗi câu (model suy luận, ~1300 token).
+- **Cấu hình thử (duy nhất):** `bench.rewrite_eval rewrite` (một lần, `subq-savant-1.4:free`, tối đa 4 truy vấn viết lại mỗi câu, `max_tokens` 3000) rồi `evaluate`: truy xuất = câu gốc + các truy vấn viết lại, hợp nhất RRF ở 0,5 lần trọng số kênh tương ứng (đường truy xuất `extra_queries`), không xếp hạng lại, top-5; 125 câu `dev` trong phạm vi.
+- **Tiêu chí chấp nhận để xét tiếp (đăng ký trước):** (a) `multi_chunk` R@5 tăng ≥ **+0,06** và số câu phủ đủ ở top-5 tăng ≥ **+4** (so với 21/30); (b) `rare_keyword` R@5 tăng ≥ **+0,04**; (c) MRR@5 tổng không giảm quá 0,01 (khoảng tin cậy ghép cặp không nằm hoàn toàn dưới −0,01); (d) `fact`, `reasoning` R@5 mỗi loại giảm không quá 0,02. Đạt thì đo tiếp tác động lên câu trả lời và bàn cách giảm độ trễ (model nhanh hơn, chỉ áp cho câu có độ tin cậy truy xuất thấp); không đạt thì ghi kết quả âm.
+- **Chi phí/độ trễ (nêu trước, không phải tiêu chí):** thêm một lời gọi LLM ~10–20 s trước truy xuất nên **không thể bật mặc định** nếu không giảm độ trễ; câu hỏi gửi ra cổng ngoài (chỉ dữ liệu công khai trong đo thử).
+- Chỉ `dev`; không `held-out`. Vòng 1 của hướng này.

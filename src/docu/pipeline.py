@@ -64,6 +64,9 @@ class Reranker(Protocol):
     def score(self, query: str, passages: Sequence[str]) -> Sequence[float]: ...
 
 
+MAX_EXTRA_QUERIES = 4
+
+
 @dataclass(frozen=True)
 class RetrievalConfig:
     candidates: int = 50
@@ -668,7 +671,9 @@ class Retriever:
         with self.read_lock():
             return set(self.index.shard_for(principal).allowed_docs(principal))
 
-    def _cache_key(self, query: str, principal: Principal) -> tuple[str, str, str, str]:
+    def _cache_key(
+        self, query: str, principal: Principal, extra: Sequence[str] = ()
+    ) -> tuple[str, str, str, str]:
         cfg = self.config
         shape = (
             f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
@@ -678,7 +683,10 @@ class Retriever:
         )
         return (
             principal.tenant + ":" + principal.scope_hash,
-            canonical_query(query),
+            canonical_query(query)
+            + (
+                "\x1f" + "\x1f".join(canonical_query(e) for e in extra) if extra else ""
+            ),
             self.index.shard_for(principal).tenant_version(principal.tenant),
             shape + (":r" if self.reranker else ":n"),
         )
@@ -688,8 +696,12 @@ class Retriever:
         query: str,
         principal: Principal,
         run: Callable[[Callable[[], Any]], Any] = _run_here,
+        extra_queries: Sequence[str] = (),
     ) -> RetrievalResult:
+        """``extra_queries``: rewrites of the question (for example in the wording of the
+        law, produced by an LLM) searched like clauses of a multi-part question."""
         cfg = self.config
+        extra = [e for e in extra_queries if e.strip()][:MAX_EXTRA_QUERIES]
         timings: dict[str, float] = {}
         unaccented = cfg.restore_accents and is_unaccented(query)
 
@@ -697,7 +709,7 @@ class Retriever:
         with self.read_lock():
             index = self.index.shard_for(principal)
             allowed = index.allowed_docs(principal)
-            key = self._cache_key(query, principal)
+            key = self._cache_key(query, principal, extra)
             with self._cache_lock:
                 cached = self._cache.get(key) if cfg.cache_size else None
                 if cached is not None:
@@ -709,7 +721,7 @@ class Retriever:
             dense_query = (
                 index.restore_accents(query, principal.tenant) if unaccented else query
             )
-            clauses = split_query(query, cfg.multi_query)
+            clauses = [*split_query(query, cfg.multi_query), *extra]
             dense_clauses = [
                 index.restore_accents(c, principal.tenant) if unaccented else c
                 for c in clauses
@@ -727,7 +739,7 @@ class Retriever:
         with self.read_lock():
             index = self.index.shard_for(principal)  # may have changed during B
             allowed = index.allowed_docs(principal)
-            key = self._cache_key(query, principal)
+            key = self._cache_key(query, principal, extra)
             if self.vector_matmul is not None:
                 vector_ids = run(
                     partial(
