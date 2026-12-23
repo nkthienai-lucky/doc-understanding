@@ -2,7 +2,7 @@
 
 People ask "cầm sổ bảo hiểm để vay" where the law says "cầm cố sổ bảo hiểm xã hội"; the
 passage then ranks low for both the embedding and BM25 (``rare_keyword`` questions). The
-glossary (``data/legal_glossary.json``) was written from the text of the Labour Code
+glossary (``resources/legal_glossary.json``) was written from the text of the Labour Code
 45/2019/QH14 and the Social Insurance Law 41/2024/QH15 only, every ``legal`` phrase
 checked to occur verbatim in its law. A phrase of ``lay`` found in the question adds the
 entry's ``legal`` phrases as an extra query. Opt-in (``RetrievalConfig.glossary``).
@@ -17,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-DATA = Path(__file__).parent / "data" / "legal_glossary.json"
+DATA = Path(__file__).parent / "resources" / "legal_glossary.json"
 MAX_QUERIES = 4
 
 

@@ -1,0 +1,4373 @@
+[
+ {
+  "lay": [
+   "hợp đồng làm việc",
+   "giấy ký với công ty",
+   "ký hợp đồng đi làm"
+  ],
+  "legal": [
+   "hợp đồng lao động",
+   "giao kết hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 13",
+   "Điều 15"
+  ]
+ },
+ {
+  "lay": [
+   "hợp đồng bằng miệng",
+   "thỏa thuận miệng không ký giấy",
+   "nói miệng không có văn bản"
+  ],
+  "legal": [
+   "bằng lời nói",
+   "hình thức hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 14"
+  ]
+ },
+ {
+  "lay": [
+   "hợp đồng có thời hạn",
+   "hợp đồng 1 năm",
+   "hợp đồng 3 năm"
+  ],
+  "legal": [
+   "hợp đồng lao động xác định thời hạn",
+   "loại hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 20"
+  ]
+ },
+ {
+  "lay": [
+   "hợp đồng không thời hạn",
+   "hợp đồng vô thời hạn",
+   "ký hợp đồng dài hạn không kỳ hạn"
+  ],
+  "legal": [
+   "hợp đồng lao động không xác định thời hạn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 20"
+  ]
+ },
+ {
+  "lay": [
+   "hết hạn hợp đồng vẫn đi làm",
+   "hợp đồng hết hạn mà vẫn làm tiếp",
+   "hết hợp đồng không ký lại"
+  ],
+  "legal": [
+   "hợp đồng lao động hết hạn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 20"
+  ]
+ },
+ {
+  "lay": [
+   "ký hợp đồng nhiều lần liên tiếp",
+   "ký đi ký lại hợp đồng ngắn hạn"
+  ],
+  "legal": [
+   "hợp đồng lao động xác định thời hạn",
+   "không xác định thời hạn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 20"
+  ]
+ },
+ {
+  "lay": [
+   "trong hợp đồng phải ghi gì",
+   "nội dung của hợp đồng",
+   "hợp đồng gồm những mục nào"
+  ],
+  "legal": [
+   "nội dung hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 21"
+  ]
+ },
+ {
+  "lay": [
+   "phụ lục hợp đồng",
+   "tờ đính kèm hợp đồng",
+   "văn bản bổ sung hợp đồng"
+  ],
+  "legal": [
+   "phụ lục hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 22"
+  ]
+ },
+ {
+  "lay": [
+   "hợp đồng có hiệu lực từ khi nào",
+   "ngày bắt đầu hợp đồng"
+  ],
+  "legal": [
+   "hiệu lực của hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 23"
+  ]
+ },
+ {
+  "lay": [
+   "làm thử",
+   "thời gian tập sự",
+   "đi làm thử có lương không"
+  ],
+  "legal": [
+   "thử việc",
+   "thời gian thử việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 24",
+   "Điều 25"
+  ]
+ },
+ {
+  "lay": [
+   "thử việc bao lâu",
+   "thử việc tối đa mấy tháng",
+   "thử việc quá lâu"
+  ],
+  "legal": [
+   "thời gian thử việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 25"
+  ]
+ },
+ {
+  "lay": [
+   "lương thử việc",
+   "lương khi làm thử",
+   "thử việc trả bao nhiêu phần trăm lương"
+  ],
+  "legal": [
+   "tiền lương thử việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 26"
+  ]
+ },
+ {
+  "lay": [
+   "đạt thử việc",
+   "kết quả thử việc",
+   "không đạt thử việc bị đuổi"
+  ],
+  "legal": [
+   "kết thúc thời gian thử việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 27"
+  ]
+ },
+ {
+  "lay": [
+   "công ty cho làm sai việc",
+   "đổi sang việc khác",
+   "điều chuyển công việc"
+  ],
+  "legal": [
+   "chuyển người lao động làm công việc khác so với hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 29"
+  ]
+ },
+ {
+  "lay": [
+   "điều chuyển tạm thời quá 60 ngày",
+   "sếp chuyển sang việc khác trái hợp đồng"
+  ],
+  "legal": [
+   "làm công việc khác so với hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 29"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ không lương tạm thời",
+   "tạm dừng hợp đồng",
+   "bảo lưu hợp đồng đi nghĩa vụ"
+  ],
+  "legal": [
+   "tạm hoãn thực hiện hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 30",
+   "Điều 31"
+  ]
+ },
+ {
+  "lay": [
+   "đi nghĩa vụ quân sự rồi quay lại làm",
+   "đi bộ đội xong có được nhận lại"
+  ],
+  "legal": [
+   "nghĩa vụ quân sự",
+   "nhận lại người lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 30",
+   "Điều 31"
+  ]
+ },
+ {
+  "lay": [
+   "làm bán thời gian",
+   "làm part time",
+   "làm theo giờ"
+  ],
+  "legal": [
+   "làm việc không trọn thời gian"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 32"
+  ]
+ },
+ {
+  "lay": [
+   "sửa hợp đồng",
+   "đổi lương trong hợp đồng",
+   "thay đổi nội dung hợp đồng"
+  ],
+  "legal": [
+   "sửa đổi, bổ sung hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 33"
+  ]
+ },
+ {
+  "lay": [
+   "các trường hợp nghỉ việc",
+   "khi nào hợp đồng chấm dứt",
+   "hết hợp đồng"
+  ],
+  "legal": [
+   "chấm dứt hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 34"
+  ]
+ },
+ {
+  "lay": [
+   "xin nghỉ việc",
+   "tự nghỉ việc",
+   "nộp đơn nghỉ việc",
+   "nghỉ việc phải báo trước mấy ngày"
+  ],
+  "legal": [
+   "đơn phương chấm dứt hợp đồng lao động",
+   "báo trước"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 35"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ ngang không báo trước",
+   "bỏ việc đột ngột",
+   "nghỉ không cần báo trước khi bị nợ lương"
+  ],
+  "legal": [
+   "không cần báo trước"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 35"
+  ]
+ },
+ {
+  "lay": [
+   "công ty cho nghỉ việc",
+   "bị đuổi việc",
+   "công ty cho thôi việc",
+   "bị cho nghỉ"
+  ],
+  "legal": [
+   "người sử dụng lao động có quyền đơn phương chấm dứt hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "nhân viên hay nghỉ làm bị đuổi",
+   "không hoàn thành công việc bị đuổi",
+   "làm việc kém bị sa thải"
+  ],
+  "legal": [
+   "thường xuyên không hoàn thành công việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "bệnh lâu ngày bị cho nghỉ",
+   "ốm dài ngày công ty đuổi"
+  ],
+  "legal": [
+   "ốm đau, tai nạn đã điều trị",
+   "điều trị 12 tháng liên tục"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "công ty giải thể",
+   "công ty đóng cửa",
+   "công ty phá sản",
+   "doanh nghiệp ngừng hoạt động"
+  ],
+  "legal": [
+   "chấm dứt hoạt động",
+   "thiên tai, hỏa hoạn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 34",
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "cắt giảm nhân sự",
+   "sa thải hàng loạt vì kinh tế",
+   "công ty khó khăn cho nghỉ việc"
+  ],
+  "legal": [
+   "lý do kinh tế",
+   "thay đổi cơ cấu, công nghệ"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 42",
+   "Điều 44"
+  ]
+ },
+ {
+  "lay": [
+   "không được đuổi khi đang ốm",
+   "đang nghỉ thai sản bị đuổi",
+   "đang nuôi con nhỏ bị cho nghỉ"
+  ],
+  "legal": [
+   "không được thực hiện quyền đơn phương chấm dứt hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 37"
+  ]
+ },
+ {
+  "lay": [
+   "công ty đuổi trái luật",
+   "bị đuổi oan",
+   "đuổi việc sai quy định",
+   "nghỉ việc trái luật"
+  ],
+  "legal": [
+   "đơn phương chấm dứt hợp đồng lao động trái pháp luật"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 39",
+   "Điều 41"
+  ]
+ },
+ {
+  "lay": [
+   "bồi thường khi bị đuổi trái luật",
+   "được đền bù bao nhiêu khi bị đuổi",
+   "phải trả lại việc làm"
+  ],
+  "legal": [
+   "nhận người lao động trở lại làm việc",
+   "bồi thường"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 41"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ trái luật phải đền gì",
+   "nghỉ không báo trước phải bồi thường nửa tháng lương"
+  ],
+  "legal": [
+   "nghĩa vụ của người lao động khi đơn phương chấm dứt hợp đồng lao động trái pháp luật"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 40"
+  ]
+ },
+ {
+  "lay": [
+   "công ty bán lại",
+   "đổi chủ",
+   "sáp nhập công ty",
+   "chuyển nhượng doanh nghiệp"
+  ],
+  "legal": [
+   "thay đổi cơ cấu",
+   "chia, tách, hợp nhất, sáp nhập"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 42",
+   "Điều 43"
+  ]
+ },
+ {
+  "lay": [
+   "công ty đổi chủ sở hữu thì nhân viên ra sao",
+   "phương án cho nhân viên khi sáp nhập"
+  ],
+  "legal": [
+   "phương án sử dụng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 44"
+  ]
+ },
+ {
+  "lay": [
+   "báo trước khi nghỉ việc",
+   "thông báo nghỉ việc",
+   "bao nhiêu ngày báo trước"
+  ],
+  "legal": [
+   "thời hạn báo trước",
+   "thông báo chấm dứt hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 35",
+   "Điều 45"
+  ]
+ },
+ {
+  "lay": [
+   "tiền thôi việc",
+   "tiền hỗ trợ khi nghỉ việc",
+   "làm lâu năm nghỉ được đền gì"
+  ],
+  "legal": [
+   "trợ cấp thôi việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 46"
+  ]
+ },
+ {
+  "lay": [
+   "cách tính trợ cấp thôi việc",
+   "nửa tháng lương mỗi năm làm việc",
+   "tiền thôi việc tính thế nào"
+  ],
+  "legal": [
+   "mỗi năm làm việc được trợ cấp một nửa tháng tiền lương"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 46"
+  ]
+ },
+ {
+  "lay": [
+   "tiền mất việc",
+   "tiền đền khi công ty cắt giảm",
+   "trợ cấp khi bị mất việc do công ty đổi công nghệ"
+  ],
+  "legal": [
+   "trợ cấp mất việc làm"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 47"
+  ]
+ },
+ {
+  "lay": [
+   "công ty phải thanh toán gì khi nghỉ việc",
+   "trả lương sau khi nghỉ",
+   "chốt sổ khi nghỉ việc",
+   "trả sổ bảo hiểm khi nghỉ"
+  ],
+  "legal": [
+   "trách nhiệm khi chấm dứt hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 48"
+  ]
+ },
+ {
+  "lay": [
+   "hợp đồng không có giá trị",
+   "ký hợp đồng sai luật",
+   "hợp đồng bị tuyên vô hiệu"
+  ],
+  "legal": [
+   "hợp đồng lao động vô hiệu"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 49",
+   "Điều 50",
+   "Điều 51"
+  ]
+ },
+ {
+  "lay": [
+   "công ty cho thuê nhân sự",
+   "lao động thuê qua trung gian",
+   "đi làm qua công ty môi giới",
+   "lao động phái cử"
+  ],
+  "legal": [
+   "cho thuê lại lao động",
+   "người lao động thuê lại"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 52",
+   "Điều 54",
+   "Điều 58"
+  ]
+ },
+ {
+  "lay": [
+   "công ty đào tạo rồi bắt đền tiền",
+   "học nghề xong phải làm cho công ty",
+   "bồi hoàn chi phí đào tạo",
+   "nghỉ việc phải trả tiền học"
+  ],
+  "legal": [
+   "chi phí đào tạo",
+   "hợp đồng đào tạo nghề"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 62",
+   "Điều 60"
+  ]
+ },
+ {
+  "lay": [
+   "tập nghề",
+   "học việc",
+   "đi học nghề ở công ty"
+  ],
+  "legal": [
+   "học nghề, tập nghề"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 61"
+  ]
+ },
+ {
+  "lay": [
+   "đối thoại với công ty",
+   "họp với sếp về quyền lợi",
+   "họp người lao động hàng năm"
+  ],
+  "legal": [
+   "đối thoại tại nơi làm việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 63",
+   "Điều 64"
+  ]
+ },
+ {
+  "lay": [
+   "thỏa ước",
+   "thương lượng với công ty tập thể",
+   "thương lượng lương tập thể"
+  ],
+  "legal": [
+   "thương lượng tập thể",
+   "thỏa ước lao động tập thể"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 65",
+   "Điều 75"
+  ]
+ },
+ {
+  "lay": [
+   "quy định riêng của công ty",
+   "nội quy công ty",
+   "quy chế công ty",
+   "nội quy làm việc"
+  ],
+  "legal": [
+   "nội quy lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 118",
+   "Điều 119"
+  ]
+ },
+ {
+  "lay": [
+   "lương hằng tháng",
+   "tiền công",
+   "thu nhập hàng tháng của công nhân"
+  ],
+  "legal": [
+   "tiền lương",
+   "mức lương theo công việc hoặc chức danh"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 90"
+  ]
+ },
+ {
+  "lay": [
+   "lương tối thiểu",
+   "lương cơ bản thấp nhất",
+   "mức lương thấp nhất được trả",
+   "lương vùng"
+  ],
+  "legal": [
+   "mức lương tối thiểu"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 91"
+  ]
+ },
+ {
+  "lay": [
+   "thang lương bảng lương",
+   "bậc lương",
+   "định mức công việc"
+  ],
+  "legal": [
+   "thang lương, bảng lương",
+   "định mức lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 93"
+  ]
+ },
+ {
+  "lay": [
+   "công ty trả lương thế nào",
+   "trả lương đầy đủ đúng hạn",
+   "nguyên tắc trả lương"
+  ],
+  "legal": [
+   "nguyên tắc trả lương",
+   "trả lương"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 94",
+   "Điều 95"
+  ]
+ },
+ {
+  "lay": [
+   "trả lương bằng tiền mặt hay chuyển khoản",
+   "nhận lương qua thẻ ngân hàng",
+   "lương trả bằng ngoại tệ"
+  ],
+  "legal": [
+   "hình thức trả lương",
+   "tài khoản cá nhân của người lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 96"
+  ]
+ },
+ {
+  "lay": [
+   "lương theo ngày giờ",
+   "lương khoán",
+   "lương theo sản phẩm",
+   "lương tháng tuần"
+  ],
+  "legal": [
+   "lương theo thời gian",
+   "lương theo sản phẩm",
+   "hoặc khoán"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 96"
+  ]
+ },
+ {
+  "lay": [
+   "kỳ trả lương",
+   "bao lâu trả lương một lần",
+   "ngày phát lương",
+   "trả lương chậm"
+  ],
+  "legal": [
+   "kỳ hạn trả lương"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 97"
+  ]
+ },
+ {
+  "lay": [
+   "nợ lương",
+   "công ty chậm lương",
+   "không trả lương đúng hạn",
+   "trễ lương 15 ngày"
+  ],
+  "legal": [
+   "trả lương chậm",
+   "trả lương đúng hạn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 97",
+   "Điều 35"
+  ]
+ },
+ {
+  "lay": [
+   "tăng ca được trả bao nhiêu",
+   "lương tăng ca",
+   "lương làm thêm",
+   "lương làm đêm",
+   "làm ngày lễ được mấy lần lương"
+  ],
+  "legal": [
+   "tiền lương làm thêm giờ",
+   "làm việc vào ban đêm"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 98"
+  ]
+ },
+ {
+  "lay": [
+   "ngừng việc lương thế nào",
+   "công ty cho nghỉ chờ việc có lương không",
+   "nghỉ vì mất điện nước",
+   "tạm nghỉ do lỗi công ty"
+  ],
+  "legal": [
+   "tiền lương ngừng việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 99"
+  ]
+ },
+ {
+  "lay": [
+   "lương qua cai thầu",
+   "đội trưởng giữ tiền công",
+   "người đứng đầu nhóm nhận thầu"
+  ],
+  "legal": [
+   "người cai thầu"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 100"
+  ]
+ },
+ {
+  "lay": [
+   "ứng lương",
+   "xin tạm ứng",
+   "vay lương trước",
+   "ứng trước tiền công"
+  ],
+  "legal": [
+   "tạm ứng tiền lương"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 101"
+  ]
+ },
+ {
+  "lay": [
+   "trừ lương",
+   "bị phạt trừ tiền",
+   "công ty trừ lương vì làm hỏng đồ",
+   "khấu trừ vào lương",
+   "tối đa trừ bao nhiêu lương"
+  ],
+  "legal": [
+   "khấu trừ tiền lương"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 102"
+  ]
+ },
+ {
+  "lay": [
+   "phụ cấp",
+   "tăng lương định kỳ",
+   "nâng bậc",
+   "trợ cấp ăn trưa đi lại"
+  ],
+  "legal": [
+   "nâng lương",
+   "phụ cấp",
+   "nâng bậc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 103"
+  ]
+ },
+ {
+  "lay": [
+   "thưởng tết",
+   "tháng 13",
+   "thưởng cuối năm",
+   "thưởng hiệu quả",
+   "tiền thưởng"
+  ],
+  "legal": [
+   "thưởng",
+   "quy chế thưởng"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 104"
+  ]
+ },
+ {
+  "lay": [
+   "làm mấy tiếng một ngày",
+   "làm việc 8 tiếng",
+   "làm 48 giờ một tuần",
+   "giờ làm việc"
+  ],
+  "legal": [
+   "thời giờ làm việc bình thường"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 105"
+  ]
+ },
+ {
+  "lay": [
+   "làm ca đêm",
+   "làm từ 10 giờ tối đến 6 giờ sáng",
+   "tiền ca đêm"
+  ],
+  "legal": [
+   "giờ làm việc ban đêm"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 106",
+   "Điều 98"
+  ]
+ },
+ {
+  "lay": [
+   "tăng ca",
+   "làm thêm giờ",
+   "làm ngoài giờ",
+   "làm OT",
+   "làm thêm tối đa bao nhiêu giờ"
+  ],
+  "legal": [
+   "làm thêm giờ"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 107"
+  ]
+ },
+ {
+  "lay": [
+   "tăng ca 300 giờ",
+   "tăng ca đặc biệt cứu hộ",
+   "làm thêm khi thiên tai",
+   "bắt tăng ca khẩn cấp"
+  ],
+  "legal": [
+   "làm thêm giờ trong trường hợp đặc biệt"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 108"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ giữa giờ",
+   "giờ ăn trưa",
+   "nghỉ giải lao",
+   "nghỉ 30 phút giữa ca"
+  ],
+  "legal": [
+   "nghỉ trong giờ làm việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 109"
+  ]
+ },
+ {
+  "lay": [
+   "đổi ca nghỉ",
+   "nghỉ khi đổi ca",
+   "nghỉ giữa các ca"
+  ],
+  "legal": [
+   "nghỉ chuyển ca"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 110"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ cuối tuần",
+   "nghỉ thứ bảy chủ nhật",
+   "một ngày nghỉ mỗi tuần",
+   "làm cả tuần không nghỉ"
+  ],
+  "legal": [
+   "nghỉ hằng tuần"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 111"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ lễ",
+   "nghỉ tết",
+   "nghỉ 2/9",
+   "nghỉ giỗ tổ",
+   "nghỉ quốc khánh",
+   "nghỉ tết âm lịch mấy ngày",
+   "ngày lễ trùng cuối tuần nghỉ bù"
+  ],
+  "legal": [
+   "nghỉ lễ, tết",
+   "ngày nghỉ lễ"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 112"
+  ]
+ },
+ {
+  "lay": [
+   "phép năm",
+   "nghỉ phép",
+   "12 ngày phép",
+   "ngày nghỉ có lương hàng năm"
+  ],
+  "legal": [
+   "nghỉ hằng năm"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 113"
+  ]
+ },
+ {
+  "lay": [
+   "phép năm cộng thêm theo thâm niên",
+   "làm 5 năm được thêm ngày phép",
+   "làm lâu năm thêm phép"
+  ],
+  "legal": [
+   "tăng thêm theo thâm niên làm việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 114"
+  ]
+ },
+ {
+  "lay": [
+   "phép năm chưa dùng hết",
+   "tiền phép năm",
+   "thanh toán ngày phép chưa nghỉ",
+   "nghỉ phép dồn"
+  ],
+  "legal": [
+   "thanh toán tiền lương cho những ngày chưa nghỉ"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 113"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ cưới",
+   "nghỉ đám tang",
+   "nghỉ khi cha mẹ mất",
+   "con kết hôn xin nghỉ",
+   "nghỉ việc riêng có lương"
+  ],
+  "legal": [
+   "nghỉ việc riêng",
+   "Kết hôn: nghỉ 03 ngày"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 115"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ không lương",
+   "xin nghỉ không hưởng lương",
+   "nghỉ không lương thỏa thuận với sếp"
+  ],
+  "legal": [
+   "nghỉ không hưởng lương"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 115"
+  ]
+ },
+ {
+  "lay": [
+   "làm nghề độc hại giờ làm",
+   "giờ làm của thủy thủ tàu",
+   "phi công làm việc",
+   "làm việc ở hầm mỏ giờ làm",
+   "nghề đặc biệt giờ nghỉ"
+  ],
+  "legal": [
+   "thời giờ làm việc, thời giờ nghỉ ngơi đối với người làm công việc có tính chất đặc biệt"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 116"
+  ]
+ },
+ {
+  "lay": [
+   "bị kỷ luật",
+   "xử lý nhân viên vi phạm",
+   "phạt nhân viên",
+   "kỷ luật nhân viên"
+  ],
+  "legal": [
+   "kỷ luật lao động",
+   "xử lý kỷ luật lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 117",
+   "Điều 122"
+  ]
+ },
+ {
+  "lay": [
+   "khiển trách",
+   "cảnh cáo bằng miệng",
+   "hạ bậc lương",
+   "cách chức"
+  ],
+  "legal": [
+   "khiển trách",
+   "kéo dài thời hạn nâng lương không quá 06 tháng",
+   "cách chức"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 124"
+  ]
+ },
+ {
+  "lay": [
+   "đuổi việc vì ăn cắp",
+   "sa thải",
+   "bị đuổi vì đánh nhau",
+   "trộm cắp tại nơi làm việc",
+   "tham ô"
+  ],
+  "legal": [
+   "sa thải",
+   "trộm cắp, tham ô, đánh bạc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 125"
+  ]
+ },
+ {
+  "lay": [
+   "tự ý nghỉ 5 ngày liên tục",
+   "bỏ việc 5 ngày bị đuổi",
+   "nghỉ không phép nhiều ngày",
+   "tự ý bỏ việc"
+  ],
+  "legal": [
+   "tự ý bỏ việc",
+   "05 ngày cộng dồn trong thời hạn 30 ngày"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 125"
+  ]
+ },
+ {
+  "lay": [
+   "đi làm say rượu",
+   "tiết lộ bí mật kinh doanh",
+   "quấy rối tình dục ở công ty",
+   "đánh bạc nơi làm việc"
+  ],
+  "legal": [
+   "tiết lộ bí mật kinh doanh",
+   "quấy rối tình dục"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 125"
+  ]
+ },
+ {
+  "lay": [
+   "họp xét kỷ luật",
+   "trình tự xử kỷ luật",
+   "quy trình kỷ luật",
+   "người bị kỷ luật có được cãi không"
+  ],
+  "legal": [
+   "trình tự, thủ tục xử lý kỷ luật lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 122"
+  ]
+ },
+ {
+  "lay": [
+   "thời hạn xử lý kỷ luật",
+   "quá hạn mới xử kỷ luật",
+   "hết thời hiệu kỷ luật",
+   "vi phạm lâu rồi còn phạt được không"
+  ],
+  "legal": [
+   "thời hiệu xử lý kỷ luật lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 123"
+  ]
+ },
+ {
+  "lay": [
+   "xóa án kỷ luật",
+   "hết hạn kỷ luật",
+   "giảm thời hạn kỷ luật"
+  ],
+  "legal": [
+   "xóa kỷ luật",
+   "giảm thời hạn chấp hành kỷ luật lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 126"
+  ]
+ },
+ {
+  "lay": [
+   "không được phạt tiền nhân viên",
+   "cấm phạt vì đang ốm",
+   "cấm kỷ luật nhân viên đang nghỉ phép",
+   "xử kỷ luật khi đang mang thai"
+  ],
+  "legal": [
+   "các hành vi bị nghiêm cấm khi xử lý kỷ luật lao động",
+   "mang thai"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 127"
+  ]
+ },
+ {
+  "lay": [
+   "cho nghỉ chờ điều tra",
+   "đình chỉ công việc",
+   "tạm nghỉ để xem xét kỷ luật",
+   "bị đình chỉ có được lương không"
+  ],
+  "legal": [
+   "tạm đình chỉ công việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 128"
+  ]
+ },
+ {
+  "lay": [
+   "đền bù khi làm hỏng đồ",
+   "làm mất tài sản công ty phải bồi thường",
+   "làm hỏng máy móc",
+   "bồi thường thiệt hại cho công ty"
+  ],
+  "legal": [
+   "bồi thường thiệt hại",
+   "trách nhiệm bồi thường"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 129",
+   "Điều 130"
+  ]
+ },
+ {
+  "lay": [
+   "khiếu nại bị phạt",
+   "khiếu nại quyết định kỷ luật",
+   "kiện quyết định sa thải"
+  ],
+  "legal": [
+   "khiếu nại về kỷ luật lao động",
+   "trách nhiệm vật chất"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 131"
+  ]
+ },
+ {
+  "lay": [
+   "an toàn lao động",
+   "vệ sinh an toàn khi làm việc",
+   "bảo hộ lao động"
+  ],
+  "legal": [
+   "an toàn, vệ sinh lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 132",
+   "Điều 134"
+  ]
+ },
+ {
+  "lay": [
+   "trang bị bảo hộ",
+   "quần áo bảo hộ",
+   "mũ nón găng tay giày bảo hộ",
+   "đồ bảo hộ công ty phát"
+  ],
+  "legal": [
+   "biện pháp bảo đảm an toàn, vệ sinh lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 136",
+   "Điều 6"
+  ]
+ },
+ {
+  "lay": [
+   "công việc nặng nhọc độc hại",
+   "làm nghề nguy hiểm",
+   "môi trường độc hại",
+   "phụ cấp độc hại"
+  ],
+  "legal": [
+   "nặng nhọc, độc hại, nguy hiểm"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 136",
+   "Điều 142"
+  ]
+ },
+ {
+  "lay": [
+   "tai nạn khi đang làm",
+   "bị thương trong giờ làm",
+   "công ty bồi thường tai nạn",
+   "bệnh do nghề nghiệp"
+  ],
+  "legal": [
+   "tai nạn lao động",
+   "bệnh nghề nghiệp"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 132",
+   "Điều 136"
+  ]
+ },
+ {
+  "lay": [
+   "từ chối làm việc nguy hiểm",
+   "có nguy cơ mất an toàn thì được không làm",
+   "dừng làm khi có nguy hiểm"
+  ],
+  "legal": [
+   "Từ chối làm việc nếu có nguy cơ"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 5"
+  ]
+ },
+ {
+  "lay": [
+   "mang bầu có bị đuổi không",
+   "đang có thai công ty cho nghỉ",
+   "đang có bầu",
+   "phụ nữ mang thai"
+  ],
+  "legal": [
+   "lao động nữ mang thai",
+   "bảo vệ thai sản"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 137",
+   "Điều 138"
+  ]
+ },
+ {
+  "lay": [
+   "xin nghỉ dưỡng thai",
+   "mang thai làm việc nặng bị chuyển việc",
+   "bác sĩ cho nghỉ dưỡng thai"
+  ],
+  "legal": [
+   "tạm hoãn hợp đồng lao động",
+   "cơ sở khám bệnh, chữa bệnh có thẩm quyền chỉ định"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 138"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ đẻ",
+   "nghỉ sinh",
+   "nghỉ thai sản 6 tháng",
+   "sinh con nghỉ bao lâu"
+  ],
+  "legal": [
+   "nghỉ thai sản",
+   "thời gian nghỉ thai sản"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 139"
+  ]
+ },
+ {
+  "lay": [
+   "đi làm lại sau sinh",
+   "hết thai sản nhận lại việc",
+   "quay lại công ty sau khi sinh",
+   "trở lại làm việc sau khi nghỉ đẻ"
+  ],
+  "legal": [
+   "bảo đảm việc làm cho lao động nghỉ thai sản"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 140"
+  ]
+ },
+ {
+  "lay": [
+   "đang cho con bú",
+   "nuôi con nhỏ dưới 12 tháng",
+   "nghỉ 60 phút mỗi ngày",
+   "giờ cho con bú",
+   "làm việc khi đang nuôi con nhỏ"
+  ],
+  "legal": [
+   "nuôi con dưới 12 tháng tuổi",
+   "60 phút"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 137"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ khi đến kỳ kinh nguyệt",
+   "phụ nữ nghỉ hành kinh",
+   "30 phút mỗi ngày trong kỳ kinh"
+  ],
+  "legal": [
+   "trong thời gian hành kinh"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 137"
+  ]
+ },
+ {
+  "lay": [
+   "con ốm mẹ nghỉ",
+   "nhà trẻ mẫu giáo cho con",
+   "trợ cấp gửi con",
+   "hỗ trợ nhà trẻ"
+  ],
+  "legal": [
+   "nhà trẻ, lớp mẫu giáo",
+   "chăm sóc con ốm đau, thai sản"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 141"
+  ]
+ },
+ {
+  "lay": [
+   "công việc cấm phụ nữ",
+   "phụ nữ không được làm nghề nào",
+   "nghề cấm lao động nữ"
+  ],
+  "legal": [
+   "nghề, công việc có ảnh hưởng xấu tới chức năng sinh sản và nuôi con"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 142"
+  ]
+ },
+ {
+  "lay": [
+   "bình đẳng giới",
+   "nam nữ bình đẳng trong công việc",
+   "phân biệt đối xử nơi làm việc",
+   "phân biệt nam nữ"
+  ],
+  "legal": [
+   "bình đẳng giới",
+   "phân biệt đối xử"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 135",
+   "Điều 8"
+  ]
+ },
+ {
+  "lay": [
+   "thuê trẻ em đi làm",
+   "con em 15 tuổi đi làm",
+   "thiếu niên làm việc",
+   "lao động dưới 18 tuổi",
+   "học sinh đi làm thêm"
+  ],
+  "legal": [
+   "người lao động chưa thành niên",
+   "người chưa đủ 15 tuổi"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 143",
+   "Điều 145"
+  ]
+ },
+ {
+  "lay": [
+   "tuổi tối thiểu đi làm",
+   "bao nhiêu tuổi được đi làm",
+   "đủ 15 tuổi mới đi làm"
+  ],
+  "legal": [
+   "người chưa đủ 15 tuổi",
+   "đủ 15 tuổi"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 144",
+   "Điều 145"
+  ]
+ },
+ {
+  "lay": [
+   "học sinh làm thêm mấy giờ",
+   "giờ làm của trẻ vị thành niên",
+   "làm tối đa 8 giờ một ngày dưới 15 tuổi"
+  ],
+  "legal": [
+   "thời giờ làm việc của người chưa thành niên"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 146"
+  ]
+ },
+ {
+  "lay": [
+   "người già đi làm",
+   "làm việc sau tuổi hưu",
+   "nghỉ hưu rồi đi làm lại",
+   "đã về hưu làm thêm",
+   "người cao tuổi làm việc"
+  ],
+  "legal": [
+   "người lao động cao tuổi"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 148",
+   "Điều 149"
+  ]
+ },
+ {
+  "lay": [
+   "đi xuất khẩu lao động",
+   "làm việc ở nước ngoài",
+   "đi làm nước ngoài"
+  ],
+  "legal": [
+   "người lao động Việt Nam đi làm việc ở nước ngoài"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 150"
+  ]
+ },
+ {
+  "lay": [
+   "người nước ngoài làm việc ở Việt Nam",
+   "tuyển lao động ngoại",
+   "giấy phép lao động",
+   "làm giấy phép lao động cho người nước ngoài",
+   "thẻ làm việc"
+  ],
+  "legal": [
+   "giấy phép lao động",
+   "người lao động nước ngoài làm việc tại Việt Nam"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 151",
+   "Điều 152",
+   "Điều 155"
+  ]
+ },
+ {
+  "lay": [
+   "người nước ngoài không cần giấy phép",
+   "miễn giấy phép lao động"
+  ],
+  "legal": [
+   "không thuộc diện cấp giấy phép lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 154"
+  ]
+ },
+ {
+  "lay": [
+   "giấy phép lao động hết hạn",
+   "thu hồi giấy phép lao động",
+   "gia hạn giấy phép lao động",
+   "cấp lại giấy phép"
+  ],
+  "legal": [
+   "giấy phép lao động hết hiệu lực",
+   "gia hạn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 156",
+   "Điều 157"
+  ]
+ },
+ {
+  "lay": [
+   "người khuyết tật đi làm",
+   "tuyển người tàn tật",
+   "lao động khuyết tật",
+   "người khiếm thị đi làm"
+  ],
+  "legal": [
+   "lao động là người khuyết tật"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 158",
+   "Điều 159"
+  ]
+ },
+ {
+  "lay": [
+   "giúp việc nhà",
+   "thuê osin",
+   "người ở",
+   "làm thuê trông trẻ",
+   "bảo mẫu tại gia",
+   "người giúp việc gia đình hợp đồng"
+  ],
+  "legal": [
+   "lao động là người giúp việc gia đình"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 161",
+   "Điều 162",
+   "Điều 163"
+  ]
+ },
+ {
+  "lay": [
+   "diễn viên ca sĩ",
+   "cầu thủ vận động viên",
+   "nghệ sĩ hợp đồng",
+   "người làm nghệ thuật"
+  ],
+  "legal": [
+   "nghệ thuật, thể dục, thể thao"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 166"
+  ]
+ },
+ {
+  "lay": [
+   "làm việc ở nhà",
+   "nhận hàng về làm",
+   "gia công tại nhà",
+   "làm hàng về nhà"
+  ],
+  "legal": [
+   "công việc về làm tại nhà"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 167"
+  ]
+ },
+ {
+  "lay": [
+   "tuổi nghỉ hưu",
+   "tuổi về hưu",
+   "nam 62 nữ 60",
+   "bao nhiêu tuổi được nghỉ hưu",
+   "về hưu sớm"
+  ],
+  "legal": [
+   "tuổi nghỉ hưu"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 169"
+  ]
+ },
+ {
+  "lay": [
+   "công đoàn",
+   "lập nghiệp đoàn",
+   "tổ chức bảo vệ người lao động",
+   "ra nhập công đoàn",
+   "hội đại diện công nhân"
+  ],
+  "legal": [
+   "tổ chức đại diện người lao động",
+   "công đoàn cơ sở"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 170",
+   "Điều 172"
+  ]
+ },
+ {
+  "lay": [
+   "công ty cấm vào công đoàn",
+   "phân biệt người tham gia công đoàn",
+   "sa thải cán bộ công đoàn"
+  ],
+  "legal": [
+   "phân biệt đối xử",
+   "can thiệp"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 175",
+   "Điều 176"
+  ]
+ },
+ {
+  "lay": [
+   "chủ tịch công đoàn bị đuổi",
+   "cán bộ công đoàn nghỉ việc công đoàn",
+   "ban lãnh đạo công đoàn không bị chuyển việc"
+  ],
+  "legal": [
+   "thành viên ban lãnh đạo"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 173",
+   "Điều 176"
+  ]
+ },
+ {
+  "lay": [
+   "tranh chấp với công ty",
+   "kiện công ty",
+   "khởi kiện sếp",
+   "bất đồng với chủ",
+   "khiếu kiện lao động"
+  ],
+  "legal": [
+   "tranh chấp lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 179",
+   "Điều 187"
+  ]
+ },
+ {
+  "lay": [
+   "hòa giải với công ty",
+   "nhờ người hòa giải",
+   "gặp hòa giải viên",
+   "hòa giải lao động"
+  ],
+  "legal": [
+   "hòa giải viên lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 184",
+   "Điều 188"
+  ]
+ },
+ {
+  "lay": [
+   "hội đồng trọng tài",
+   "trọng tài lao động",
+   "phân xử tranh chấp"
+  ],
+  "legal": [
+   "Hội đồng trọng tài lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 185",
+   "Điều 189"
+  ]
+ },
+ {
+  "lay": [
+   "kiện ra tòa lao động",
+   "thời hạn khởi kiện công ty",
+   "hết thời hiệu kiện",
+   "kiện sau bao lâu",
+   "thời gian được kiện"
+  ],
+  "legal": [
+   "thời hiệu yêu cầu giải quyết tranh chấp lao động cá nhân"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 190"
+  ]
+ },
+ {
+  "lay": [
+   "tòa án giải quyết tranh chấp",
+   "gửi đơn lên tòa",
+   "nộp đơn tòa án nhân dân"
+  ],
+  "legal": [
+   "Tòa án",
+   "tranh chấp lao động cá nhân"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 187"
+  ]
+ },
+ {
+  "lay": [
+   "tranh chấp tập thể",
+   "nhiều công nhân cùng khiếu nại",
+   "cả xưởng cùng đòi quyền lợi"
+  ],
+  "legal": [
+   "tranh chấp lao động tập thể"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 191",
+   "Điều 195"
+  ]
+ },
+ {
+  "lay": [
+   "đình công",
+   "công nhân ngừng làm đồng loạt",
+   "bãi công",
+   "nghỉ tập thể phản đối"
+  ],
+  "legal": [
+   "đình công"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 198",
+   "Điều 199"
+  ]
+ },
+ {
+  "lay": [
+   "đình công hợp pháp",
+   "khi nào được đình công",
+   "điều kiện để đình công"
+  ],
+  "legal": [
+   "trường hợp người lao động có quyền đình công"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 199"
+  ]
+ },
+ {
+  "lay": [
+   "đình công trái luật",
+   "đình công không đúng quy trình",
+   "bãi công tự phát"
+  ],
+  "legal": [
+   "đình công bất hợp pháp"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 204",
+   "Điều 211"
+  ]
+ },
+ {
+  "lay": [
+   "lương khi đình công",
+   "có lương không khi đình công",
+   "tiền công những ngày đình công"
+  ],
+  "legal": [
+   "tiền lương và các quyền lợi hợp pháp khác của người lao động trong thời gian đình công"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 207"
+  ]
+ },
+ {
+  "lay": [
+   "đóng cửa nhà máy tạm thời",
+   "công ty đóng cửa khi đình công",
+   "khóa cổng xưởng"
+  ],
+  "legal": [
+   "đóng cửa tạm thời nơi làm việc"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 205",
+   "Điều 206"
+  ]
+ },
+ {
+  "lay": [
+   "thanh tra lao động",
+   "thanh tra đến công ty",
+   "khiếu nại lên thanh tra",
+   "tố cáo công ty vi phạm"
+  ],
+  "legal": [
+   "thanh tra lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 214",
+   "Điều 216"
+  ]
+ },
+ {
+  "lay": [
+   "phạt công ty vi phạm luật lao động",
+   "xử phạt hành chính",
+   "mức phạt vi phạm lao động"
+  ],
+  "legal": [
+   "xử lý vi phạm"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 217"
+  ]
+ },
+ {
+  "lay": [
+   "tuyển dụng nhân viên",
+   "tìm việc làm",
+   "công ty tuyển người",
+   "tuyển người vào làm"
+  ],
+  "legal": [
+   "tuyển dụng lao động",
+   "việc làm"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 9",
+   "Điều 11"
+  ]
+ },
+ {
+  "lay": [
+   "giữ bằng gốc",
+   "công ty giữ giấy tờ tùy thân",
+   "bắt đặt cọc khi vào làm",
+   "thu tiền đặt cọc",
+   "giữ chứng chỉ gốc"
+  ],
+  "legal": [
+   "giữ bản chính giấy tờ tùy thân",
+   "biện pháp bảo đảm bằng tiền hoặc tài sản khác"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 17"
+  ]
+ },
+ {
+  "lay": [
+   "công ty hỏi chuyện riêng khi phỏng vấn",
+   "khai báo khi xin việc",
+   "khai thông tin sai lúc xin việc"
+  ],
+  "legal": [
+   "cung cấp thông tin khi giao kết hợp đồng lao động",
+   "Nghĩa vụ cung cấp thông tin"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 16"
+  ]
+ },
+ {
+  "lay": [
+   "làm hai công ty cùng lúc",
+   "làm thêm công ty khác",
+   "đi làm hai nơi",
+   "ký hai hợp đồng"
+  ],
+  "legal": [
+   "giao kết nhiều hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 19"
+  ]
+ },
+ {
+  "lay": [
+   "ai ký hợp đồng thay công ty",
+   "người ký hợp đồng",
+   "ủy quyền ký hợp đồng",
+   "giám đốc chi nhánh ký"
+  ],
+  "legal": [
+   "thẩm quyền giao kết hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 18"
+  ]
+ },
+ {
+  "lay": [
+   "cưỡng bức lao động",
+   "ép làm việc",
+   "lao động cưỡng bức",
+   "bắt làm không lương",
+   "buôn người ép làm việc"
+  ],
+  "legal": [
+   "cưỡng bức lao động",
+   "ngược đãi người lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 8",
+   "Điều 3"
+  ]
+ },
+ {
+  "lay": [
+   "quấy rối",
+   "bạo lực nơi làm việc",
+   "bị chửi mắng nơi làm việc",
+   "bị sếp xúc phạm",
+   "bạo lực"
+  ],
+  "legal": [
+   "quấy rối tình dục tại nơi làm việc",
+   "bạo lực"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 8",
+   "Điều 125"
+  ]
+ },
+ {
+  "lay": [
+   "quyền của người đi làm",
+   "nhân viên có quyền gì",
+   "nghĩa vụ của công nhân"
+  ],
+  "legal": [
+   "quyền và nghĩa vụ của người lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 5"
+  ]
+ },
+ {
+  "lay": [
+   "quyền của chủ doanh nghiệp",
+   "chủ công ty có quyền gì",
+   "sếp được làm gì"
+  ],
+  "legal": [
+   "quyền và nghĩa vụ của người sử dụng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 6"
+  ]
+ },
+ {
+  "lay": [
+   "sổ quản lý lao động",
+   "sổ nhân sự",
+   "danh sách nhân viên nộp cho cơ quan"
+  ],
+  "legal": [
+   "sổ quản lý lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 12"
+  ]
+ },
+ {
+  "lay": [
+   "học nghề cho người lao động",
+   "nâng cao tay nghề",
+   "bồi dưỡng kỹ năng"
+  ],
+  "legal": [
+   "đào tạo nghề nghiệp và phát triển kỹ năng nghề"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 59",
+   "Điều 60"
+  ]
+ },
+ {
+  "lay": [
+   "chủ nhà thuê người làm vườn",
+   "cá nhân thuê người làm việc",
+   "hộ kinh doanh thuê nhân viên"
+  ],
+  "legal": [
+   "hộ gia đình",
+   "cá nhân có thuê mướn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 2",
+   "Điều 218"
+  ]
+ },
+ {
+  "lay": [
+   "giám đốc có phải là người lao động không",
+   "người quản lý doanh nghiệp",
+   "nhân viên quản lý lương"
+  ],
+  "legal": [
+   "người quản lý doanh nghiệp",
+   "người lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 3",
+   "Điều 93"
+  ]
+ },
+ {
+  "lay": [
+   "công nhân thời vụ",
+   "làm việc theo mùa vụ",
+   "hợp đồng thời vụ",
+   "làm công việc tạm thời dưới 12 tháng"
+  ],
+  "legal": [
+   "mùa vụ",
+   "dưới 12 tháng"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 20"
+  ]
+ },
+ {
+  "lay": [
+   "thời gian tập sự có đóng bảo hiểm không",
+   "thử việc có được đóng bảo hiểm xã hội"
+  ],
+  "legal": [
+   "thử việc",
+   "hợp đồng lao động"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 24",
+   "Điều 26"
+  ]
+ },
+ {
+  "lay": [
+   "thông báo hết hạn hợp đồng",
+   "30 ngày trước khi hết hạn",
+   "báo trước khi hợp đồng hết hạn"
+  ],
+  "legal": [
+   "hết hạn hợp đồng lao động",
+   "thông báo bằng văn bản"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 20",
+   "Điều 45"
+  ]
+ },
+ {
+  "lay": [
+   "thôi việc vì ốm",
+   "nghỉ vì sức khỏe",
+   "đau ốm xin nghỉ việc",
+   "nghỉ vì mang thai"
+  ],
+  "legal": [
+   "đơn phương chấm dứt hợp đồng lao động",
+   "mang thai"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 35",
+   "Điều 138"
+  ]
+ },
+ {
+  "lay": [
+   "cho nghỉ việc vì nghĩa vụ",
+   "hết thời gian hưởng bảo hiểm thất nghiệp",
+   "bảo hiểm thất nghiệp khi nghỉ việc"
+  ],
+  "legal": [
+   "bảo hiểm thất nghiệp"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 168"
+  ]
+ },
+ {
+  "lay": [
+   "dịch bệnh covid",
+   "nghỉ do dịch",
+   "thiên tai dịch bệnh cho nghỉ việc"
+  ],
+  "legal": [
+   "dịch bệnh nguy hiểm",
+   "thiên tai, hỏa hoạn"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 34",
+   "Điều 42"
+  ]
+ },
+ {
+  "lay": [
+   "công ty cấp giấy xác nhận",
+   "xác nhận quá trình làm việc",
+   "giấy xác nhận làm ở công ty",
+   "cấp lại giấy tờ khi nghỉ"
+  ],
+  "legal": [
+   "giấy xác nhận",
+   "xác nhận thời gian đóng bảo hiểm xã hội"
+  ],
+  "law": "BLLD",
+  "articles": [
+   "Điều 48"
+  ]
+ },
+ {
+  "lay": [
+   "bảo hiểm xã hội bắt buộc",
+   "đóng bảo hiểm bắt buộc",
+   "công ty phải đóng bảo hiểm cho mình"
+  ],
+  "legal": [
+   "bảo hiểm xã hội bắt buộc"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2",
+   "Điều 30"
+  ]
+ },
+ {
+  "lay": [
+   "bảo hiểm tự nguyện",
+   "đóng bảo hiểm tự do",
+   "đóng bảo hiểm tự nguyện cho nông dân",
+   "lao động tự do đóng bảo hiểm"
+  ],
+  "legal": [
+   "bảo hiểm xã hội tự nguyện"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2",
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "ai phải đóng bảo hiểm",
+   "đối tượng đóng bảo hiểm",
+   "người nào bắt buộc tham gia bảo hiểm"
+  ],
+  "legal": [
+   "đối tượng tham gia bảo hiểm xã hội bắt buộc"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "hợp đồng dưới 1 tháng có đóng bảo hiểm không",
+   "hợp đồng 1 tháng đến dưới 3 tháng",
+   "hợp đồng thời vụ đóng bảo hiểm"
+  ],
+  "legal": [
+   "có thời hạn từ đủ 01 tháng trở lên"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "chủ hộ kinh doanh đóng bảo hiểm",
+   "giám đốc doanh nghiệp đóng bảo hiểm",
+   "người quản lý doanh nghiệp tham gia bảo hiểm",
+   "thành viên hợp tác xã"
+  ],
+  "legal": [
+   "chủ hộ kinh doanh",
+   "người quản lý doanh nghiệp"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "cán bộ công chức viên chức",
+   "quân nhân công an nhân dân",
+   "bộ đội đóng bảo hiểm",
+   "công an có đóng bảo hiểm không"
+  ],
+  "legal": [
+   "cán bộ, công chức, viên chức",
+   "quân nhân"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "người nước ngoài có đóng bảo hiểm không",
+   "lao động nước ngoài đóng bảo hiểm xã hội",
+   "người nước ngoài có giấy phép lao động đóng bảo hiểm"
+  ],
+  "legal": [
+   "công dân nước ngoài làm việc tại Việt Nam"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "lương hưu",
+   "tiền hưu",
+   "lương về hưu",
+   "tiền nhận hàng tháng sau khi hết tuổi lao động"
+  ],
+  "legal": [
+   "lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 64",
+   "Điều 66"
+  ]
+ },
+ {
+  "lay": [
+   "điều kiện hưởng lương hưu",
+   "đủ điều kiện nghỉ hưu",
+   "cần bao nhiêu năm đóng để hưởng lương hưu",
+   "đóng đủ 15 năm"
+  ],
+  "legal": [
+   "đủ 15 năm đóng bảo hiểm xã hội trở lên",
+   "điều kiện hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 64"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ hưu non",
+   "nghỉ hưu sớm",
+   "về hưu trước tuổi",
+   "hưu trước tuổi 5 tuổi"
+  ],
+  "legal": [
+   "suy giảm khả năng lao động từ 61%"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 65"
+  ]
+ },
+ {
+  "lay": [
+   "bị bệnh nghỉ hưu trước tuổi",
+   "suy giảm sức lao động hưởng lương hưu",
+   "mất sức lao động",
+   "giảm khả năng lao động 61%"
+  ],
+  "legal": [
+   "suy giảm khả năng lao động"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 65",
+   "Điều 83"
+  ]
+ },
+ {
+  "lay": [
+   "khám giám định y khoa",
+   "hội đồng giám định",
+   "giám định mức suy giảm"
+  ],
+  "legal": [
+   "giám định mức suy giảm khả năng lao động",
+   "Hội đồng giám định y khoa"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 83"
+  ]
+ },
+ {
+  "lay": [
+   "lương hưu tính thế nào",
+   "công thức tính lương hưu",
+   "tỷ lệ hưởng lương hưu 45%",
+   "hưu bao nhiêu phần trăm lương"
+  ],
+  "legal": [
+   "mức lương hưu hằng tháng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 66"
+  ]
+ },
+ {
+  "lay": [
+   "lương hưu nam đóng 20 năm",
+   "nữ đóng đủ 15 năm hưởng bao nhiêu",
+   "mỗi năm đóng thêm 2%",
+   "thêm mỗi năm đóng cộng 2%"
+  ],
+  "legal": [
+   "tính thêm 2%",
+   "tối đa bằng 75%"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 66"
+  ]
+ },
+ {
+  "lay": [
+   "mức bình quân lương làm căn cứ tính hưu",
+   "lương bình quân tính hưu",
+   "trung bình lương 5 năm cuối",
+   "trung bình lương cả quá trình đóng"
+  ],
+  "legal": [
+   "mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 72"
+  ]
+ },
+ {
+  "lay": [
+   "hệ số trượt giá",
+   "tính lại lương cũ theo giá",
+   "quy đổi lương cũ sang giá hiện tại",
+   "điều chỉnh mức lương đã đóng"
+  ],
+  "legal": [
+   "điều chỉnh tiền lương làm căn cứ đóng bảo hiểm xã hội",
+   "chỉ số giá tiêu dùng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 73"
+  ]
+ },
+ {
+  "lay": [
+   "tăng lương hưu",
+   "điều chỉnh lương hưu hàng năm",
+   "lương hưu được tăng thêm",
+   "tăng lương cho người về hưu"
+  ],
+  "legal": [
+   "điều chỉnh lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 67"
+  ]
+ },
+ {
+  "lay": [
+   "tiền một lần khi nghỉ hưu",
+   "thưởng khi đóng nhiều năm",
+   "đóng thừa số năm được nhận thêm",
+   "đóng quá 30 năm nữ nam"
+  ],
+  "legal": [
+   "trợ cấp một lần khi nghỉ hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 68"
+  ]
+ },
+ {
+  "lay": [
+   "từ khi nào lĩnh lương hưu",
+   "tháng nào bắt đầu nhận hưu",
+   "ngày bắt đầu hưởng lương hưu"
+  ],
+  "legal": [
+   "thời điểm hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 69"
+  ]
+ },
+ {
+  "lay": [
+   "rút bảo hiểm một lần",
+   "rút bảo hiểm xã hội",
+   "nhận bảo hiểm một lần",
+   "lãnh bảo hiểm một cục",
+   "rút tiền bảo hiểm"
+  ],
+  "legal": [
+   "hưởng bảo hiểm xã hội một lần"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 70"
+  ]
+ },
+ {
+  "lay": [
+   "rút bảo hiểm khi ra nước ngoài định cư",
+   "ra nước ngoài định cư",
+   "đi định cư rút bảo hiểm"
+  ],
+  "legal": [
+   "ra nước ngoài để định cư"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 70"
+  ]
+ },
+ {
+  "lay": [
+   "mắc bệnh hiểm nghèo rút bảo hiểm",
+   "ung thư rút bảo hiểm",
+   "bệnh nan y rút bảo hiểm một lần",
+   "bệnh nguy hiểm đến tính mạng"
+  ],
+  "legal": [
+   "ung thư, bại liệt, xơ gan mất bù, lao nặng, AIDS"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 70"
+  ]
+ },
+ {
+  "lay": [
+   "rút một lần mức hưởng",
+   "tính tiền rút bảo hiểm",
+   "mỗi năm đóng được bao nhiêu tháng lương khi rút",
+   "1,5 tháng lương mỗi năm"
+  ],
+  "legal": [
+   "mức hưởng bảo hiểm xã hội một lần"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 70"
+  ]
+ },
+ {
+  "lay": [
+   "rút bảo hiểm sau 12 tháng nghỉ việc",
+   "nghỉ việc một năm rút bảo hiểm",
+   "chưa đủ tuổi hưu rút bảo hiểm",
+   "đóng chưa đủ 15 năm"
+  ],
+  "legal": [
+   "chưa đủ điều kiện để hưởng lương hưu",
+   "sau 12 tháng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 70"
+  ]
+ },
+ {
+  "lay": [
+   "không rút bảo hiểm mà để dành",
+   "giữ sổ để đóng tiếp",
+   "chưa rút để đóng tiếp",
+   "bảo lưu thời gian đóng"
+  ],
+  "legal": [
+   "bảo lưu thời gian đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 71",
+   "Điều 103"
+  ]
+ },
+ {
+  "lay": [
+   "cộng dồn thời gian đóng bảo hiểm",
+   "gộp thời gian đóng",
+   "cộng nhiều giai đoạn đóng bảo hiểm"
+  ],
+  "legal": [
+   "thời gian đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 71"
+  ]
+ },
+ {
+  "lay": [
+   "đóng thêm tay cho đủ năm",
+   "đóng bù cho đủ hưu",
+   "đóng một lần cho những năm còn thiếu",
+   "đóng tiếp để đủ 15 năm"
+  ],
+  "legal": [
+   "đóng một lần cho những năm còn thiếu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 33",
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "đóng tự nguyện mấy năm hưởng hưu",
+   "đóng tự nguyện 20 năm",
+   "đóng bảo hiểm tự nguyện lương hưu",
+   "hưởng hưu tự nguyện"
+  ],
+  "legal": [
+   "lương hưu",
+   "bảo hiểm xã hội tự nguyện"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 98",
+   "Điều 99"
+  ]
+ },
+ {
+  "lay": [
+   "mức đóng bảo hiểm tự nguyện",
+   "đóng bảo hiểm tự nguyện 22%",
+   "đóng tự nguyện tối thiểu bao nhiêu",
+   "chuẩn nghèo đóng tự nguyện",
+   "mức thu nhập tháng đóng tự nguyện"
+  ],
+  "legal": [
+   "do người tham gia lựa chọn",
+   "mức chuẩn hộ nghèo của khu vực nông thôn"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 34",
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "nhà nước hỗ trợ đóng bảo hiểm tự nguyện",
+   "hỗ trợ tiền đóng cho người nghèo",
+   "người cận nghèo được hỗ trợ đóng"
+  ],
+  "legal": [
+   "mức hỗ trợ",
+   "hộ nghèo",
+   "hộ cận nghèo"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 36",
+   "Điều 6"
+  ]
+ },
+ {
+  "lay": [
+   "phương thức đóng 3 tháng 6 tháng",
+   "đóng trước nhiều tháng",
+   "đóng một lần cho nhiều năm",
+   "đóng hàng tháng hàng quý"
+  ],
+  "legal": [
+   "phương thức đóng",
+   "đóng hằng tháng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 36",
+   "Điều 33"
+  ]
+ },
+ {
+  "lay": [
+   "trợ cấp hưu trí xã hội",
+   "tiền cho người già không có lương hưu",
+   "trợ cấp tuổi 75",
+   "người già trên 75 tuổi nhận tiền"
+  ],
+  "legal": [
+   "trợ cấp hưu trí xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 21",
+   "Điều 22"
+  ]
+ },
+ {
+  "lay": [
+   "người không đủ điều kiện hưởng lương hưu nhận gì",
+   "không đủ điều kiện hưởng lương hưu",
+   "hết tuổi mà chưa đủ năm đóng"
+  ],
+  "legal": [
+   "không đủ điều kiện hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 23",
+   "Điều 24"
+  ]
+ },
+ {
+  "lay": [
+   "tiền công ty đóng bảo hiểm cho mình bao nhiêu",
+   "tỷ lệ đóng bảo hiểm",
+   "mình đóng 8% công ty đóng 17,5%",
+   "mức đóng bảo hiểm bao nhiêu phần trăm"
+  ],
+  "legal": [
+   "tỷ lệ đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 32"
+  ]
+ },
+ {
+  "lay": [
+   "lương đóng bảo hiểm",
+   "căn cứ tính tiền bảo hiểm",
+   "đóng bảo hiểm trên lương nào",
+   "cơ sở đóng bảo hiểm xã hội gồm những khoản gì",
+   "phụ cấp có tính bảo hiểm không"
+  ],
+  "legal": [
+   "căn cứ đóng bảo hiểm xã hội",
+   "tiền lương tháng đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 31"
+  ]
+ },
+ {
+  "lay": [
+   "mức tối đa đóng bảo hiểm",
+   "trần đóng bảo hiểm",
+   "lương cao thì đóng tối đa bao nhiêu",
+   "20 lần lương cơ sở"
+  ],
+  "legal": [
+   "20 lần mức tham chiếu",
+   "mức tham chiếu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 31",
+   "Điều 7"
+  ]
+ },
+ {
+  "lay": [
+   "lương cơ sở",
+   "mức tham chiếu bảo hiểm",
+   "mức tham chiếu"
+  ],
+  "legal": [
+   "mức tham chiếu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 7"
+  ]
+ },
+ {
+  "lay": [
+   "lương tối thiểu đóng bảo hiểm",
+   "mức thấp nhất tính bảo hiểm",
+   "tiền lương thấp nhất đóng"
+  ],
+  "legal": [
+   "tiền lương làm căn cứ đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 31"
+  ]
+ },
+ {
+  "lay": [
+   "đóng bảo hiểm tại nhiều công ty",
+   "làm hai nơi đóng bảo hiểm",
+   "làm hai công ty đóng ở đâu"
+  ],
+  "legal": [
+   "nhiều người sử dụng lao động",
+   "người sử dụng lao động"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 33"
+  ]
+ },
+ {
+  "lay": [
+   "thời hạn đóng bảo hiểm hàng tháng",
+   "chậm nhất ngày cuối tháng",
+   "đóng bảo hiểm chậm nhất ngày nào"
+  ],
+  "legal": [
+   "thời hạn đóng bảo hiểm xã hội",
+   "chậm nhất là ngày cuối cùng của tháng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 33"
+  ]
+ },
+ {
+  "lay": [
+   "hưởng chế độ lúc nghỉ việc không lương",
+   "nghỉ không lương có đóng bảo hiểm không",
+   "nghỉ không lương trên 14 ngày",
+   "nghỉ không hưởng lương từ 14 ngày"
+  ],
+  "legal": [
+   "không phải đóng bảo hiểm xã hội",
+   "từ 14 ngày làm việc trở lên"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 33",
+   "Điều 31"
+  ]
+ },
+ {
+  "lay": [
+   "tạm dừng đóng bảo hiểm",
+   "công ty tạm ngưng đóng bảo hiểm",
+   "khó khăn tạm hoãn đóng bảo hiểm"
+  ],
+  "legal": [
+   "tạm dừng đóng bảo hiểm xã hội bắt buộc"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 37"
+  ]
+ },
+ {
+  "lay": [
+   "công ty nợ bảo hiểm",
+   "công ty chậm đóng bảo hiểm",
+   "chậm đóng bảo hiểm",
+   "nợ tiền bảo hiểm của công nhân"
+  ],
+  "legal": [
+   "chậm đóng bảo hiểm xã hội bắt buộc",
+   "đóng chậm"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 38",
+   "Điều 40"
+  ]
+ },
+ {
+  "lay": [
+   "công ty trốn đóng bảo hiểm",
+   "không đóng bảo hiểm cho nhân viên",
+   "công ty không đóng bảo hiểm",
+   "ăn chặn tiền bảo hiểm",
+   "đóng không đủ số người"
+  ],
+  "legal": [
+   "trốn đóng bảo hiểm xã hội bắt buộc",
+   "trốn đóng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 39",
+   "Điều 41"
+  ]
+ },
+ {
+  "lay": [
+   "đóng thiếu lương trên sổ",
+   "khai lương thấp để đóng bảo hiểm",
+   "đóng bảo hiểm thấp hơn lương thật",
+   "không đóng đủ số người phải đóng"
+  ],
+  "legal": [
+   "Không đóng hoặc đóng không đầy đủ số tiền đã đăng ký",
+   "bắt buộc thấp hơn quy định"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 39"
+  ]
+ },
+ {
+  "lay": [
+   "lãi chậm đóng",
+   "tiền lãi khi chậm đóng bảo hiểm",
+   "phạt chậm đóng bảo hiểm"
+  ],
+  "legal": [
+   "biện pháp xử lý hành vi chậm đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 40"
+  ]
+ },
+ {
+  "lay": [
+   "cơ quan bảo hiểm đôn đốc",
+   "nhắc nợ bảo hiểm",
+   "đòi tiền bảo hiểm chưa đóng"
+  ],
+  "legal": [
+   "đôn đốc thực hiện trách nhiệm đóng bảo hiểm xã hội bắt buộc"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 35"
+  ]
+ },
+ {
+  "lay": [
+   "kiện công ty vì không đóng bảo hiểm",
+   "khởi kiện trốn đóng bảo hiểm",
+   "công đoàn kiện doanh nghiệp nợ bảo hiểm"
+  ],
+  "legal": [
+   "khởi kiện",
+   "truy thu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 41",
+   "Điều 14"
+  ]
+ },
+ {
+  "lay": [
+   "xử phạt trốn đóng bảo hiểm",
+   "hình sự trốn đóng bảo hiểm",
+   "tội trốn đóng bảo hiểm",
+   "truy cứu trách nhiệm hình sự"
+  ],
+  "legal": [
+   "xử lý vi phạm pháp luật về bảo hiểm xã hội",
+   "truy cứu trách nhiệm hình sự"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 132",
+   "Điều 41"
+  ]
+ },
+ {
+  "lay": [
+   "cầm cố sổ bảo hiểm",
+   "thế chấp sổ bảo hiểm",
+   "đem sổ bảo hiểm đi cầm",
+   "vay tiền bằng sổ bảo hiểm"
+  ],
+  "legal": [
+   "sổ bảo hiểm xã hội",
+   "cầm cố"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 9"
+  ]
+ },
+ {
+  "lay": [
+   "gian lận bảo hiểm",
+   "làm giả hồ sơ hưởng bảo hiểm",
+   "khai man để nhận bảo hiểm",
+   "lập hồ sơ giả"
+  ],
+  "legal": [
+   "gian lận, giả mạo hồ sơ",
+   "các hành vi bị nghiêm cấm"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 9"
+  ]
+ },
+ {
+  "lay": [
+   "sổ bảo hiểm",
+   "sổ bảo hiểm điện tử",
+   "ứng dụng VssID",
+   "mã số bảo hiểm",
+   "mã số bhxh"
+  ],
+  "legal": [
+   "sổ bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 25",
+   "Điều 28"
+  ]
+ },
+ {
+  "lay": [
+   "làm lại sổ bảo hiểm bị mất",
+   "mất sổ bảo hiểm",
+   "cấp lại sổ bảo hiểm",
+   "sổ bảo hiểm bị rách"
+  ],
+  "legal": [
+   "cấp sổ bảo hiểm xã hội",
+   "sổ bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 25",
+   "Điều 28"
+  ]
+ },
+ {
+  "lay": [
+   "đăng ký bảo hiểm lần đầu",
+   "làm sổ bảo hiểm lần đầu",
+   "đăng ký tham gia bảo hiểm"
+  ],
+  "legal": [
+   "đăng ký tham gia bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 28"
+  ]
+ },
+ {
+  "lay": [
+   "thay đổi thông tin trên sổ",
+   "sai họ tên ngày sinh trên sổ bảo hiểm",
+   "điều chỉnh thông tin cá nhân sổ"
+  ],
+  "legal": [
+   "điều chỉnh thông tin đăng ký",
+   "kê khai tham gia bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 29"
+  ]
+ },
+ {
+  "lay": [
+   "nộp hồ sơ qua mạng",
+   "giao dịch bảo hiểm điện tử",
+   "làm thủ tục online",
+   "dịch vụ công bảo hiểm"
+  ],
+  "legal": [
+   "giao dịch điện tử"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 26"
+  ]
+ },
+ {
+  "lay": [
+   "hồ sơ đăng ký bảo hiểm",
+   "giấy tờ đăng ký bảo hiểm"
+  ],
+  "legal": [
+   "hồ sơ đăng ký tham gia bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 27"
+  ]
+ },
+ {
+  "lay": [
+   "xin nghỉ ốm hưởng bảo hiểm",
+   "ốm đau nghỉ việc có được bảo hiểm trả không",
+   "nghỉ bệnh hưởng trợ cấp",
+   "giấy nghỉ ốm"
+  ],
+  "legal": [
+   "chế độ ốm đau",
+   "trợ cấp ốm đau"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 42",
+   "Điều 45"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ ốm bao nhiêu ngày một năm",
+   "hưởng ốm tối đa 30 ngày",
+   "nghỉ ốm đóng bảo hiểm dưới 15 năm",
+   "thời gian được nghỉ ốm tối đa"
+  ],
+  "legal": [
+   "thời gian hưởng chế độ ốm đau"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 43"
+  ]
+ },
+ {
+  "lay": [
+   "bệnh dài ngày nghỉ ốm",
+   "bệnh cần chữa trị lâu dài",
+   "mắc bệnh dài ngày"
+  ],
+  "legal": [
+   "bệnh thuộc danh mục bệnh cần chữa trị dài ngày"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 43"
+  ]
+ },
+ {
+  "lay": [
+   "con ốm mẹ cha nghỉ chăm",
+   "nghỉ chăm con bệnh",
+   "chăm con dưới 7 tuổi ốm",
+   "nghỉ để chăm con ốm"
+  ],
+  "legal": [
+   "chăm sóc con ốm đau"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 44"
+  ]
+ },
+ {
+  "lay": [
+   "tiền ốm bao nhiêu",
+   "trợ cấp ốm 75%",
+   "mức hưởng chế độ ốm đau",
+   "trợ cấp ốm tính thế nào"
+  ],
+  "legal": [
+   "75% tiền lương làm căn cứ đóng bảo hiểm"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 45"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ dưỡng sức sau ốm",
+   "dưỡng sức phục hồi sức khỏe",
+   "nghỉ dưỡng sau bệnh nặng",
+   "tiền dưỡng sức"
+  ],
+  "legal": [
+   "dưỡng sức, phục hồi sức khoẻ sau khi ốm đau"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 46",
+   "Điều 49"
+  ]
+ },
+ {
+  "lay": [
+   "hồ sơ nghỉ ốm",
+   "giấy tờ cần nộp khi nghỉ ốm",
+   "giấy ra viện nghỉ ốm",
+   "giấy chứng nhận nghỉ việc hưởng bảo hiểm xã hội"
+  ],
+  "legal": [
+   "hồ sơ đề nghị hưởng trợ cấp ốm đau",
+   "giấy chứng nhận nghỉ việc hưởng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 47"
+  ]
+ },
+ {
+  "lay": [
+   "bao lâu nhận tiền ốm",
+   "thời hạn giải quyết trợ cấp ốm",
+   "khi nào bảo hiểm trả tiền ốm"
+  ],
+  "legal": [
+   "giải quyết hưởng trợ cấp ốm đau"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 48"
+  ]
+ },
+ {
+  "lay": [
+   "chế độ thai sản",
+   "bảo hiểm sinh con",
+   "tiền thai sản",
+   "đủ điều kiện hưởng thai sản"
+  ],
+  "legal": [
+   "chế độ thai sản",
+   "đối tượng và điều kiện hưởng chế độ thai sản"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 50"
+  ]
+ },
+ {
+  "lay": [
+   "đóng đủ 6 tháng trong 12 tháng trước khi sinh",
+   "đóng bảo hiểm 6 tháng trước sinh mới hưởng thai sản",
+   "sinh con cần đóng bao nhiêu tháng"
+  ],
+  "legal": [
+   "từ đủ 06 tháng trở lên trong thời gian 24 tháng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 50"
+  ]
+ },
+ {
+  "lay": [
+   "khám thai được nghỉ",
+   "nghỉ đi khám thai",
+   "khám thai bao nhiêu lần",
+   "siêu âm khám thai nghỉ"
+  ],
+  "legal": [
+   "khám thai"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 51"
+  ]
+ },
+ {
+  "lay": [
+   "sảy thai",
+   "hư thai",
+   "nạo phá thai",
+   "phá thai bệnh lý",
+   "thai chết lưu"
+  ],
+  "legal": [
+   "sảy thai",
+   "phá thai",
+   "thai chết trong tử cung"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 52"
+  ]
+ },
+ {
+  "lay": [
+   "nghỉ sinh con bao lâu",
+   "nghỉ sinh 6 tháng",
+   "sinh đôi nghỉ thêm",
+   "sinh thêm con nghỉ thêm 1 tháng",
+   "thai sản sinh đôi"
+  ],
+  "legal": [
+   "thời gian nghỉ việc hưởng chế độ thai sản khi sinh con"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 53"
+  ]
+ },
+ {
+  "lay": [
+   "sinh mổ nghỉ thêm",
+   "con mất sau sinh",
+   "mẹ mất sau sinh con",
+   "mẹ chết cha nghỉ thay"
+  ],
+  "legal": [
+   "lao động nam đang tham gia bảo hiểm xã hội bắt buộc"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 53"
+  ]
+ },
+ {
+  "lay": [
+   "chồng nghỉ khi vợ sinh",
+   "bố nghỉ chăm vợ sinh",
+   "lao động nam nghỉ vợ sinh",
+   "nghỉ khi vợ đẻ",
+   "nghỉ 5 ngày vợ sinh"
+  ],
+  "legal": [
+   "lao động nam khi vợ sinh con"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 53"
+  ]
+ },
+ {
+  "lay": [
+   "đẻ thuê",
+   "mang thai hộ",
+   "nhờ người mang thai hộ"
+  ],
+  "legal": [
+   "mang thai hộ",
+   "nhờ mang thai hộ"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 54",
+   "Điều 55"
+  ]
+ },
+ {
+  "lay": [
+   "nhận con nuôi",
+   "nhận nuôi trẻ sơ sinh",
+   "nuôi con nuôi nghỉ bao lâu"
+  ],
+  "legal": [
+   "nhận nuôi con nuôi dưới 06 tháng tuổi"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 56"
+  ]
+ },
+ {
+  "lay": [
+   "đặt vòng triệt sản",
+   "thắt ống dẫn tinh",
+   "đình sản nghỉ",
+   "nghỉ khi đặt vòng tránh thai",
+   "biện pháp tránh thai"
+  ],
+  "legal": [
+   "các biện pháp tránh thai"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 57"
+  ]
+ },
+ {
+  "lay": [
+   "tiền thưởng khi sinh con",
+   "trợ cấp một lần sinh con",
+   "tiền hỗ trợ sinh con 2 tháng lương cơ sở"
+  ],
+  "legal": [
+   "trợ cấp một lần khi sinh con"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 58"
+  ]
+ },
+ {
+  "lay": [
+   "tiền thai sản bao nhiêu",
+   "lương thai sản tính thế nào",
+   "mức hưởng thai sản 100%",
+   "trung bình 6 tháng trước nghỉ sinh"
+  ],
+  "legal": [
+   "mức hưởng",
+   "mức bình quân tiền lương"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 59"
+  ]
+ },
+ {
+  "lay": [
+   "dưỡng sức sau sinh",
+   "nghỉ dưỡng sức sau thai sản",
+   "tiền dưỡng sức sau sinh"
+  ],
+  "legal": [
+   "dưỡng sức, phục hồi sức khoẻ sau thai sản"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 60",
+   "Điều 63"
+  ]
+ },
+ {
+  "lay": [
+   "hồ sơ thai sản",
+   "giấy tờ nộp để hưởng thai sản",
+   "giấy chứng sinh",
+   "giấy khai sinh của con"
+  ],
+  "legal": [
+   "hồ sơ đề nghị hưởng chế độ thai sản",
+   "giấy chứng sinh"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 61"
+  ]
+ },
+ {
+  "lay": [
+   "bao lâu nhận tiền thai sản",
+   "thời hạn giải quyết thai sản",
+   "khi nào được chi trả thai sản"
+  ],
+  "legal": [
+   "giải quyết hưởng chế độ thai sản"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 62"
+  ]
+ },
+ {
+  "lay": [
+   "trợ cấp thai sản không đóng bảo hiểm",
+   "sinh con không có bảo hiểm có được tiền không",
+   "trợ cấp thai sản người tự nguyện",
+   "đóng tự nguyện sinh con"
+  ],
+  "legal": [
+   "trợ cấp thai sản",
+   "đối tượng và điều kiện hưởng trợ cấp thai sản"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 94",
+   "Điều 95"
+  ]
+ },
+ {
+  "lay": [
+   "hưu trí tự nguyện điều kiện",
+   "tuổi hưởng hưu tự nguyện",
+   "đóng tự nguyện bao nhiêu năm thì có lương hưu"
+  ],
+  "legal": [
+   "đối tượng và điều kiện hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 98"
+  ]
+ },
+ {
+  "lay": [
+   "lương hưu tự nguyện tính thế nào",
+   "mức hưởng hưu tự nguyện",
+   "bao nhiêu phần trăm mức bình quân thu nhập tháng"
+  ],
+  "legal": [
+   "mức lương hưu hằng tháng",
+   "mức bình quân thu nhập tháng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 99",
+   "Điều 104"
+  ]
+ },
+ {
+  "lay": [
+   "rút bảo hiểm tự nguyện",
+   "rút bảo hiểm một lần tự nguyện",
+   "bảo hiểm tự nguyện rút được bao nhiêu"
+  ],
+  "legal": [
+   "hưởng bảo hiểm xã hội một lần"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 102"
+  ]
+ },
+ {
+  "lay": [
+   "hồ sơ hưu",
+   "giấy tờ để làm lương hưu",
+   "làm thủ tục nghỉ hưu cần gì",
+   "hồ sơ hưởng lương hưu"
+  ],
+  "legal": [
+   "hồ sơ đề nghị hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 77",
+   "Điều 105"
+  ]
+ },
+ {
+  "lay": [
+   "hồ sơ rút bảo hiểm",
+   "giấy tờ rút bảo hiểm một lần",
+   "nộp gì để rút bảo hiểm",
+   "đơn đề nghị hưởng bảo hiểm xã hội một lần"
+  ],
+  "legal": [
+   "hồ sơ đề nghị hưởng bảo hiểm xã hội một lần"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 78",
+   "Điều 106"
+  ]
+ },
+ {
+  "lay": [
+   "bao lâu thì có lương hưu",
+   "thời hạn giải quyết lương hưu",
+   "rút bảo hiểm bao lâu nhận tiền",
+   "ngày làm việc giải quyết bảo hiểm 1 lần",
+   "thời hạn trả tiền rút bảo hiểm"
+  ],
+  "legal": [
+   "giải quyết hưởng lương hưu, hưởng bảo hiểm xã hội một lần"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 79",
+   "Điều 107"
+  ]
+ },
+ {
+  "lay": [
+   "lĩnh lương hưu qua thẻ",
+   "nhận lương hưu tại nhà",
+   "hình thức nhận tiền hưu",
+   "nhận hưu bằng tài khoản",
+   "đổi nơi nhận hưu"
+  ],
+  "legal": [
+   "hình thức chi trả lương hưu",
+   "thay đổi hình thức nhận, nơi nhận lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 93",
+   "Điều 82"
+  ]
+ },
+ {
+  "lay": [
+   "tạm dừng lương hưu",
+   "bị cắt lương hưu",
+   "ngừng hưởng lương hưu",
+   "khi nào bị dừng hưu",
+   "không nhận lương hưu 6 tháng liền"
+  ],
+  "legal": [
+   "tạm dừng, chấm dứt, tiếp tục hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 75"
+  ]
+ },
+ {
+  "lay": [
+   "hưu đi xuất cảnh",
+   "hưởng tiếp lương hưu",
+   "khôi phục lương hưu",
+   "tiếp tục nhận hưu sau tạm dừng"
+  ],
+  "legal": [
+   "tiếp tục hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 80",
+   "Điều 81"
+  ]
+ },
+ {
+  "lay": [
+   "đang hưởng hưu đi làm lại",
+   "đã nhận hưu có đóng bảo hiểm tiếp không",
+   "về hưu rồi làm hợp đồng"
+  ],
+  "legal": [
+   "đang hưởng lương hưu",
+   "hợp đồng lao động"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2",
+   "Điều 75"
+  ]
+ },
+ {
+  "lay": [
+   "hưu trí bổ sung",
+   "quỹ hưu trí bổ sung",
+   "bảo hiểm hưu trí tự nguyện doanh nghiệp"
+  ],
+  "legal": [
+   "bảo hiểm hưu trí bổ sung",
+   "quỹ bảo hiểm hưu trí bổ sung"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 124",
+   "Điều 126"
+  ]
+ },
+ {
+  "lay": [
+   "chết có được bảo hiểm không",
+   "tử tuất",
+   "bảo hiểm khi mất",
+   "tiền khi người lao động qua đời"
+  ],
+  "legal": [
+   "chế độ tử tuất"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 84",
+   "Điều 108"
+  ]
+ },
+ {
+  "lay": [
+   "tiền mai táng",
+   "tiền lo ma chay",
+   "chôn cất được bao nhiêu",
+   "hỗ trợ mai táng phí",
+   "tiền tang lễ",
+   "10 lần mức tham chiếu"
+  ],
+  "legal": [
+   "trợ cấp mai táng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 85",
+   "Điều 109"
+  ]
+ },
+ {
+  "lay": [
+   "tiền tuất hàng tháng",
+   "con nhỏ được nhận tiền sau khi bố mẹ mất",
+   "vợ chồng người mất nhận tiền",
+   "người nuôi dưỡng được nhận hàng tháng",
+   "thân nhân được hưởng hàng tháng"
+  ],
+  "legal": [
+   "trợ cấp tuất hằng tháng",
+   "thân nhân"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 86",
+   "Điều 87"
+  ]
+ },
+ {
+  "lay": [
+   "tiền tuất một lần",
+   "nhận một lần khi người thân mất",
+   "thân nhân nhận trợ cấp một lần",
+   "trợ cấp khi chết một lần"
+  ],
+  "legal": [
+   "trợ cấp tuất một lần"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 88",
+   "Điều 89",
+   "Điều 110"
+  ]
+ },
+ {
+  "lay": [
+   "thân nhân là ai",
+   "con vợ chồng bố mẹ người mất",
+   "cha mẹ vợ chồng hưởng tuất",
+   "bố mẹ già có được tuất"
+  ],
+  "legal": [
+   "thân nhân",
+   "cha đẻ, mẹ đẻ"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 86"
+  ]
+ },
+ {
+  "lay": [
+   "con trên 18 tuổi đi học",
+   "con bị tàn tật sau khi bố mẹ mất",
+   "con từ đủ 18 tuổi bị suy giảm"
+  ],
+  "legal": [
+   "đến khi đủ 18 tuổi"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 86"
+  ]
+ },
+ {
+  "lay": [
+   "chết do tai nạn lao động",
+   "chết do bệnh nghề nghiệp có bảo hiểm không",
+   "mất do tai nạn lao động"
+  ],
+  "legal": [
+   "chết do tai nạn lao động",
+   "chết do bệnh nghề nghiệp"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 84",
+   "Điều 88"
+  ]
+ },
+ {
+  "lay": [
+   "hồ sơ tiền tuất",
+   "giấy tờ lấy tiền mai táng",
+   "giấy chứng tử",
+   "nộp giấy báo tử"
+  ],
+  "legal": [
+   "hồ sơ đề nghị hưởng chế độ tử tuất",
+   "giấy chứng tử"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 90",
+   "Điều 112"
+  ]
+ },
+ {
+  "lay": [
+   "bao lâu giải quyết tử tuất",
+   "thời hạn nhận tiền tuất"
+  ],
+  "legal": [
+   "giải quyết hưởng chế độ tử tuất"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 91"
+  ]
+ },
+ {
+  "lay": [
+   "tai nạn lao động có bảo hiểm không",
+   "bảo hiểm tai nạn lao động",
+   "bệnh nghề nghiệp có được trả tiền không",
+   "chế độ tai nạn lao động"
+  ],
+  "legal": [
+   "bảo hiểm tai nạn lao động, bệnh nghề nghiệp",
+   "tai nạn lao động"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 4",
+   "Điều 3"
+  ]
+ },
+ {
+  "lay": [
+   "bảo hiểm thất nghiệp",
+   "tiền thất nghiệp",
+   "trợ cấp mất việc bảo hiểm",
+   "nghỉ việc nhận tiền bảo hiểm thất nghiệp"
+  ],
+  "legal": [
+   "bảo hiểm thất nghiệp"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 4"
+  ]
+ },
+ {
+  "lay": [
+   "quỹ bảo hiểm",
+   "tiền bảo hiểm lấy từ đâu",
+   "quỹ bảo hiểm xã hội dùng làm gì"
+  ],
+  "legal": [
+   "quỹ bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 116",
+   "Điều 117",
+   "Điều 119"
+  ]
+ },
+ {
+  "lay": [
+   "đầu tư quỹ bảo hiểm",
+   "tiền bảo hiểm đem đầu tư"
+  ],
+  "legal": [
+   "đầu tư quỹ bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 121",
+   "Điều 122"
+  ]
+ },
+ {
+  "lay": [
+   "cơ quan bảo hiểm xã hội",
+   "văn phòng bảo hiểm",
+   "nơi nộp hồ sơ bảo hiểm",
+   "bảo hiểm xã hội địa phương"
+  ],
+  "legal": [
+   "cơ quan bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 16",
+   "Điều 17"
+  ]
+ },
+ {
+  "lay": [
+   "khiếu nại bảo hiểm",
+   "khiếu nại không được giải quyết hưởng bảo hiểm",
+   "khiếu nại quyết định của cơ quan bảo hiểm",
+   "bị từ chối hưởng bảo hiểm"
+  ],
+  "legal": [
+   "khiếu nại về bảo hiểm xã hội",
+   "giải quyết khiếu nại"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 128",
+   "Điều 129",
+   "Điều 130"
+  ]
+ },
+ {
+  "lay": [
+   "tố cáo vi phạm bảo hiểm",
+   "tố cáo công ty trốn bảo hiểm"
+  ],
+  "legal": [
+   "tố cáo, giải quyết tố cáo về bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 131"
+  ]
+ },
+ {
+  "lay": [
+   "quyền của người đóng bảo hiểm",
+   "người đóng có quyền gì",
+   "quyền lợi người tham gia bảo hiểm"
+  ],
+  "legal": [
+   "quyền của người tham gia và người thụ hưởng chế độ bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 10"
+  ]
+ },
+ {
+  "lay": [
+   "trách nhiệm của công ty về bảo hiểm",
+   "công ty phải làm gì về bảo hiểm",
+   "nghĩa vụ chủ doanh nghiệp đóng bảo hiểm"
+  ],
+  "legal": [
+   "trách nhiệm của người sử dụng lao động"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 13"
+  ]
+ },
+ {
+  "lay": [
+   "công đoàn đòi bảo hiểm",
+   "công đoàn kiểm tra đóng bảo hiểm"
+  ],
+  "legal": [
+   "quyền và trách nhiệm của công đoàn"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 14"
+  ]
+ },
+ {
+  "lay": [
+   "người tham gia bảo hiểm phải làm gì",
+   "nghĩa vụ của người đóng bảo hiểm",
+   "nghĩa vụ người hưởng bảo hiểm"
+  ],
+  "legal": [
+   "trách nhiệm của người tham gia và người thụ hưởng chế độ bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 11"
+  ]
+ },
+ {
+  "lay": [
+   "nguyên tắc bảo hiểm",
+   "đóng nhiều hưởng nhiều",
+   "đóng bao nhiêu hưởng bấy nhiêu",
+   "chia sẻ rủi ro"
+  ],
+  "legal": [
+   "nguyên tắc bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 5"
+  ]
+ },
+ {
+  "lay": [
+   "nhà nước hỗ trợ người đóng bảo hiểm",
+   "chính sách bảo hiểm của nhà nước"
+  ],
+  "legal": [
+   "chính sách của Nhà nước đối với bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 6"
+  ]
+ },
+ {
+  "lay": [
+   "mức hưởng thấp nhất của lương hưu",
+   "lương hưu thấp nhất bằng lương cơ sở",
+   "bảo đảm mức thấp nhất bằng mức lương cơ sở"
+  ],
+  "legal": [
+   "mức lương cơ sở"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 66"
+  ]
+ },
+ {
+  "lay": [
+   "lao động làm nghề nặng nhọc độc hại về hưu sớm",
+   "nghỉ hưu sớm do nghề nặng nhọc",
+   "làm 15 năm công việc nặng nhọc"
+  ],
+  "legal": [
+   "nặng nhọc, độc hại, nguy hiểm",
+   "đặc biệt nặng nhọc, độc hại, nguy hiểm"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 64"
+  ]
+ },
+ {
+  "lay": [
+   "làm việc ở vùng khó khăn về hưu sớm",
+   "làm ở vùng cao hải đảo",
+   "phụ cấp khu vực 0,7"
+  ],
+  "legal": [
+   "vùng có điều kiện kinh tế - xã hội đặc biệt khó khăn"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 64"
+  ]
+ },
+ {
+  "lay": [
+   "hưu của lực lượng vũ trang",
+   "công an bộ đội nghỉ hưu sớm",
+   "quân nhân công an hưởng lương hưu"
+  ],
+  "legal": [
+   "lực lượng vũ trang",
+   "công an nhân dân"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 64",
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "công tác thời gian ngoài quân đội",
+   "quân nhân xuất ngũ có được cộng thời gian",
+   "thời gian phục vụ trong quân đội cộng dồn"
+  ],
+  "legal": [
+   "quân nhân",
+   "thời gian đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 71"
+  ]
+ },
+ {
+  "lay": [
+   "thất nghiệp bảo lưu bảo hiểm có được hưu không",
+   "hết hạn bảo lưu",
+   "bảo lưu bao lâu"
+  ],
+  "legal": [
+   "bảo lưu thời gian đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 71"
+  ]
+ },
+ {
+  "lay": [
+   "tiền lương tăng thêm cải cách tiền lương",
+   "cải cách tiền lương ảnh hưởng hưu",
+   "lương hưu khi nhà nước cải cách lương"
+  ],
+  "legal": [
+   "chế độ tiền lương do Nhà nước quy định"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 74"
+  ]
+ },
+ {
+  "lay": [
+   "trợ cấp một lần tăng lương hưu",
+   "hưu đã nhận cộng thêm tiền một lần",
+   "nhận thêm khoản tiền vì đóng quá"
+  ],
+  "legal": [
+   "trợ cấp một lần đối với người đang hưởng lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 76",
+   "Điều 115"
+  ]
+ },
+ {
+  "lay": [
+   "người đã nghỉ hưu có bảo hiểm y tế",
+   "bảo hiểm y tế cho người hưu"
+  ],
+  "legal": [
+   "bảo hiểm y tế",
+   "lương hưu"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 4"
+  ]
+ },
+ {
+  "lay": [
+   "cầm sổ đi làm ở nhiều nơi",
+   "làm trong và ngoài nhà nước",
+   "công tác ở khu vực nhà nước và tư nhân",
+   "gộp thời gian công tác"
+  ],
+  "legal": [
+   "thời gian đóng bảo hiểm xã hội",
+   "bảo hiểm xã hội bắt buộc"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 71",
+   "Điều 72"
+  ]
+ },
+ {
+  "lay": [
+   "quy định chuyển tiếp",
+   "luật cũ luật mới hưu",
+   "áp dụng luật cũ cho người đóng trước 2025",
+   "người tham gia trước ngày luật có hiệu lực"
+  ],
+  "legal": [
+   "quy định chuyển tiếp",
+   "hiệu lực thi hành"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 141",
+   "Điều 140"
+  ]
+ },
+ {
+  "lay": [
+   "luật có hiệu lực từ khi nào",
+   "từ 1/7/2025",
+   "ngày áp dụng luật bảo hiểm xã hội mới"
+  ],
+  "legal": [
+   "hiệu lực thi hành"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 140"
+  ]
+ },
+ {
+  "lay": [
+   "định nghĩa thời gian đóng",
+   "thế nào là tháng đóng",
+   "tháng lẻ tính tròn thế nào",
+   "đóng đủ tháng"
+  ],
+  "legal": [
+   "thời gian đóng bảo hiểm xã hội",
+   "giải thích từ ngữ"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 3"
+  ]
+ },
+ {
+  "lay": [
+   "thu nhập tháng",
+   "lương đóng bảo hiểm tự nguyện",
+   "thu nhập đóng"
+  ],
+  "legal": [
+   "thu nhập tháng đóng bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 3"
+  ]
+ },
+ {
+  "lay": [
+   "người thụ hưởng",
+   "người đang nhận tiền bảo hiểm",
+   "đang hưởng bảo hiểm"
+  ],
+  "legal": [
+   "người thụ hưởng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 3",
+   "Điều 10"
+  ]
+ },
+ {
+  "lay": [
+   "bảo hiểm cho người làm công ăn lương nhỏ lẻ",
+   "người làm việc không có hợp đồng",
+   "làm tự do không hợp đồng đóng bảo hiểm"
+  ],
+  "legal": [
+   "người tham gia bảo hiểm xã hội tự nguyện"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "hợp tác xã đóng bảo hiểm",
+   "xã viên có hưởng lương",
+   "thành viên hợp tác xã có hưởng tiền lương"
+  ],
+  "legal": [
+   "thành viên hội đồng quản trị",
+   "hợp tác xã"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "người đi làm nước ngoài đóng bảo hiểm",
+   "xuất khẩu lao động đóng bảo hiểm",
+   "đi nước ngoài theo hợp đồng có đóng bảo hiểm"
+  ],
+  "legal": [
+   "đi làm việc ở nước ngoài theo hợp đồng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2",
+   "Điều 36"
+  ]
+ },
+ {
+  "lay": [
+   "mức đóng xuất khẩu lao động",
+   "bao giờ đóng bảo hiểm khi đi nước ngoài"
+  ],
+  "legal": [
+   "đi làm việc ở nước ngoài theo hợp đồng"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 34"
+  ]
+ },
+ {
+  "lay": [
+   "người làm việc ở cơ sở giáo dục",
+   "cán bộ không chuyên trách cấp xã",
+   "người hoạt động không chuyên trách ở xã"
+  ],
+  "legal": [
+   "người hoạt động không chuyên trách ở cấp xã"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 2"
+  ]
+ },
+ {
+  "lay": [
+   "hội đồng quản lý bảo hiểm",
+   "quản lý bảo hiểm xã hội"
+  ],
+  "legal": [
+   "Hội đồng quản lý bảo hiểm xã hội"
+  ],
+  "law": "BHXH",
+  "articles": [
+   "Điều 19",
+   "Điều 20"
+  ]
+ }
+]
