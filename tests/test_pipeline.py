@@ -705,3 +705,23 @@ def test_float16_storage_keeps_ranking_and_roundtrips(setup, tmp_path):
     assert ids(Retriever(loaded, emb, None).retrieve(q, ALICE)) == top32
     with pytest.raises(ValueError):
         HybridIndex("int8")
+
+
+def test_index_version_and_scope_hash_have_no_delimiter_collisions():
+    from docu.pipeline import Principal
+
+    a = HybridIndex()
+    b = HybridIndex()
+    one = [chunk("d", 0, "thu viec")]
+    vec = [[1.0, 0.0]]
+    a.add_document(DocumentRecord("d", "t", "v1", frozenset({"a", "b"})), one, vec)
+    b.add_document(DocumentRecord("d", "t", "v1", frozenset({"a,b"})), one, vec)
+    assert a.index_version != b.index_version
+    assert (
+        Principal("t", frozenset({"a|b"})).scope_hash
+        != Principal("t", frozenset({"a", "b"})).scope_hash
+    )
+    assert (
+        Principal("x\x00y", frozenset()).scope_hash
+        != Principal("x", frozenset({"y"})).scope_hash
+    )

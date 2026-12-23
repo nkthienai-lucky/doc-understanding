@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -186,6 +187,8 @@ def build_state(
         metrics_token=settings["metrics_token"],
         answer_contexts=max(1, settings["answer_contexts"]),
         answer_cache=AnswerCache(max(0, int(env.get("DOCU_ANSWER_CACHE_SIZE", "256")))),
+        llm_slots=threading.BoundedSemaphore(settings["llm_concurrency"]),
+        llm_wait_s=settings["llm_timeout"],
     )
 
 

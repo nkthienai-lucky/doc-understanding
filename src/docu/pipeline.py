@@ -103,7 +103,7 @@ class Principal:
 
     @property
     def scope_hash(self) -> str:
-        raw = self.tenant + "\x00" + "\x00".join(sorted(self.groups))
+        raw = json.dumps([self.tenant, sorted(self.groups)], ensure_ascii=True)
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
@@ -309,10 +309,10 @@ class HybridIndex:
     def index_version(self) -> str:
         if self._version is None:
             parts = sorted(
-                f"{d.doc_id}:{d.version}:{','.join(sorted(d.acl_groups))}"
-                for d in self._docs.values()
+                (d.doc_id, d.version, sorted(d.acl_groups)) for d in self._docs.values()
             )
-            self._version = hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+            raw = json.dumps(parts, ensure_ascii=True)  # unambiguous: no joined strings
+            self._version = hashlib.sha256(raw.encode()).hexdigest()[:16]
         return self._version
 
     def set_acl(self, doc_id: str, acl_groups: frozenset[str]) -> None:

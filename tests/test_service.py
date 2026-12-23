@@ -522,8 +522,23 @@ def test_update_acl_endpoint(env):
         ).status_code
         == 404
     )
+    # a blank group name is a typo, not "everyone": refused, access unchanged
     r = client.put(
         "/v1/documents/hr/acl", json={"acl_groups": [" ", ""]}, headers=auth(KEY_ADMIN)
+    )
+    assert r.status_code == 422
+    r = client.put(
+        "/v1/documents/hr/acl", json={"acl_groups": []}, headers=auth(KEY_ADMIN)
+    )
+    assert r.status_code == 422  # tenant-wide must be asked for explicitly
+    assert all(
+        h["doc_id"] != "hr"
+        for h in client.post("/v1/search", json=q, headers=auth(KEY_A)).json()["hits"]
+    )
+    r = client.put(
+        "/v1/documents/hr/acl",
+        json={"acl_groups": [], "tenant_wide": True},
+        headers=auth(KEY_ADMIN),
     )
     assert r.status_code == 200 and r.json()["chunks"] == 1
     assert (
@@ -892,3 +907,145 @@ def test_answer_stream_cache_does_not_store_abstentions_or_errors(env):
     assert not parse_sse(
         client.post("/v1/answer/stream", json=ask, headers=auth(KEY_A)).text
     )[-1][1]["abstained"]
+
+
+def _seed_key(state, query, principal_key=None):
+    from docu.pipeline import Principal
+
+    principal = Principal("t1", frozenset())
+    with state.rw.read():
+        base = state.retriever.cache_key(query, principal)
+    return (
+        *base,
+        str(getattr(state.generator, "model", "")),
+        str(state.answer_contexts),
+    )
+
+
+def test_cache_hit_is_refused_when_a_cited_document_is_unreadable(env):
+    from docu.answer_cache import CachedAnswer
+
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    query = "thu viec toi da"
+    # an entry that (wrongly) cites the HR-only document under the plain caller's key
+    state.answer_cache.put(
+        _seed_key(state, query), CachedAnswer("lộ", False, (), frozenset({"hr"}))
+    )
+    reply = client.post("/v1/answer", json={"query": query}, headers=auth(KEY_A)).json()
+    assert reply["answer"] != "lộ" and state.generator.calls == 1
+
+
+def test_identical_concurrent_questions_share_one_llm_call(env):
+    import threading
+    import time
+
+    state, client = env
+    state.answer_cache = AnswerCache(8)
+    started = threading.Event()
+
+    class Slow(FakeGen):
+        def generate(self, messages):
+            started.set()
+            time.sleep(0.3)
+            return super().generate(messages)
+
+    state.generator = Slow()
+    results = []
+
+    def ask():
+        results.append(
+            client.post(
+                "/v1/answer", json={"query": "thu viec toi da"}, headers=auth(KEY_A)
+            ).json()
+        )
+
+    threads = [threading.Thread(target=ask) for _ in range(5)]
+    threads[0].start()
+    started.wait(2)
+    for th in threads[1:]:
+        th.start()
+    for th in threads:
+        th.join()
+    assert state.generator.calls == 1
+    assert len(results) == 5 and all(not r["abstained"] for r in results)
+
+
+def test_llm_concurrency_gate_answers_503_instead_of_exhausting_workers(env):
+    import threading
+    import time
+
+    state, client = env
+    state.llm_slots = threading.BoundedSemaphore(1)
+    entered = threading.Event()
+    release = threading.Event()
+
+    class Blocking(FakeGen):
+        def generate(self, messages):
+            entered.set()
+            release.wait(3)
+            return super().generate(messages)
+
+    state.generator = Blocking()
+    first = threading.Thread(
+        target=lambda: client.post(
+            "/v1/answer", json={"query": "thu viec toi da"}, headers=auth(KEY_A)
+        )
+    )
+    first.start()
+    assert entered.wait(2)
+    busy = client.post("/v1/answer", json={"query": "nghi phep"}, headers=auth(KEY_A))
+    assert busy.status_code == 503 and busy.headers["retry-after"] == "1"
+    release.set()
+    first.join()
+    time.sleep(0.05)
+    assert 'reason="rejected"' in state.metrics.render(3)
+    ok = client.post("/v1/answer", json={"query": "nghi phep"}, headers=auth(KEY_A))
+    assert ok.status_code == 200  # the slot was released
+
+
+def test_disabled_answer_cache_counts_no_hits_or_misses(env):
+    state, client = env
+    state.answer_cache = AnswerCache(0)
+    client.post("/v1/answer", json={"query": "thu viec toi da"}, headers=auth(KEY_A))
+    assert (state.metrics.answer_cache_hits, state.metrics.answer_cache_misses) == (
+        0,
+        0,
+    )
+
+
+def test_oversized_body_is_refused_before_authentication(env):
+    _, client = env
+    big = {"Content-Length": str(5_000_000), "Content-Type": "application/json"}
+    r = client.post("/v1/search", content=b"{}", headers=big)
+    assert r.status_code == 413
+
+
+def test_readyz_is_503_until_the_index_has_chunks(env):
+    state, client = env
+    assert client.get("/readyz").status_code == 200
+    for doc in ("pub", "hr", "o"):
+        state.index.remove_document(doc)
+    r = client.get("/readyz")
+    assert r.status_code == 503 and r.json()["status"] == "empty"
+    assert client.get("/healthz").status_code == 200
+
+
+def test_upload_acl_field_that_parses_to_no_group_is_refused(env):
+    _, client = env
+    r = client.post(
+        "/v1/documents",
+        files=_pdf(),
+        data={"acl_groups": " , "},
+        headers=auth(KEY_ADMIN),
+    )
+    assert r.status_code == 422
+
+
+def test_invalid_llm_timeout_fails_at_startup():
+    import pytest as _pytest
+
+    for bad in ("180", "0", "abc"):
+        with _pytest.raises(SystemExit):
+            settings_from_env({"DOCU_LLM_TIMEOUT": bad})
+    assert settings_from_env({"DOCU_LLM_TIMEOUT": "120"})["llm_timeout"] == 120.0
