@@ -1,6 +1,6 @@
 # ADR-009 — Sinh câu trả lời trên CPU: giải mã suy đoán chép từ ngữ cảnh và trích dẫn ép bằng grammar
 
-- **Trạng thái:** Proposed (chờ số đo ở `M3`; từ `2026-12-20` đây là đường sinh tại chỗ của chế độ `PRIVACY_MODE=strict` theo ADR-004, còn mặc định gọi qua API Gateway nội bộ; trích dẫn ép bằng grammar vẫn áp dụng khi backend của gateway hỗ trợ)
+- **Trạng thái:** Deferred (`2026-12-23`, quyết định theo ủy quyền của chủ repo). Đường sinh tại chỗ chỉ phục vụ `PRIVACY_MODE=strict` (ADR-004); mặc định gọi qua API Gateway nội bộ, trích dẫn ép bằng grammar vẫn áp dụng khi backend của gateway hỗ trợ. Chưa thử giải mã suy đoán và grammar; LLM tại chỗ 4B trên CPU 4 vCPU vẫn chậm (~167 s mỗi câu trên VM không AMX; chưa đo trên máy AMX) nên không là đường chính. **Điều kiện mở lại:** có yêu cầu `strict` thật kèm máy mục tiêu; khi đó đo TTFT và faithfulness của sinh tại chỗ.
 - **Ngày:** `2026-12-20`
 - **Nguồn:** [R04 — C2, C4, C5, C6](../research/04-IMPROVEMENT-IDEAS-RANKED.md), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md)
 

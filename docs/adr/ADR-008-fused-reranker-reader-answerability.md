@@ -1,6 +1,6 @@
 # ADR-008 — Reranker kiêm bộ đọc: mốc A có đoạn trả lời, đầu "có đáp án" thay bước kiểm bằng LLM
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt)
+- **Trạng thái:** Deferred (`2026-12-23`, quyết định theo ủy quyền của chủ repo). Chưa thử; không ưu tiên vì xếp hạng lại hiện có cấu hình trong ngân sách độ trễ (vòng 3) và bước kiểm "đủ bằng chứng" bằng LLM không nằm trên đường mốc B. **Điều kiện mở lại:** cần thấy tỉ lệ từ chối thừa hoặc từ chối sai của LLM vượt ngưỡng ở M3 trên câu hỏi thật, hoặc cần mốc A có câu trả lời trích xuất.
 - **Ngày:** `2026-12-20`
 - **Nguồn:** [R04 — C1, C3, B4](../research/04-IMPROVEMENT-IDEAS-RANKED.md), Provence (ICLR 2025), [audit 2026-12-20](../audits/2026-12-20-AUDIT-REPORT.md) (red-team M1, M6, M7)
 

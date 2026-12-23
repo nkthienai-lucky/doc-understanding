@@ -23,7 +23,7 @@ Bộ khung gọn có ngay từ `M0` (tránh viết spec cồng kềnh trước k
 | `docs/` runbook (`0X-ERROR-CONVENTIONS-LOGGING-AND-RUNBOOKS.md`) | Mã lỗi chi tiết, runbook sự cố | Phác thảo `M2`, chốt `M4` |
 | `.github/workflows/ci.yml` & `.github/PULL_REQUEST_TEMPLATE.md` | Hard gate CI khớp `./ops/verify.sh` và mẫu PR chuẩn | `M0` (docs gate), mở rộng ở `M1` |
 
-**ADR:** đánh số tăng dần `ADR-NNN-<slug>.md`, gồm `Trạng thái` (`Proposed` / `Accepted` / `Superseded by ADR-NNN`), `Ngày`, `Liên quan`, rồi `Bối cảnh` / `Quyết định` / `Phương án đã cân nhắc` / `Hệ quả`. Chỉ chủ repo chuyển ADR sang `Accepted`.
+**ADR:** đánh số tăng dần `ADR-NNN-<slug>.md`, gồm `Trạng thái` (`Proposed` / `Accepted` / `Rejected` / `Deferred` / `Superseded by ADR-NNN`; `Rejected` và `Deferred` ghi kèm lý do và điều kiện mở lại), `Ngày`, `Liên quan`, rồi `Bối cảnh` / `Quyết định` / `Phương án đã cân nhắc` / `Hệ quả`. Chỉ chủ repo chuyển ADR sang `Accepted`.
 
 ## 2. Mã lỗi & Structured Logging
 

@@ -1,6 +1,6 @@
 # ADR-003 — Bộ định tuyến bằng model quyết định chạy tại chỗ, LightGBM trước
 
-- **Trạng thái:** Proposed (chờ chủ repo duyệt)
+- **Trạng thái:** Deferred (`2026-12-23`, quyết định theo ủy quyền của chủ repo; xem "Cập nhật số đo"). **Điều kiện mở lại:** có ≥ 500 câu hỏi thật có nhãn "cần LLM / không cần" từ đợt dùng thử (Q12). Trước đó mặc định không có bộ định tuyến: `/v1/answer` luôn gọi LLM, bộ đệm câu trả lời cắt gọi cho câu lặp.
 - **Ngày:** `2026-12-20`
 - **Liên quan:** [R03 — Kết hợp model quyết định](../research/03-CPU-SUB-SECOND-ARCHITECTURE.md#kết-hợp-model-quyết-định), [02 — Kiến trúc §5](../02-ARCHITECTURE.md#5-bộ-định-tuyến-và-model-quyết-định)
 

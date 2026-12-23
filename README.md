@@ -45,7 +45,7 @@ Chi tiết và ngân sách thời gian từng khâu: [docs/02-ARCHITECTURE.md](.
 | [docs/01-PRD-AND-SCOPE.md](./docs/01-PRD-AND-SCOPE.md) | Bài toán, Goals/Non-Goals, KPI và milestone `M0–M5` |
 | [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) | Kiến trúc đề xuất: ba mốc A/B/C, ngân sách thời gian, chỉ mục, định tuyến, mở rộng |
 | [docs/03-EVALUATION-AND-BENCHMARKS.md](./docs/03-EVALUATION-AND-BENCHMARKS.md) | Giao thức đánh giá đóng băng (dev/held-out), chỉ số chất lượng và độ trễ, quy tắc ghi Ledger |
-| [docs/adr/](./docs/adr/) | ADR-001..009: **Accepted** 001, 002, 004, 005, 007; **Proposed** 003, 006, 008, 009 (chờ số đo ở M1–M3) |
+| [docs/adr/](./docs/adr/) | ADR-001..009: **Accepted** 001, 002, 004, 005, 007, 010; **Rejected** 006 (kênh ngân hàng câu hỏi, không đạt tiêu chí); **Deferred** 003, 008, 009 (và phần còn lại của 006) kèm điều kiện mở lại |
 | [docs/m1/](./docs/m1/REUSE-FROM-DOCS-QA.md) | `M1`: phần dùng lại từ docs-qa, harness đo mốc gốc, bộ tài liệu và bộ câu hỏi đề xuất |
 | [docs/research/](./docs/research/) | R01..R03: ba bản nghiên cứu nền ngày `2026-12-20`; R04: ý tưởng cải tiến xếp hạng theo bằng chứng |
 | [docs/audits/](./docs/audits/) | Báo cáo audit toàn bộ tài liệu (lần 1: `2026-12-20`) và bốn báo cáo gốc |
