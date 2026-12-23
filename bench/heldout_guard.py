@@ -1,6 +1,7 @@
 """Mechanical guard for the one-time ``held-out`` run (docs/03 §4 rule 4).
 
-``held-out`` is run exactly once for the whole project. A tool that is asked for the
+``held-out`` is run exactly once for the whole project: once per registered tool
+(``pipeline_eval`` for retrieval, ``answer_eval`` for answers), each with its own marker. A tool that is asked for the
 ``held_out`` split must (1) be given ``--confirm-held-out-once``, (2) find the split file
 unchanged (sha256 frozen in ``eval/protocol-v1/registered-configs.json``) and (3) find no
 earlier run marker; it then writes the marker *before* touching any question, so even a
@@ -69,7 +70,7 @@ def guard_for_cli(split: str, confirmed: bool, tool: str) -> None:
         check=False,
     ).stdout.strip()
     claim_held_out_run(
-        PROTOCOL_DIR / "held-out-run.json",
+        PROTOCOL_DIR / f"held-out-run-{tool}.json",
         PROTOCOL_DIR / "registered-configs.json",
         Path("eval/split.json"),
         confirmed,
