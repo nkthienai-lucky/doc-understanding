@@ -2,7 +2,7 @@
 
 Hệ **hỏi đáp và đọc hiểu tài liệu tiếng Việt chạy trên CPU, phản hồi dưới 1 giây** ở quy mô lớn: RAG lai (BM25 + vector + xếp hạng lại) làm nền, trả lời hai nhịp (đoạn trích có dẫn nguồn trước, câu trả lời LLM stream sau), mọi việc nặng dồn về lúc nạp tài liệu, và một bộ định tuyến bằng model quyết định để bớt gọi LLM.
 
-> **Trạng thái (`2026-12-21`):** `M1` đang làm. Đã có **dịch vụ truy xuất chạy được trên CPU** (tìm lai BM25 + vector + RRF, xếp hạng lại có điều kiện, lọc quyền theo ADR-005, bộ đệm khóa theo quyền) và bộ đo; chưa có số nào trong Ledger của [STATUS.md](./STATUS.md) vì bộ câu hỏi hiện có (`eval/smoke`) do model soạn và máy đo là 4 vCPU dùng chung. Số thử trên bộ đó: [docs/benchmarks/](./docs/benchmarks/). Thiết kế dựa trên ba bản nghiên cứu ngày `2026-12-20` trong [docs/research/](./docs/research/) và còn chờ chốt quy mô kho, QPS cao điểm và loại tài liệu (xem [STATUS.md §3](./STATUS.md#3-câu-hỏi-mở-chặn-m1)).
+> **Trạng thái (`2026-12-23`):** `M1` đang làm. Đã có **dịch vụ truy xuất chạy được trên CPU phổ thông (AVX2)**: tìm lai BM25 + vector + RRF, xếp hạng lại tùy chọn, lọc quyền (ADR-005). Trên `dev` do model soạn: Hit@5 0,952, MRR@5 0,852 ([STATUS.md](./STATUS.md)). Giới hạn đã đo trên `i7-10700`: 200 nghìn đoạn bão hòa ~5 QPS (không dư địa), 500 nghìn đoạn mới 3,2 QPS ([số đo](./docs/benchmarks/2026-12-23-cpu-avx2.md)). Chưa có câu hỏi do người thật viết; chưa chốt kho thật và ngân sách máy.
 
 Repo thuộc nhánh **LLM** ([AI-Engineer-Roadmap](https://github.com/nkthienai-lucky/AI-Engineer-Roadmap), [edge-llm-gateway](https://github.com/nkthienai-lucky/edge-llm-gateway)) và áp dụng cùng bộ quy chuẩn tài liệu + quy trình PR/CI của nhánh **CV** ([AI-Engineer-CV-Roadmap/CONVENTIONS.md](https://github.com/nkthienai-lucky/AI-Engineer-CV-Roadmap/blob/main/CONVENTIONS.md)). Đây là repo **độc lập** với [docs-qa](https://github.com/nkthienai-lucky/docs-qa) (project Giai đoạn 3 của lộ trình LLM); bài học từ `docs-qa` được ghi ở [LESSONS.md §1](./LESSONS.md#1-pre-code-research).
 
@@ -37,7 +37,7 @@ Chi tiết và ngân sách thời gian từng khâu: [docs/02-ARCHITECTURE.md](.
 
 | File | Nội dung |
 |---|---|
-| [STATUS.md](./STATUS.md) | Trạng thái milestone, **Benchmark Ledger** (chỉ số đo thật, hiện toàn `TBD`) và câu hỏi mở |
+| [STATUS.md](./STATUS.md) | Trạng thái milestone, **Benchmark Ledger** (chỉ số đo thật trên `dev` do model soạn; phần còn thiếu ghi `TBD`) và câu hỏi mở |
 | [LESSONS.md](./LESSONS.md) | §1 Pre-Code Research (bẫy đã biết trước khi code) · §2 Post-Execution Incidents (`YYYY-MM-DD [SUCCESS\|WARNING\|FAILURE]`) |
 | [CONVENTIONS.md](./CONVENTIONS.md) | Quy chuẩn repo: bộ tài liệu bắt buộc, mã lỗi, log, trung thực số liệu, nhánh/PR/CI/review/merge |
 | [AGENTS.md](./AGENTS.md) | Hướng dẫn ngắn cho agent và người mới: cổng kiểm chứng, bố cục repo, luật không tự động hóa được |
@@ -62,7 +62,7 @@ Từ `M1` có mã Python (`src/docu/`, `bench/`); CI chạy thêm `pytest` (cài
 
 ## Chạy dịch vụ
 
-Cần Python 3.12, các extra `service`, `models`, `parse` và `torch` bản CPU. Một worker duy nhất (model và chỉ mục nằm trong tiến trình): ~17–19 QPS với kho 223 đoạn và ~6,1–6,6 QPS ở 500 nghìn đoạn trên 4 vCPU (từ 2 client; 4,5 QPS với 1 client); muốn hơn thì chạy nhiều bản sao sau bộ cân bằng tải hoặc bật `DOCU_SHARD_BY_TENANT=1`. Hướng dẫn vận hành đầy đủ ở [docs/04-VAN-HANH.md](./docs/04-VAN-HANH.md); số đo ở [scaling](./docs/benchmarks/2026-12-21-scaling.md).
+Cần Python 3.12, các extra `service`, `models`, `parse` và `torch` bản CPU. Một worker duy nhất (model và chỉ mục nằm trong tiến trình): trên `i7-10700` (AVX2, `DOCU_TORCH_THREADS=8`) ~7 QPS với kho 223 đoạn, ~5 QPS ở 200 nghìn đoạn, ~3 QPS ở 500 nghìn đoạn; muốn hơn thì chạy nhiều bản sao sau bộ cân bằng tải hoặc bật `DOCU_SHARD_BY_TENANT=1`. Hướng dẫn vận hành đầy đủ ở [docs/04-VAN-HANH.md](./docs/04-VAN-HANH.md); số đo ở [đo trên AVX2](./docs/benchmarks/2026-12-23-cpu-avx2.md) và [scaling](./docs/benchmarks/2026-12-21-scaling.md).
 
 ```bash
 export DOCU_API_KEYS='{"<khóa ≥ 16 ký tự>": {"tenant": "demo", "groups": [], "ingest": true}}'

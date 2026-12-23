@@ -1,0 +1,52 @@
+"""Synthetic-size HTTP load test: real embedder and real questions, random vectors."""
+import json, pickle, random, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+import torch
+import uvicorn
+
+from bench.service_load import report, run
+from docu.chunking import Chunk, chunk_blocks
+from docu.models import SentenceEmbedder, torch_matmul
+from docu.ops import RateLimiter
+from docu.pipeline import DocumentRecord, HybridIndex, RetrievalConfig, Retriever
+from docu.service import ServiceState, create_app, load_api_keys
+
+n_chunks, threads = int(sys.argv[1]), int(sys.argv[2])
+torch.set_num_threads(threads)
+base = []
+for doc_id, (_, blocks) in pickle.load(open("/out/blocks.pkl", "rb")).items():
+    base += chunk_blocks(blocks, doc_id=doc_id, size=512, overlap=64,
+                         count_tokens=lambda t: len(t.split()))
+executor = ThreadPoolExecutor(1, initializer=lambda: torch.set_num_threads(threads))
+emb = executor.submit(SentenceEmbedder).result()
+idx, rng, nrng = HybridIndex(), random.Random(0), np.random.default_rng(0)
+for d in range(n_chunks // 100):
+    chunks = []
+    for i in range(100):
+        words = base[(d * 100 + i) % len(base)].text.split()
+        rng.shuffle(words)
+        chunks.append(Chunk(f"d{d}:{i}", f"d{d}", " ".join(words[:120]), 1, 1, None, i))
+    idx.add_document(DocumentRecord(f"d{d}", "demo", "v1"), chunks,
+                     nrng.standard_normal((100, 1024)).astype(np.float32))
+retriever = Retriever(idx, emb, None, RetrievalConfig(cache_size=0),
+                      vector_matmul=torch_matmul)
+key = "reader-key-0123456789a"
+state = ServiceState(index=idx, retriever=retriever,
+                     api_keys=load_api_keys(json.dumps({key: {"tenant": "demo"}})),
+                     executor=executor, limiter=RateLimiter(0, 1))
+server = uvicorn.Server(uvicorn.Config(create_app(state), host="127.0.0.1", port=8095,
+                                       log_level="warning", access_log=False))
+threading.Thread(target=server.run, daemon=True).start()
+time.sleep(3)
+qs = [json.loads(l) for l in open("/repo/eval/dev/questions.jsonl")]
+qs = [q for q in qs if q.get("gold_spans")]
+run("http://127.0.0.1:8095", key, qs[:8], 1, 1)
+for conc in (1, 2, 4, 8):
+    stats, wall = run("http://127.0.0.1:8095", key, qs, conc, 1)
+    r = report(stats, wall, conc)
+    print(f"RESULT chunks={len(idx)} threads={threads} conc={conc} qps={r['qps']:.1f} "
+          f"p50={r['p50_ms']:.0f} p95={r['p95_ms']:.0f} errors={int(r['errors'])}", flush=True)
+rss = [l for l in open("/proc/self/status") if l.startswith(("VmRSS", "VmHWM"))]
+print("RESULT", " ".join(" ".join(l.split()) for l in rss), flush=True)

@@ -1,0 +1,25 @@
+INGEST 41-2024-QH15.pdf 200 174.467090s
+INGEST 45-2019-QH14.pdf 200 190.126596s
+MEM 877.8MiB / 23.47GiB
+# 1 tien trinh, 8 luong
+RESULT chunks=200000 threads=8 conc=1 qps=5.2 p50=179 p95=262 errors=0
+RESULT chunks=200000 threads=8 conc=2 qps=5.4 p50=355 p95=482 errors=0
+RESULT chunks=200000 threads=8 conc=4 qps=5.4 p50=718 p95=917 errors=0
+RESULT chunks=200000 threads=8 conc=8 qps=5.3 p50=1448 p95=1917 errors=0
+RESULT VmHWM: 5272860 kB VmRSS: 4941316 kB
+RESULT chunks=500000 threads=8 conc=1 qps=3.2 p50=293 p95=451 errors=0
+RESULT chunks=500000 threads=8 conc=2 qps=3.2 p50=596 p95=917 errors=0
+RESULT chunks=500000 threads=8 conc=4 qps=3.1 p50=1205 p95=1858 errors=0
+RESULT chunks=500000 threads=8 conc=8 qps=3.2 p50=2407 p95=3084 errors=0
+RESULT VmHWM: 9811384 kB VmRSS: 8404760 kB
+# 2 ban sao x 4 luong, cpuset 0-7 va 8-15
+RESULT chunks=500000 threads=4 conc=1 qps=1.9 p50=482 p95=756 errors=0
+RESULT chunks=500000 threads=4 conc=2 qps=1.8 p50=1072 p95=1440 errors=0
+RESULT chunks=500000 threads=4 conc=4 qps=2.1 p50=1841 p95=2673 errors=0
+RESULT chunks=500000 threads=4 conc=8 qps=2.1 p50=3722 p95=4738 errors=0
+RESULT VmHWM: 9394468 kB VmRSS: 8036104 kB
+RESULT chunks=500000 threads=4 conc=1 qps=1.9 p50=486 p95=758 errors=0
+RESULT chunks=500000 threads=4 conc=2 qps=1.9 p50=1061 p95=1477 errors=0
+RESULT chunks=500000 threads=4 conc=4 qps=2.1 p50=1831 p95=2650 errors=0
+RESULT chunks=500000 threads=4 conc=8 qps=2.1 p50=3694 p95=4828 errors=0
+RESULT VmHWM: 9572312 kB VmRSS: 8035004 kB

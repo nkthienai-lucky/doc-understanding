@@ -1,0 +1,89 @@
+"""Embedder int8 probe: quality and latency on dev. usage: int8.py VARIANT"""
+import json, pickle, statistics, sys, time
+from dataclasses import replace
+from pathlib import Path
+
+import torch
+from sentence_transformers import SentenceTransformer, export_dynamic_quantized_onnx_model
+
+from bench.pipeline_eval import PRINCIPAL, build_index, evaluate, summarize
+from docu.corpus import strip_accents
+from docu.eval.dataset import load_questions
+from docu.models import EMBED_MODEL, SentenceEmbedder
+from docu.pipeline import RetrievalConfig, Retriever
+
+variant = sys.argv[1]  # torch-fp32 | torch-int8 | onnx-fp32 | onnx-int8
+torch.set_num_threads(8)
+
+
+class Ort:
+    """encode() over the exported graph, which already pools (CLS) the sentence."""
+
+    def __init__(self, session):
+        from transformers import AutoTokenizer
+        self.session = session
+        self.tok = AutoTokenizer.from_pretrained("/onnx/model")
+
+    def encode(self, texts, batch_size, convert_to_tensor=True):
+        out = []
+        for i in range(0, len(texts), batch_size):
+            enc = self.tok(texts[i:i + batch_size], padding=True, truncation=True,
+                           max_length=1024, return_tensors="np")
+            out.append(torch.from_numpy(self.session.run(
+                ["sentence_embedding"],
+                {k: enc[k] for k in ("input_ids", "attention_mask")})[0]))
+        return torch.cat(out)
+
+
+def load(name):
+    emb = SentenceEmbedder()
+    if name == "torch-int8":
+        emb._model = torch.ao.quantization.quantize_dynamic(
+            emb._model, {torch.nn.Linear}, dtype=torch.qint8)
+    if name.startswith("onnx"):
+        import onnxruntime as ort
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 8
+        file = "model.onnx" if name == "onnx-fp32" else "model_quint8_avx2.onnx"
+        emb._model = Ort(ort.InferenceSession(
+            "/onnx/model/onnx/" + file, opts, providers=["CPUExecutionProvider"]))
+    return emb
+
+
+def rss():
+    return {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/self/status")
+            if l.startswith(("VmRSS", "VmHWM"))}
+
+
+q_emb = load(variant)
+questions = [q for q in load_questions(Path("eval/dev/questions.jsonl"))
+             if q.split == "dev" and q.category != "out_of_scope"]
+for q in questions[:5]:
+    q_emb.embed_query(q.text)
+times = []
+for q in questions:
+    t = time.perf_counter()
+    q_emb.embed_query(q.text)
+    times.append((time.perf_counter() - t) * 1000)
+times.sort()
+out = {"variant": variant, "embed_query_p50_ms": statistics.median(times),
+       "embed_query_p95_ms": times[int(0.95 * (len(times) - 1))], "modes": {}}
+modes = [("same", q_emb)] if variant.endswith("fp32") else [("both-int8", q_emb), ("query-only", None)]
+for mode, doc_emb in modes:
+    doc_emb = doc_emb or load(variant.replace("int8", "fp32"))
+    t = time.perf_counter()
+    index, info = build_index(Path("/corpus"), doc_emb, Path("/tmp/blocks.pkl"))
+    res = {"ingest_embed_s": time.perf_counter() - t, "chunks": info["chunks"]}
+    for label, qs in (("accented", questions),
+                      ("unaccented", [replace(q, text=strip_accents(q.text)) for q in questions])):
+        rows = evaluate(Retriever(index, q_emb, None, RetrievalConfig(cache_size=0)), qs, repeats=1)
+        res[label] = summarize(rows) | {"rr": [r.reciprocal_rank for r in rows]}
+    out["modes"][mode] = res
+    if mode != "query-only":
+        out["rss_kb"] = rss()
+Path(f"/out/int8/{variant}.json").write_text(json.dumps(out))
+for m, r in out["modes"].items():
+    print(f"RESULT {variant} {m} q_p50={out['embed_query_p50_ms']:.0f} q_p95={out['embed_query_p95_ms']:.0f} "
+          f"ingest={r['ingest_embed_s']:.0f}s mrr={r['accented']['mrr_at_5']:.3f} hit={r['accented']['hit_at_5']:.3f} "
+          f"unacc_mrr={r['unaccented']['mrr_at_5']:.3f} pipe_p50={r['accented']['p50_ms']:.0f} "
+          f"p95={r['accented']['p95_ms']:.0f} rss={out.get('rss_kb')}", flush=True)

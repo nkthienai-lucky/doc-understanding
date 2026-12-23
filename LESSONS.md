@@ -97,3 +97,23 @@
 - What happened: vòng 1 tinh chỉnh trên `dev` đăng ký tiêu chí chấp nhận trước khi chạy (PR trước PR kết quả) và chạy được một lần; kết quả đạt tiêu chí nhưng quyết định không đổi mặc định vì độ trễ.
 - Why: tách bước "đăng ký" khỏi bước "kết quả" buộc tiêu chí có trước số đo, không điều chỉnh theo kết quả.
 - Next time: giữ quy trình hai PR cho mỗi vòng (tối đa 3 vòng cho giao thức v1; còn 2 vòng).
+
+2026-12-23 [WARNING]
+- What happened: agent trước ghi AMX là "yêu cầu thực tế" và đặt kỳ vọng độ trễ/QPS theo VM có AMX; chủ repo không hề đặt điều kiện này. Đo lại trên `i7-10700` (AVX2): 223 đoạn p95 187 ms, 200 nghìn đoạn bão hòa ~5 QPS, 500 nghìn đoạn chỉ 3,2 QPS.
+- Why: phần cứng của phiên đo bị coi như phần cứng đích khi Q9 còn mở.
+- Next time: giả định về máy đích phải ghi là giả định và hỏi chủ repo; không biến đặc điểm của máy đang đo thành yêu cầu.
+
+2026-12-23 [WARNING]
+- What happened: `docker build` thất bại trên máy không có BuildKit/`buildx` (`RUN --mount`); lệnh `docker build ... ; echo` làm tác vụ nền báo mã 0 nên bước đo chạy tiếp khi chưa có ảnh. Máy chủ WSL cũng thiếu phông thay Times New Roman.
+- Why: mã thoát bị lệnh sau che (cùng kiểu lỗi ngày `2026-12-21`).
+- Next time: nối bằng `&&` hoặc `set -e`; không có BuildKit thì dựng từ bản sao `Dockerfile` bỏ `--mount`; đo trong ảnh triển khai để có đúng phông.
+
+2026-12-23 [WARNING]
+- What happened: không biến thể `int8` nào của bộ nhúng đạt tiêu chí đăng ký trước (nhanh hơn 2,1–2,5 lần nhưng cận dưới dMRR@5 từ −0,025 đến −0,069).
+- Why: với `torch` int8 chỉ câu hỏi, 125 câu `dev` cho khoảng tin cậy ±0,026, rộng hơn ngưỡng −0,02 (ONNX int8 hẹp hơn, ±0,017, trượt vì trung bình −0,008); lượng tử hóa cả kho còn làm `torch` int8 giảm chất lượng rõ.
+- Next time: trước khi đặt ngưỡng, ước lượng độ rộng khoảng tin cậy của bộ đo; `HF_HUB_OFFLINE` làm hỏng bước xuất ONNX; lớp `ORTModel` của `optimum` 2.1 đòi `last_hidden_state` trong khi đồ thị xuất ra `sentence_embedding`.
+
+2026-12-23 [WARNING]
+- What happened: review đối kháng PR #52 thấy câu "200 nghìn đoạn đạt 5 QPS" lấy từ thông lượng bão hòa vòng kín (không dư địa), và bảng dung lượng cũ (VM có AMX) vẫn nằm trong tài liệu vận hành.
+- Why: đọc QPS bão hòa như năng lực phục vụ; chỉ sửa tài liệu có chữ AMX mà không tìm các số QPS cũ.
+- Next time: ghi rõ vòng kín/vòng mở cạnh mọi QPS; khi đổi máy mục tiêu, `grep` cả các con số cũ, không chỉ từ khóa.
