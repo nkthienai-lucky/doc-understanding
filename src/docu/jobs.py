@@ -122,7 +122,10 @@ class JobRunner:
             return
         with self._lock:
             payload = json.dumps({"jobs": [j.to_json() for j in self._jobs.values()]})
-            tmp = self._state_path.with_suffix(".tmp")
+            # unique name: another process sharing the directory must not interleave
+            tmp = self._state_path.with_suffix(
+                f".{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+            )
             try:
                 self._state_path.parent.mkdir(parents=True, exist_ok=True)
                 with open(tmp, "w", encoding="utf-8") as handle:
@@ -132,6 +135,7 @@ class JobRunner:
                 os.replace(tmp, self._state_path)
                 fsync_dir(self._state_path.parent)
             except OSError:
+                tmp.unlink(missing_ok=True)
                 log.warning("could not persist job state", exc_info=True)
 
     def _ensure_worker(self) -> None:
