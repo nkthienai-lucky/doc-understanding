@@ -95,3 +95,23 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 - **Lưới đăng ký (tám cấu hình, `bench.rerank_frontier`):** `bge:64:4`, `bge:96:4`, `bge:128:4`, `bge:64:6`, `bge:96:6`, `bge:128:6` (mô hình `bge-reranker-v2-m3`, cửa sổ từ, số ứng viên) và `mini:0:6`, `mini:0:10`.
 - **Quy tắc chọn và tiêu chí (đăng ký trước):** trong các cấu hình có p95 bước xếp hạng lại ≤ 250 ms, chọn cái có MRR@5 cao nhất; chấp nhận **chỉ khi** khoảng tin cậy 95% của dMRR@5 so với không xếp hạng lại loại trừ 0. Nếu không, khuyến nghị bật xếp hạng lại với `bge` chỉ khi chấp nhận vượt ngân sách. Chọn trong tám cấu hình trên `dev` là so sánh nhiều lần (nguy cơ chọn nhầm do nhiễu): ghi rõ khi báo cáo.
 - Đây là vòng cuối cho tính năng xếp hạng lại; chỉ `dev`, không `held-out`.
+
+### Kết quả vòng 3 xếp hạng lại (`2026-12-23`, `main` tại `a0e7471`, một lần chạy sạch, 125 câu `dev` có dấu, máy có AMX)
+
+Đường cơ sở không xếp hạng lại: MRR@5 **0.848**. Mỗi cấu hình: MRR@5, dMRR so với không xếp hạng lại (bootstrap ghép cặp 95%), độ trễ **bước xếp hạng lại** p50 / p95 (ms, trên các lượt có xếp hạng lại), trong ngân sách ≤ 250 ms hay không.
+
+| Cấu hình (`mô hình:cửa sổ:n`) | MRR@5 | dMRR@5 | p50 / p95 | trong ngân sách |
+|---|---|---|---|---|
+| `bge:64:4` | 0.876 | +0.027 [+0.009; +0.049] | 205 / 244 | có |
+| `bge:96:4` | 0.874 | +0.026 [+0.005; +0.049] | 246 / 299 | không |
+| `bge:128:4` | 0.870 | +0.021 [+0.004; +0.042] | 301 / 385 | không |
+| `bge:64:6` | 0.889 | +0.041 [+0.019; +0.066] | 255 / 311 | không |
+| `bge:96:6` | 0.882 | +0.034 [+0.011; +0.059] | 325 / 379 | không |
+| `bge:128:6` | 0.880 | +0.032 [+0.012; +0.055] | 386 / 469 | không |
+| `mini:0:6` | 0.864 | +0.016 [-0.005; +0.037] | 159 / 173 | có |
+| `mini:0:10` | 0.861 | +0.013 [-0.013; +0.039] | 291 / 310 | không |
+
+- **Theo quy tắc đăng ký trước:** cấu hình có MRR@5 cao nhất trong ngân sách là **`bge:64:4`** (`bge-reranker-v2-m3`, cửa sổ 64 từ, 4 ứng viên): MRR@5 **0.876**, dMRR **+0.027 [+0.009; +0.049]** (loại trừ 0), p95 bước xếp hạng lại **244 ms**: **đạt tiêu chí**. `mMiniLM` trong ngân sách nhưng dMRR không có ý nghĩa thống kê (khoảng tin cậy chứa 0), và các cấu hình `bge` có MRR cao hơn (`bge:64:6` 0,889) vượt ngân sách (p95 311 ms).
+- **Quyết định:** khuyến nghị cấu hình xếp hạng lại **trong ngân sách**: `DOCU_RERANK=1 DOCU_RERANK_WINDOW=64 DOCU_RERANK_N=4` (thay cho khuyến nghị cũ cửa sổ 160, n=10 vốn vượt ngân sách); vẫn **không bật mặc định** (thêm một mô hình 2+ GB và ~245 ms p95 khi hai nhánh bất đồng). Khuyến nghị cũ vẫn dùng được khi ưu tiên chất lượng hơn độ trễ (MRR 0,902, p95 ~1,6 s).
+- **Giới hạn:** chọn một cấu hình trong tám trên `dev` là so sánh nhiều lần (nguy cơ chọn nhầm do nhiễu; chênh `bge:64:4` so với `bge:96:4` nằm trong sai số); `dev` do model soạn; một lần chạy; độ trễ đo trên VM dùng chung nên có thể dao động giữa các lần chạy. Cấu hình này **chưa** được kiểm trên `held-out` (đã dùng một lần với cấu hình cũ, ghi ở benchmark held-out), vì vậy số này không có kiểm định độc lập.
+
