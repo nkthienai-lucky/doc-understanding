@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +8,7 @@ from docu.answer_cache import AnswerCache
 from docu.chunking import Chunk
 from docu.corpus import strip_accents
 from docu.generation import ABSTAIN
+from docu.jobs import JobRunner
 from docu.pipeline import DocumentRecord, HybridIndex, Retriever
 from docu.service import (
     ServiceState,
@@ -605,7 +607,6 @@ def test_failed_job_reports_a_code_not_the_exception(env):
 def test_full_queue_returns_429_and_duplicates_share_a_job(env):
     import threading
 
-    from docu.jobs import JobRunner
 
     state, client = env
     gate = threading.Event()
@@ -938,7 +939,6 @@ def test_cache_hit_is_refused_when_a_cited_document_is_unreadable(env):
 
 def test_identical_concurrent_questions_share_one_llm_call(env):
     import threading
-    import time
 
     state, client = env
     state.answer_cache = AnswerCache(8)
@@ -973,7 +973,6 @@ def test_identical_concurrent_questions_share_one_llm_call(env):
 
 def test_llm_concurrency_gate_answers_503_instead_of_exhausting_workers(env):
     import threading
-    import time
 
     state, client = env
     state.llm_slots = threading.BoundedSemaphore(1)
@@ -1157,7 +1156,6 @@ def test_form_acl_groups_are_bounded(env):
 
 def test_one_tenant_cannot_fill_the_ingest_queue_for_another(env):
     import threading
-    import time
 
     from docu.jobs import JobRunner
 
@@ -1180,3 +1178,58 @@ def test_one_tenant_cannot_fill_the_ingest_queue_for_another(env):
     assert other.status_code == 202  # other tenant still gets in
     gate.set()
     assert state.jobs.wait_idle()
+
+
+def test_wait_true_uses_the_queue_and_times_out_with_202(env):
+    import threading
+
+    state, client = env
+    gate = threading.Event()
+
+    def slow(data, name, doc_id):
+        gate.wait(5)
+        return fake_ingestor(data, name, doc_id)
+
+    state.ingestor = slow
+    state.wait_timeout_s = 0.2
+    r = client.post(
+        "/v1/documents",
+        files=_pdf("lento"),
+        params={"wait": "true"},
+        headers=auth(KEY_ADMIN),
+    )
+    assert r.status_code == 202 and r.json()["job_id"]
+    gate.set()
+    assert state.jobs.wait_idle()
+    job = client.get(f"/v1/jobs/{r.json()['job_id']}", headers=auth(KEY_ADMIN))
+    assert job.json()["status"] == "done"
+
+
+def test_shutdown_returns_503_for_new_uploads_and_job_status_stays(env):
+    state, client = env
+    first = client.post("/v1/documents", files=_pdf("uno"), headers=auth(KEY_ADMIN))
+    assert state.jobs.wait_idle()
+    state.jobs.shutdown(0.1)
+    r = client.post("/v1/documents", files=_pdf("dos"), headers=auth(KEY_ADMIN))
+    assert r.status_code == 503
+    still = client.get(f"/v1/jobs/{first.json()['job_id']}", headers=auth(KEY_ADMIN))
+    assert still.status_code == 200 and still.json()["status"] == "done"
+
+
+def test_lifespan_shutdown_marks_unfinished_jobs_interrupted(env):
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    from docu.service import create_app
+
+    state, _ = env
+    gate = threading.Event()
+    state.ingestor = lambda d, n, i: (gate.wait(5), fake_ingestor(d, n, i))[1]
+    state.shutdown_wait_s = 0.1
+    with TestClient(create_app(state)) as client:
+        r = client.post("/v1/documents", files=_pdf("uno"), headers=auth(KEY_ADMIN))
+        job_id = r.json()["job_id"]
+    gate.set()
+    job = next(j for j in state.jobs._jobs.values() if j.job_id == job_id)
+    assert job is not None and job.status == "interrupted"
