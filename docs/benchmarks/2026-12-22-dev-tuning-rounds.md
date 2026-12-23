@@ -258,3 +258,7 @@ Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở to
 ### Kết quả từ điển, vòng 2 (`2026-12-23`, một lần chạy, `glossary_max_df=3`)
 
 MRR@5 0,841 (−0,007 so với 0,848), phủ đủ tổng 109/125 (không đổi), `rare_keyword` R@5 0,840 (không đổi). **KHÔNG đạt** (không có cải thiện) — ngừng hướng từ điển: các câu `rare_keyword` hụt không phải do thiếu thuật ngữ trong từ điển mà do từ khóa đời thường không tương ứng cụm đơn lẻ trong luật. Mã `glossary` và dữ liệu giữ lại (tắt mặc định, có test) để thử lại khi có câu hỏi thật; không khuyến nghị bật. Artifact `summary.json` sha256 `999d5b44f7d6…`.
+
+### Chẩn đoán thêm: xếp hạng lại 20 ứng viên (`2026-12-23`, không phải vòng tinh chỉnh, không đổi mặc định)
+
+Độ phủ `gold_span` sau xếp hạng lại `bge` cửa sổ 160 với `rerank_n` 20 so với 10: `multi_chunk` phủ đủ ở top-5 23/30 (như n=10), `rare_keyword` 23/25 ở top-5 và 24/25 ở top-10 (n=10: 23/25), `reasoning` 30/30, `fact` 40/40. Tăng ứng viên xếp hạng lại thêm 10 chỉ cứu thêm một câu `rare_keyword` ở top-10, trong khi độ trễ xếp hạng lại gấp đôi: không đáng. Trần của đường truy xuất hiện tại cho 8 đoạn là khoảng 24/30 câu `multi_chunk` phủ đủ (R@8 0,88); 6 câu còn lại cần ứng viên tốt hơn từ tầng truy xuất (R@20 mới 0,95), tức cần bộ nhúng/chỉ mục khác hoặc dữ liệu thật.
