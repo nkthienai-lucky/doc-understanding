@@ -140,3 +140,21 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 - Quan sát: phần lớn câu `multi_chunk` "một phần" vẫn thiếu ý phụ vì **đoạn chứa ý đó không có trong 5 đoạn được truy xuất** (không phải do lời nhắc); số từ chối đúng tự động giảm 23 → 21 (model trả lời kèm thông tin BHXH rồi nói không có thông tin BHYT: giám khảo coi là từ chối đúng, dấu hiệu tự động thì không). Cải thiện `multi_chunk` có lẽ cần truy xuất nhiều đoạn hơn hoặc truy vấn con, không phải chỉnh lời nhắc.
 - Giới hạn: một giám khảo, `dev` do model soạn, một lần chạy; chênh lệch +1 câu nằm trong nhiễu. Artifact (ngoài repo, tạm thời): `answers.jsonl` sha256 `0ef17999b85e…`, `judge_output_subq_v2.json` `2bb6392ca925…`, `faith_output_subq_v2.json` `256b10806665…`.
 
+
+## Truy xuất nhiều truy vấn con cho câu nhiều ý (nghiên cứu nguyên nhân + đăng ký trước, `2026-12-23`)
+
+**Nguyên nhân gốc đã đo** (chẩn đoán trên `dev`, 125 câu trong phạm vi, truy xuất lai mặc định, `docs` nhật ký này): độ phủ `gold_span` trong top-k đoạn đưa cho LLM:
+
+| Loại | `gold_span`/câu | R@5 | R@10 | R@20 | câu phủ đủ ở top-5 / top-10 |
+|---|---|---|---|---|---|
+| `fact` | 1,1 | 0,97 | 1,00 | 1,00 | 39/40 · 40/40 |
+| `multi_chunk` | 2,4 | **0,82** | 0,88 | 0,95 | **21/30** · 24/30 |
+| `rare_keyword` | 1,1 | 0,84 | 0,92 | 1,00 | 21/25 · 23/25 |
+| `reasoning` | 1,9 | 0,97 | 1,00 | 1,00 | 28/30 · 30/30 |
+
+Với xếp hạng lại `bge` cửa sổ 160 n=10, số câu phủ đủ ở top-5 tăng (`multi_chunk` 23/30, `rare_keyword` 23/25, `reasoning` 30/30, `fact` 40/40; tổng 116/125 so với 109/125). Nghĩa là phần lớn câu `multi_chunk` "một phần" là **thiếu bằng chứng trong ngữ cảnh** (ý thứ hai/ba nằm ở điều khoản khác, hạng 6–24; hai câu `dev-bh-multi-02` có span không nằm trong top 50), không phải lỗi lời nhắc (khớp kết quả `v2` âm). Một truy vấn gộp nhiều ý khiến vector nhúng bị "pha loãng".
+
+- **Giả thuyết:** tách câu hỏi thành các mệnh đề (không dùng LLM, không tốn lời gọi ngoài), truy xuất riêng cho mỗi mệnh đề cùng câu gốc rồi hợp nhất bằng RRF, nâng độ phủ ở top-5 cho câu nhiều ý mà không làm tệ câu một ý.
+- **Hai biến thể bộ tách (đăng ký, chỉ hai):** `sentence` (tách theo `?`, `.`, `;`, xuống dòng) và `clause` (thêm tách theo dấu phẩy và các liên từ ` và `, ` hay `, ` còn `, ` đồng thời `, ` hoặc ` khi mệnh đề đủ dài ≥ 4 từ). Mỗi mệnh đề < 4 từ bị gộp vào mệnh đề trước. Danh sách truy vấn = câu gốc + các mệnh đề (tối đa 4); mỗi truy vấn lấy 20 ứng viên vector + 20 BM25; trọng số RRF của câu gốc 1,0 và của mỗi mệnh đề con 0,5 (cố định, không quét).
+- **Tiêu chí chấp nhận (đăng ký trước, chọn biến thể tốt hơn nếu cả hai đạt):** trên `dev`: (a) R@5 của `multi_chunk` tăng ≥ **+0,05** và số câu `multi_chunk` phủ đủ ở top-5 tăng ≥ **+3** (so với 21/30); (b) MRR@5 tổng 125 câu không giảm quá **0,01** (khoảng tin cậy ghép cặp của hiệu không nằm hoàn toàn dưới −0,01); (c) R@5 của `fact`, `reasoning`, `rare_keyword` mỗi loại không giảm quá 0,02. Nếu đạt thì thêm vào dịch vụ như tùy chọn tắt mặc định (`DOCU_MULTIQUERY`) ở PR sau, rồi đo tác động lên câu trả lời (`multi_chunk` đúng) bằng quy trình hai giám khảo; nếu không đạt thì ghi kết quả âm.
+- Chỉ `dev`; không `held-out`. Vòng đầu tiên cho tính năng này.
