@@ -22,9 +22,17 @@ from urllib.parse import urlsplit
 from . import _env  # noqa: F401  (must run before numpy is imported)
 from .answer_cache import AnswerCache
 from .chunking import Chunk, chunk_blocks
+from .cpu import usable_cpus
 from .generation import OpenAICompatibleGenerator
 from .ops import InferenceThread, RateLimiter
-from .pipeline import Embedder, HybridIndex, Reranker, RetrievalConfig, Retriever
+from .pipeline import (
+    Embedder,
+    HybridIndex,
+    Reranker,
+    RetrievalConfig,
+    Retriever,
+    remove_stale_tmp,
+)
 from .service import Ingestor, ServiceState, create_app, settings_from_env
 from .shards import ShardedIndex
 
@@ -116,6 +124,7 @@ def build_state(
     if not settings["api_keys"]:
         raise SystemExit("DOCU_API_KEYS is required")
     data_dir = Path(env.get("DOCU_DATA_DIR", "data"))
+    remove_stale_tmp(data_dir)  # half-written files of a crashed save (can be GBs)
     sharded = env.get("DOCU_SHARD_BY_TENANT", "") == "1"
     has_flat = (data_dir / "meta.json").exists()
     has_shards = ShardedIndex.exists(data_dir)
@@ -218,7 +227,7 @@ def main() -> None:  # pragma: no cover - loads models and starts a server
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     import torch
 
-    threads = int(os.environ.get("DOCU_TORCH_THREADS", str(os.cpu_count() or 4)))
+    threads = int(os.environ.get("DOCU_TORCH_THREADS", str(usable_cpus())))
 
     def init_thread() -> None:
         torch.set_num_threads(threads)  # per-thread setting: do it where inference runs

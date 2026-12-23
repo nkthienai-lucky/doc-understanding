@@ -94,6 +94,33 @@ class RetrievalConfig:
             raise ValueError("weights must not be negative")
 
 
+def fsync_dir(directory: Path) -> None:
+    """Flush a directory entry (rename) to disk; best effort where unsupported."""
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def remove_stale_tmp(directory: Path) -> int:
+    """Delete ``*.tmp`` files a crashed save left behind (top level and one level of
+    tenant shards); returns how many were removed."""
+    removed = 0
+    if not directory.is_dir():
+        return 0
+    for path in [*directory.glob("*.tmp"), *directory.glob("*/*.tmp")]:
+        if path.is_file():
+            path.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
 @dataclass(frozen=True)
 class Principal:
     """Who is asking: one tenant and the groups they belong to."""
@@ -462,6 +489,7 @@ class HybridIndex:
                 handle.flush()
                 os.fsync(handle.fileno())
             tmp.replace(directory / name)  # atomic: readers never see a partial file
+            fsync_dir(directory)  # make the rename itself durable
         for stale in directory.glob("vectors*.npy"):
             if stale.name != vectors_name:
                 stale.unlink(missing_ok=True)
