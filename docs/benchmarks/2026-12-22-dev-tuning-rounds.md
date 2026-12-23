@@ -87,3 +87,11 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 - **Kiểm chéo 2 nửa, 200 lần xáo trộn (400 phép đo):** tỉ lệ dừng trung bình **16,5%** và tỉ lệ dừng sai trung bình (trong số câu dừng) **8,2%**.
 - **Theo tiêu chí đăng ký trước (dừng ≥ 20% và dừng sai ≤ 7%): KHÔNG đạt cả hai.** Quyết định: không thêm luật vào mã dịch vụ (không có `DOCU_ROUTER_TAU`); luôn gọi LLM khi bật `/v1/answer`. Bộ đệm câu trả lời đã cắt gọi LLM cho câu lặp mà không đánh đổi độ đúng, nên là hướng tiết kiệm an toàn hơn.
 - Giới hạn: một luật rất đơn giản (đồng ý nhánh + cosine) và chỉ hai đặc trưng; chưa thử bộ phân loại học từ nhãn (cần nhiều câu hơn; xem ngân hàng câu hỏi ADR-006, #60); `dev` do model soạn (ADR-010). Công cụ `bench/router_eval.py` giữ lại để thử lại khi có nhãn tốt hơn.
+
+## Vòng 3 cho xếp hạng lại: biên chất lượng/độ trễ dưới ngân sách 250 ms (đăng ký trước, `2026-12-23`)
+
+- **Bối cảnh:** trên máy có AMX (Ledger §2.2) `bge-reranker-v2-m3` cửa sổ 160 cho MRR@5 cao nhất nhưng p95 bước xếp hạng lại là 1150–1647 ms, vượt ngân sách `≤ 250 ms` (`docs/03` §7); `mMiniLM` n=6 đạt ngân sách (p95 246 ms) nhưng dMRR không có ý nghĩa thống kê (+0,010 [−0,009; +0,030]).
+- **Câu hỏi:** có cấu hình xếp hạng lại nào vừa p95 bước xếp hạng lại ≤ 250 ms vừa cho dMRR@5 có ý nghĩa thống kê không?
+- **Lưới đăng ký (tám cấu hình, `bench.rerank_frontier`):** `bge:64:4`, `bge:96:4`, `bge:128:4`, `bge:64:6`, `bge:96:6`, `bge:128:6` (mô hình `bge-reranker-v2-m3`, cửa sổ từ, số ứng viên) và `mini:0:6`, `mini:0:10`.
+- **Quy tắc chọn và tiêu chí (đăng ký trước):** trong các cấu hình có p95 bước xếp hạng lại ≤ 250 ms, chọn cái có MRR@5 cao nhất; chấp nhận **chỉ khi** khoảng tin cậy 95% của dMRR@5 so với không xếp hạng lại loại trừ 0. Nếu không, khuyến nghị bật xếp hạng lại với `bge` chỉ khi chấp nhận vượt ngân sách. Chọn trong tám cấu hình trên `dev` là so sánh nhiều lần (nguy cơ chọn nhầm do nhiễu): ghi rõ khi báo cáo.
+- Đây là vòng cuối cho tính năng xếp hạng lại; chỉ `dev`, không `held-out`.
