@@ -36,6 +36,7 @@ from .accents import AccentRestorer, is_unaccented
 from .bm25 import reciprocal_rank_fusion
 from .chunking import Chunk
 from .corpus import normalize_text
+from .glossary import expand_query
 from .querysplit import split_query
 from .sparse import SparseBM25
 from .types import Hit
@@ -93,6 +94,8 @@ class RetrievalConfig:
     # fusion at ``sub_query_weight`` times the weight of the matching channel.
     multi_query: str = "off"
     sub_query_weight: float = 0.5
+    # Legal-glossary expansion (docu.glossary): everyday wording -> the law's own terms.
+    glossary: bool = False
 
     def __post_init__(self) -> None:
         if min(self.candidates, self.top_k, self.rrf_k) <= 0:
@@ -679,7 +682,7 @@ class Retriever:
             f"{cfg.candidates}/{cfg.rerank_n}/{cfg.top_k}/{cfg.rrf_k}/"
             f"{cfg.skip_rerank_when_agree}/{cfg.rank_prior_weight}/"
             f"{cfg.vector_weight}/{cfg.bm25_weight}/{cfg.restore_accents}/"
-            f"{cfg.unaccented_bm25_weight}/{cfg.multi_query}/{cfg.sub_query_weight}"
+            f"{cfg.unaccented_bm25_weight}/{cfg.multi_query}/{cfg.sub_query_weight}/{cfg.glossary}"
         )
         return (
             principal.tenant + ":" + principal.scope_hash,
@@ -702,6 +705,8 @@ class Retriever:
         law, produced by an LLM) searched like clauses of a multi-part question."""
         cfg = self.config
         extra = [e for e in extra_queries if e.strip()][:MAX_EXTRA_QUERIES]
+        if cfg.glossary:
+            extra = [*extra, *expand_query(query)][:MAX_EXTRA_QUERIES]
         timings: dict[str, float] = {}
         unaccented = cfg.restore_accents and is_unaccented(query)
 

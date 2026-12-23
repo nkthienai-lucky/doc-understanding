@@ -29,6 +29,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--blocks-cache", type=Path)
     parser.add_argument("--modes", nargs="+", default=["off", "sentence", "clause"])
+    parser.add_argument("--repeat-heading", action="store_true")
+    parser.add_argument("--glossary", action="store_true")
     args = parser.parse_args(argv)
 
     import torch
@@ -38,7 +40,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
     from docu.models import SentenceEmbedder
 
     embedder = SentenceEmbedder()
-    index, info = build_index(args.pdf_dir, embedder, args.blocks_cache)
+    index, info = build_index(
+        args.pdf_dir, embedder, args.blocks_cache, args.repeat_heading
+    )
     questions = [
         q
         for q in load_questions(args.questions)
@@ -51,7 +55,13 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - needs 
             index,
             embedder,
             None,
-            RetrievalConfig(cache_size=0, rerank_n=0, multi_query=mode, top_k=5),
+            RetrievalConfig(
+                cache_size=0,
+                rerank_n=0,
+                multi_query=mode,
+                top_k=5,
+                glossary=args.glossary,
+            ),
         )
         per_cat: dict[str, list[tuple[float, bool]]] = defaultdict(list)
         rrs: list[float] = []
