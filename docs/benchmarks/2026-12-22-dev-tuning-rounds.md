@@ -281,3 +281,22 @@ Sinh được 1563 câu hỏi hợp lệ cho 203/223 đoạn (19 đoạn lỗi g
 - **Tiêu chí đánh giá trên `dev`:** như đã đăng ký ở trên (a)(b)(c); đây là vòng cuối cho hướng này. Nếu ma trận đơn vị vẫn không bị vượt trên tập kiểm theo câu hỏi thì không đánh giá trên `dev`.
 - Rủi ro đã biết: tách theo câu hỏi cho phép ma trận học thuộc đoạn nên điểm kiểm lạc quan; câu hỏi `dev` mới là phép thử độc lập.
 
+### Kết quả bộ điều hợp vòng 2 trên `dev` (`2026-12-23`, `ad12842`, một lần chạy, 125 câu, truy xuất mặc định top-5, không xếp hạng lại)
+
+Tập kiểm tổng hợp theo câu hỏi: MRR 0,726 → **0,805** (`lam`=3, 50 bước). Trên `dev` (câu hỏi độc lập):
+
+| | MRR@5 | phủ đủ top-5 (tổng) | `fact` R@5 | `multi_chunk` R@5 | `rare_keyword` R@5 | `reasoning` R@5 |
+|---|---|---|---|---|---|---|
+| mặc định | 0,848 | 109/125 | 0,975 | 0,819 | 0,840 | 0,972 |
+| **+ bộ điều hợp** | **0,865** | **114/125** | **1,000** | 0,847 | **0,920** | **1,000** |
+
+- **Theo tiêu chí đăng ký trước: ĐẠT** — (a) phủ đủ +5 (cần ≥ +3); (b) MRR@5 tăng, không giảm; (c) không loại nào giảm (mọi loại tăng hoặc giữ). Hit@5 0,952 → **0,984**.
+- Xếp chồng với xếp hạng lại `bge` (`pipeline_eval --adapter`): cửa sổ 160, n=10: MRR@5 **0,906** (Hit@5 0,992; trước: 0,887); cửa sổ 64, n=4: 0,878 (trước 0,876, xếp hạng lại gần như không thêm gì khi truy xuất đã tốt hơn). Độ trễ bước xếp hạng lại không đổi.
+- Không tốn lời gọi LLM nào lúc chạy; chi phí là một phép nhân ma trận 1024×1024 mỗi truy vấn (< 1 ms). Ma trận (4 MB) là sản phẩm **theo kho và theo bộ nhúng**: phải huấn luyện lại khi đổi kho hoặc bộ nhúng, không commit vào repo (như trọng số model), vận hành bằng `DOCU_QUERY_ADAPTER=đường dẫn` (kiểm khớp chiều với bộ nhúng khi khởi động).
+- Giới hạn: câu hỏi huấn luyện do `subq-savant-1.4:free` sinh (cùng họ mô hình với người soạn `dev`) có thể gần cách diễn đạt của `dev`; vòng 1 (tách theo đoạn) là âm; tách tập kiểm vòng 2 đổi sau khi vòng 1 âm (đã đăng ký trước khi chạy vòng 2); nguy cơ học thuộc đoạn khi kho nhỏ (223 đoạn); chưa kiểm trên câu hỏi thật. Artifact (ngoài repo, tạm thời): `summary.json` sha256 `81b16ff5312e…`, `adapter.npy` `aceabe514372…`.
+
+### Đo đầu cuối với bộ điều hợp (đăng ký trước)
+
+- **Câu hỏi:** cải thiện truy xuất có chuyển thành câu trả lời đúng hơn không? Cấu hình đường **mặc định**: 5 đoạn, không xếp hạng lại, **có** bộ điều hợp, bộ sinh `subq-savant-1.4:free`, lời nhắc `v1`, 150 câu `dev`. Đường cơ sở: vòng 35 (đúng 112/125, `multi_chunk` 23/30, từ chối đúng 25/25, không bám 0).
+- **Tiêu chí chấp nhận (đăng ký trước):** (a) tổng đúng ≥ **116/125** (+4); (b) từ chối đúng ≥ 24/25 theo giám khảo; (c) số câu không bám ≤ 1. Đạt thì khuyến nghị bật bộ điều hợp cho đường mặc định.
+
