@@ -53,3 +53,19 @@ Không thay đổi xếp hạng mà chỉ đổi độ chính xác lưu vector (
 
 - dMRR@5 `float16` − `float32` = **−0,004 [−0,012; 0,000]** (bootstrap ghép cặp): mất mát rất nhỏ, khoảng tin cậy chạm 0. Vi benchmark trên dữ liệu ngẫu nhiên 500 nghìn × 1024 (cùng phiên): tích ma trận–vector `float32` 109 ms, `float16` 78 ms, `bfloat16` 65 ms; chồng lắp top-50 `float16`/`float32` 49/50.
 - Kết luận: `float16` là tùy chọn tiết kiệm bộ nhớ chấp nhận được; **không đổi mặc định**. Một lần chạy trên `dev` do model soạn, 223 đoạn (chưa đo chất lượng ở quy mô lớn).
+
+## Bộ định tuyến "dừng ở mốc A" (issue #58, đăng ký trước `2026-12-23`)
+
+- **Câu hỏi:** một luật rất đơn giản có cho phép trả đoạn trích top-1 ngay (không gọi LLM) mà ít dừng sai không? Luật: nhánh vector và BM25 **đồng ý** về đoạn top-1 **và** cosine của đoạn top-1 ≥ `tau`.
+- **Định nghĩa:** dừng **đúng** khi câu hỏi có đáp án và đoạn top-1 chứa `gold_span`; dừng **sai** khi top-1 không chứa đáp án hoặc câu hỏi ngoài phạm vi (lẽ ra phải từ chối). Luật nền: không bao giờ dừng (luôn gọi LLM): 0% dừng, 0% dừng sai.
+- **Cấu hình thử:** `python -m bench.router_eval` trên toàn bộ `dev` (150 câu, gồm 25 ngoài phạm vi); `tau` là ngưỡng nhỏ nhất cho tỉ lệ dừng sai ≤ **5%** trên nửa dùng để chọn; đo trên nửa còn lại (2 nửa hoán đổi, 200 lần xáo trộn).
+- **Tiêu chí chấp nhận (đăng ký trước):** trung bình tỉ lệ dừng trên nửa kiểm ≥ **20%** **và** tỉ lệ dừng sai trung bình (trong số câu dừng) ≤ **7%**. Nếu đạt, thêm luật vào dịch vụ như tùy chọn tắt mặc định (`DOCU_ROUTER_TAU`); nếu không đạt, ghi kết quả âm và không thêm vào mã dịch vụ.
+- Đây là vòng 1 cho riêng bộ định tuyến; chỉ dùng `dev`, không chạy `held-out`.
+
+### Kết quả bộ định tuyến "dừng ở mốc A" (`2026-12-23`, `6fca45a`, hai lần chạy cho cùng số, 150 câu `dev`)
+
+- Đường cơ sở: top-1 chứa `gold_span` ở **72%** câu trong phạm vi (90/125); tức dừng ở mốc A luôn là dừng sai ở ≥ 28% câu trong phạm vi và ở 100% câu ngoài phạm vi (25 câu).
+- Chọn trên toàn bộ `dev`: `tau` = 0,638 cho 8 câu dừng (5,3%) và 0 dừng sai (**lạc quan**, vì ngưỡng chọn trên chính dữ liệu đo).
+- **Kiểm chéo 2 nửa, 200 lần xáo trộn (400 phép đo):** tỉ lệ dừng trung bình **16,5%** và tỉ lệ dừng sai trung bình (trong số câu dừng) **8,2%**.
+- **Theo tiêu chí đăng ký trước (dừng ≥ 20% và dừng sai ≤ 7%): KHÔNG đạt cả hai.** Quyết định: không thêm luật vào mã dịch vụ (không có `DOCU_ROUTER_TAU`); luôn gọi LLM khi bật `/v1/answer`. Bộ đệm câu trả lời đã cắt gọi LLM cho câu lặp mà không đánh đổi độ đúng, nên là hướng tiết kiệm an toàn hơn.
+- Giới hạn: một luật rất đơn giản (đồng ý nhánh + cosine) và chỉ hai đặc trưng; chưa thử bộ phân loại học từ nhãn (cần nhiều câu hơn; xem ngân hàng câu hỏi ADR-006, #60); `dev` do model soạn (ADR-010). Công cụ `bench/router_eval.py` giữ lại để thử lại khi có nhãn tốt hơn.
