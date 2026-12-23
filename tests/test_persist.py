@@ -13,7 +13,7 @@ from docu.service import ServiceState, create_app, load_api_keys
 from docu.shards import ShardedIndex
 from tests.test_service import KEY_A, Bag, auth, chunk, fake_ingestor
 
-KEY_W = "writer-key-0123456789"
+KEY_W = "writer-key-0123456789abcdef"
 
 
 def _doc(index, doc_id, tenant="t1", text="thu viec", acl=frozenset()):
